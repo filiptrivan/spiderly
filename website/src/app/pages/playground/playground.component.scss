@@ -11,7 +11,6 @@
   border-radius: var(--p-content-border-radius);
   border: 1px solid var(--p-surface-700);
 }
-
 @media (max-width: vars.$md) {
   .playground-code-block-wrapper {
     flex-direction: column;
@@ -29,7 +28,8 @@
   top: 0;
   width: 100%;
   padding: 18px;
-  overflow-x: auto;
+  word-wrap: break-word;
+  // overflow-x: auto; // FT HACK: If I add overflow-x: auto, overflow-y: auto is also added, which is bad, so for now I made a hack with word-wrap
 }
 
 .web-app {
