@@ -1,14 +1,6 @@
 .background-transparent-gradient {
   width: 100%;
   height: fit-content;
-  background-image: linear-gradient(
-    to bottom right,
-    transparent 50%,
-    var(--p-primary-800)
-  );
-  padding-bottom: 1.5rem;
-  padding-right: 1.5rem;
-  border-radius: 0.5rem;
 }
 
 .terminal-wrapper {
@@ -45,11 +37,11 @@
 
 .get-started-card {
   cursor: pointer;
+  height: fit-content;
   padding: 18px;
   background-color: var(--p-surface-900);
   border-radius: var(--p-content-border-radius);
-  // border: 1px solid var(--p-surface-700);
-  border: 1px solid var(--p-primary-color);
+  border: 1px solid var(--p-surface-700);
 
   .title {
     font-size: 1.5rem;
@@ -69,10 +61,9 @@
   }
 }
 
-.code-block{
-  padding: 1px 5px;
-  background-color: var(--p-surface-700);
-  border-radius: var(--p-content-border-radius);
+.get-started-card.active {
+  border: 1px solid var(--p-primary-color);
 }
+
 
 //#endregion
