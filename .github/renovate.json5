@@ -1,0 +1,67 @@
+// Renovate keeps the .NET pins current with no noise and no deploy of its own (umbrella ADR 0263).
+// It runs as a GitHub Action, .github/workflows/renovate.yml, whose cron line is the one schedule.
+// The owner's app repo holds this file's twin: change both together.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  // A failing update's pull request shows in what's waiting. A dashboard issue would be one more place.
+  dependencyDashboard: { enabled: false },
+  // The standing branch that each push takes in. A push to main is Filip's word.
+  // renovate.yml creates deps from main when it is absent.
+  baseBranchPatterns: ["deps"],
+  // A passing branch merges into deps and opens no pull request; a failing one opens a pull request.
+  // Its check is CI (ci.yml), which runs on a push to renovate/**.
+  automerge: true,
+  automergeType: "branch",
+  // A bad or malicious release is usually pulled within days. "strict" makes no branch before then.
+  minimumReleaseAge: "14 days",
+  internalChecksFilter: "strict",
+  // The SDK in global.json, the pins in Directory.Packages.props and the tools in
+  // .config/dotnet-tools.json (nuget), and the images (dockerfile).
+  enabledManagers: ["nuget", "dockerfile"],
+  // Refreshes packages.lock.json on the weekly run, and merges into deps the same way.
+  lockFileMaintenance: { enabled: true, schedule: ["at any time"] },
+  // A fix for a GitHub advisory, of any package of the two managers, skips the 14 days and the
+  // package rules below. It comes in the next run, at the lowest version that fixes it.
+  vulnerabilityAlerts: { enabled: true },
+  packageRules: [
+    {
+      description: "Only the .NET line moves. A package outside it moves only for a vulnerability fix.",
+      matchPackageNames: ["*"],
+      enabled: false,
+    },
+    {
+      // System.* holds System.IdentityModel.Tokens.Jwt, which moves in lockstep with
+      // Microsoft.IdentityModel.*: apart, the restore fails with NU1109 (a dry run, 2026-11-30).
+      description: "The .NET patch and minor line, in one branch. Microsoft.CodeAnalysis.* sets the C# compiler a source generator needs, so it is not this line.",
+      matchPackageNames: [
+        "dotnet-sdk",
+        "dotnet-ef",
+        "mcr.microsoft.com/dotnet/sdk",
+        "mcr.microsoft.com/dotnet/aspnet",
+        "Microsoft.*",
+        "System.*",
+        "Npgsql*",
+        "!Microsoft.CodeAnalysis.*",
+      ],
+      // No matchUpdateTypes here: Renovate decides `enabled` before it knows the update type.
+      enabled: true,
+      groupName: ".NET patch and minor line",
+      // One line for each update, which the push's What ships page reads (umbrella
+      // scripts/deploy-watch/deps-merge.mjs depsLineOf): "update <name> to <version>", or the new
+      // digest when only the digest moved.
+      commitBody: "{{#each upgrades}}update {{{depName}}} to {{#if (equals updateType 'digest')}}{{{newDigestShort}}}{{else}}{{{newVersion}}}{{/if}}\n{{/each}}",
+    },
+    {
+      // mcr.microsoft.com gives no date for a tag, so a 14-day wait would hold the images forever.
+      // An image tag is the runtime release that the NuGet pins of the same group wait for.
+      description: "The .NET images move on the first run after a release.",
+      matchPackageNames: ["mcr.microsoft.com/dotnet/**"],
+      minimumReleaseAgeBehaviour: "timestamp-optional",
+    },
+    {
+      description: "A major version is a grill, never a bot's update (umbrella ADR 0263, decision 5).",
+      matchUpdateTypes: ["major"],
+      enabled: false,
+    },
+  ],
+}

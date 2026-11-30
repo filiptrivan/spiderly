@@ -1,0 +1,64 @@
+diff --git a/.github/workflows/renovate.yml b/.github/workflows/renovate.yml
+new file mode 100644
+index 00000000..7bf084cd
+--- /dev/null
++++ b/.github/workflows/renovate.yml
+@@ -0,0 +1,58 @@
++name: Renovate
++
++# Renovate keeps the .NET pins current (umbrella ADR 0263). Its config is .github/renovate.json5.
++# It runs here on GitHub's runners, as in the owner's private repos, never as Mend's hosted app. It
++# writes with RENOVATE_TOKEN, a repo secret that Filip creates, and not with GITHUB_TOKEN: a push made
++# with GITHUB_TOKEN starts no workflow, so a renovate/** branch would get no CI.
++#
++# Three starts:
++# - the weekly cron below, the one schedule line (Filip: less often is fine);
++# - CI's end on a renovate/** branch. Renovate merges a branch into deps only on a run that sees
++#   its check green, and opens a failing branch's pull request only on a run that sees it red. So
++#   without this start, a passing update would reach deps a week after its branch;
++# - a dispatch by hand.
++
++on:
++  schedule:
++    - cron: '0 5 * * 1'
++      timezone: "Europe/Belgrade"
++  workflow_run:
++    workflows: [CI]
++    types: [completed]
++    branches: ['renovate/**']
++  workflow_dispatch:
++
++# One run at a time: two runs would race to merge one branch.
++concurrency:
++  group: renovate
++  cancel-in-progress: false
++
++permissions:
++  contents: write # to create deps, below
++
++jobs:
++  renovate:
++    name: renovate
++    runs-on: ubuntu-24.04
++    timeout-minutes: 30
++    steps:
++      # Renovate updates deps, the standing branch that each push takes in, and skips a repo whose
++      # base branch is absent. So the first run makes it from main, and a deleted deps comes back.
++      - name: Create deps from main when it is absent
++        env:
++          GH_TOKEN: ${{ github.token }}
++        run: |
++          if gh api "repos/$GITHUB_REPOSITORY/branches/deps" --silent 2>/dev/null; then exit 0; fi
++          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
++          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/heads/deps -f sha="$sha" --silent
++          echo "Created deps at main's $sha"
++
++      - name: Renovate
++        uses: renovatebot/github-action@v48
++        with:
++          token: ${{ secrets.RENOVATE_TOKEN }}
++        env:
++          RENOVATE_REPOSITORIES: ${{ github.repository }}
++          RENOVATE_ONBOARDING: 'false'
++          RENOVATE_REQUIRE_CONFIG: required
++          LOG_LEVEL: info
