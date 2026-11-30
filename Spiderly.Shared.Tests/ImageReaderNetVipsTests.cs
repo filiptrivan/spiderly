@@ -58,6 +58,24 @@ namespace Spiderly.Shared.Tests
             Assert.True(tags.ContainsKey(322));
         }
 
+        /// <summary>
+        /// An animation stays one: the WebP of a resized two-frame GIF or WebP holds two frames, as
+        /// ImageSharp's did (measured 2026-11-30).
+        /// </summary>
+        [Theory]
+        [MemberData(nameof(ImageReaderAnimationTests.Animations), MemberType = typeof(ImageReaderAnimationTests))]
+        public async Task TheWebpOfAResizedAnimation_KeepsEachFrame(string fixture, string mimeType)
+        {
+            using LoadedImage image = ImageReader.Load(ImageReaderTests.Fixture(fixture));
+            Assert.Equal(new ImageFormat(mimeType), image.Format);
+            image.ResizeToFit(new ImageSize(3, 3));
+
+            using NetVips.Image webp = NetVips.Image.WebploadBuffer(await image.EncodeWebpAsync(quality: 85), n: -1);
+
+            Assert.Equal(2, webp.Get("n-pages"));
+            Assert.Equal((3, 2), (webp.Width, webp.PageHeight));
+        }
+
         /// <summary>The paths in <paramref name="files"/> (path to text), the reader's left out, whose text names <c>NetVips</c>.</summary>
         private static List<string> NamingNetVipsOutsideTheReader(IReadOnlyDictionary<string, string> files) =>
             files.Where(file => file.Key != ReaderPath && file.Value.Contains("NetVips", StringComparison.Ordinal))

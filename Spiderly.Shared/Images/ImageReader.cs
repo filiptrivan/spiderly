@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using NetVips;
 using Spiderly.Shared.Exceptions;
 using VipsEnums = NetVips.Enums;
@@ -14,21 +13,18 @@ namespace Spiderly.Shared.Images
     /// </summary>
     /// <remarks>
     /// The bytes are untrusted: agents fetch product images from supplier sites. So libvips never
-    /// picks a loader from the bytes. The reader reads the signature itself (<see cref="SignatureOf"/>)
-    /// and calls the one libvips loader of that format, or none:
+    /// picks a loader from the bytes. The reader reads the signature itself
+    /// (<see cref="ImageSignatures.FormatOf"/>) and calls the one libvips loader of that format, or none:
     /// <list type="bullet">
-    /// <item><see cref="Load"/> calls only the JPEG, PNG, WebP and GIF loaders, so no other decoder runs
-    /// on the bytes, not even before a check.</item>
+    /// <item><see cref="Load"/> calls only the loaders of <see cref="DecodedFormats"/>, so no other decoder
+    /// runs on the bytes, not even before a check.</item>
     /// <item><see cref="Identify"/> reads only a header: with the TIFF loader for a TIFF, and by hand for
-    /// a BMP, which the bundled libvips does not read.</item>
+    /// a BMP, QOI, PBM or TGA, which the bundled libvips does not read.</item>
     /// </list>
     /// libvips' untrusted loaders (ImageMagick, MATLAB, FITS and others) stay blocked for the process.
     /// </remarks>
     public static class ImageReader
     {
-        private static readonly ImageFormat Tiff = new("image/tiff");
-        private static readonly ImageFormat Bmp = new("image/bmp");
-
         /// <summary>
         /// The formats <see cref="Load"/> decodes: JPEG, PNG, WebP and GIF. A decode of any other
         /// format is refused.
@@ -36,39 +32,53 @@ namespace Spiderly.Shared.Images
         public static IReadOnlyList<ImageFormat> DecodedFormats { get; } =
             [ImageFormat.Jpeg, ImageFormat.Png, ImageFormat.Webp, ImageFormat.Gif];
 
-        // Process-wide, applied on first use rather than in a static constructor, so a missing native
-        // library fails one call and not the type.
+        /// <summary>
+        /// The one libvips loader of each format whose header libvips reads. Each fails on the first
+        /// error it meets. <c>n: -1</c> loads every frame of an animation, one below the other.
+        /// </summary>
+        private static readonly Dictionary<ImageFormat, Func<byte[], VipsEnums.Access, VipsImage>> Loaders = new()
+        {
+            [ImageFormat.Jpeg] = (buffer, access) => VipsImage.JpegloadBuffer(buffer, access: access, failOn: VipsEnums.FailOn.Error),
+            [ImageFormat.Png] = (buffer, access) => VipsImage.PngloadBuffer(buffer, access: access, failOn: VipsEnums.FailOn.Error),
+            [ImageFormat.Webp] = (buffer, access) => VipsImage.WebploadBuffer(buffer, n: -1, access: access, failOn: VipsEnums.FailOn.Error),
+            [ImageFormat.Gif] = (buffer, access) => VipsImage.GifloadBuffer(buffer, n: -1, access: access, failOn: VipsEnums.FailOn.Error),
+            [ImageFormat.Tiff] = (buffer, access) => VipsImage.TiffloadBuffer(buffer, access: access, failOn: VipsEnums.FailOn.Error),
+        };
+
+        // Process-wide, applied on the first call that reaches libvips. PublicationOnly caches no
+        // exception, so a missing native library fails each such call and not the type.
         private static readonly Lazy<bool> VipsConfigured = new(() =>
         {
             NetVips.NetVips.BlockUntrusted = true;
             return true;
-        });
+        }, LazyThreadSafetyMode.PublicationOnly);
 
         /// <summary>
         /// The format of <paramref name="bytes"/>, read from its signature with no decode.
         /// </summary>
         /// <exception cref="ImageRefusedException">The bytes match no image format the reader knows.</exception>
         public static ImageFormat DetectFormat(ReadOnlySpan<byte> bytes) =>
-            SignatureOf(bytes) ?? throw new ImageRefusedException(null);
+            ImageSignatures.FormatOf(bytes) ?? throw new ImageRefusedException(null);
 
         /// <summary>
         /// The size and format of <paramref name="bytes"/>, read from its header with no full decode.
+        /// The size of an animation is the size of one frame.
         /// </summary>
         /// <exception cref="ImageRefusedException">The bytes are no image the reader can read.</exception>
         public static ImageHeader Identify(ReadOnlySpan<byte> bytes)
         {
             ImageFormat format = DetectFormat(bytes);
-            if (format == Bmp)
-                return new ImageHeader(BmpSize(bytes) ?? throw new ImageRefusedException(format), format);
+            if (!Loaders.ContainsKey(format))
+                return new ImageHeader(ImageSignatures.SizeOf(format, bytes) ?? throw new ImageRefusedException(format), format);
 
             // The loaders are lazy: until a pixel is asked for, they read only the header.
             using VipsImage header = Open(bytes, format, VipsEnums.Access.Sequential);
-            return new ImageHeader(new ImageSize(header.Width, header.Height), format);
+            return new ImageHeader(new ImageSize(header.Width, header.PageHeight), format);
         }
 
         /// <summary>
-        /// Decodes <paramref name="bytes"/> into an image that a caller resizes and encodes. The
-        /// caller disposes it.
+        /// Decodes <paramref name="bytes"/> into an image that a caller resizes and encodes. An animated
+        /// GIF or WebP keeps every frame. The caller disposes it.
         /// </summary>
         /// <exception cref="ImageRefusedException">The bytes are no image the reader can decode, or
         /// an image of a format outside <see cref="DecodedFormats"/>.</exception>
@@ -92,72 +102,17 @@ namespace Spiderly.Shared.Images
             }
         }
 
-        /// <summary>
-        /// The image of <paramref name="bytes"/> from the one libvips loader of <paramref name="format"/>,
-        /// which fails on the first error it meets. A GIF gives its first frame.
-        /// </summary>
         private static VipsImage Open(ReadOnlySpan<byte> bytes, ImageFormat format, VipsEnums.Access access)
         {
             _ = VipsConfigured.Value;
-            byte[] buffer = bytes.ToArray();
-            VipsEnums.FailOn failOn = VipsEnums.FailOn.Error;
             try
             {
-                return format.MimeType switch
-                {
-                    "image/jpeg" => VipsImage.JpegloadBuffer(buffer, access: access, failOn: failOn),
-                    "image/png" => VipsImage.PngloadBuffer(buffer, access: access, failOn: failOn),
-                    "image/webp" => VipsImage.WebploadBuffer(buffer, access: access, failOn: failOn),
-                    "image/gif" => VipsImage.GifloadBuffer(buffer, access: access, failOn: failOn),
-                    "image/tiff" => VipsImage.TiffloadBuffer(buffer, access: access, failOn: failOn),
-                    _ => throw new ArgumentOutOfRangeException(nameof(format), format.MimeType, "No libvips loader is allowed for this format."),
-                };
+                return Loaders[format](bytes.ToArray(), access);
             }
             catch (VipsException ex)
             {
                 throw new ImageRefusedException(format, ex);
             }
-        }
-
-        /// <summary>
-        /// The format whose signature starts <paramref name="bytes"/>, or null when it is none the reader
-        /// knows: JPEG, PNG, WebP, GIF, TIFF (classic and BigTIFF, either byte order) or BMP.
-        /// </summary>
-        private static ImageFormat? SignatureOf(ReadOnlySpan<byte> bytes)
-        {
-            if (bytes.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]))
-                return ImageFormat.Jpeg;
-            if (bytes.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]))
-                return ImageFormat.Png;
-            if (bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8))
-                return ImageFormat.Gif;
-            if (bytes.Length >= 12 && bytes.StartsWith("RIFF"u8) && bytes[8..12].SequenceEqual("WEBP"u8))
-                return ImageFormat.Webp;
-            if (bytes.StartsWith("II*\0"u8) || bytes.StartsWith("MM\0*"u8) || bytes.StartsWith("II+\0"u8) || bytes.StartsWith("MM\0+"u8))
-                return Tiff;
-            if (bytes.StartsWith("BM"u8))
-                return Bmp;
-            return null;
-        }
-
-        /// <summary>
-        /// A BMP's size from its info header (OS/2's 12-byte one or Windows' 40-byte and later ones),
-        /// or null when the header is cut off or names no size. A negative height marks a top-down BMP.
-        /// </summary>
-        private static ImageSize? BmpSize(ReadOnlySpan<byte> bytes)
-        {
-            if (bytes.Length < 18)
-                return null;
-
-            uint infoHeaderSize = BinaryPrimitives.ReadUInt32LittleEndian(bytes[14..]);
-            if (infoHeaderSize == 12 && bytes.Length >= 22)
-                return Positive(BinaryPrimitives.ReadUInt16LittleEndian(bytes[18..]), BinaryPrimitives.ReadUInt16LittleEndian(bytes[20..]));
-            if (infoHeaderSize >= 40 && bytes.Length >= 26)
-                return Positive(BinaryPrimitives.ReadInt32LittleEndian(bytes[18..]), Math.Abs((long)BinaryPrimitives.ReadInt32LittleEndian(bytes[22..])));
-            return null;
-
-            static ImageSize? Positive(long width, long height) =>
-                width is > 0 and <= int.MaxValue && height is > 0 and <= int.MaxValue ? new ImageSize((int)width, (int)height) : null;
         }
     }
 
@@ -178,6 +133,21 @@ namespace Spiderly.Shared.Images
 
         /// <summary>GIF, <c>image/gif</c>.</summary>
         public static readonly ImageFormat Gif = new("image/gif");
+
+        /// <summary>TIFF, <c>image/tiff</c>. The reader reads its size, and does not decode it.</summary>
+        public static readonly ImageFormat Tiff = new("image/tiff");
+
+        /// <summary>BMP, <c>image/bmp</c>. The reader reads its size, and does not decode it.</summary>
+        public static readonly ImageFormat Bmp = new("image/bmp");
+
+        /// <summary>PBM, PGM or PPM, <c>image/x-portable-pixmap</c>. The reader reads its size, and does not decode it.</summary>
+        public static readonly ImageFormat Pbm = new("image/x-portable-pixmap");
+
+        /// <summary>TGA, <c>image/tga</c>. The reader reads its size, and does not decode it.</summary>
+        public static readonly ImageFormat Tga = new("image/tga");
+
+        /// <summary>QOI, <c>image/qoi</c>. The reader reads its size, and does not decode it.</summary>
+        public static readonly ImageFormat Qoi = new("image/qoi");
     }
 
     /// <summary>
@@ -210,12 +180,15 @@ namespace Spiderly.Shared.Images
         /// <summary>The format the image was decoded from.</summary>
         public ImageFormat Format { get; }
 
-        /// <summary>The image's size in pixels now, after any <see cref="ResizeToFit"/>.</summary>
-        public ImageSize Size => new(_image.Width, _image.Height);
+        /// <summary>
+        /// The image's size in pixels now, after any <see cref="ResizeToFit"/>. The size of an
+        /// animation is the size of one frame.
+        /// </summary>
+        public ImageSize Size => new(_image.Width, _image.PageHeight);
 
         /// <summary>
         /// Scales the image, aspect ratio kept, so it fits within <paramref name="bounds"/>; a smaller
-        /// image is scaled up to touch them.
+        /// image is scaled up to touch them. Each frame of an animation is scaled.
         /// </summary>
         /// <param name="bounds">The largest width and height the result may have.</param>
         public void ResizeToFit(ImageSize bounds)
@@ -228,7 +201,7 @@ namespace Spiderly.Shared.Images
         }
 
         /// <summary>
-        /// The image encoded as lossy WebP.
+        /// The image encoded as lossy WebP, animated when the image is an animation.
         /// </summary>
         /// <param name="quality">Compression quality, 1 to 100.</param>
         public Task<byte[]> EncodeWebpAsync(int quality) =>

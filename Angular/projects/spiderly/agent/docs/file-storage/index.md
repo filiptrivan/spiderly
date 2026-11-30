@@ -233,7 +233,7 @@ public static async Task<byte[]> OptimizeImage(
 )
 ```
 
-- Decodes JPEG, PNG, WebP or GIF (a GIF gives its first frame) through `ImageReader`, and converts to **WebP lossy**
+- Decodes JPEG, PNG, WebP or GIF through `ImageReader`, and converts to **WebP lossy** (an animated GIF or WebP stays animated)
 - Resizes to fit within the bounds, aspect ratio kept, not cropped (a smaller image is scaled up)
 - Default quality: 85
 

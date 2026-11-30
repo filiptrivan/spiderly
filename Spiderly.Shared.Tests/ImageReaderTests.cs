@@ -6,7 +6,7 @@ namespace Spiderly.Shared.Tests
     /// <summary>
     /// Drives <see cref="ImageReader"/> through its public methods only, from committed fixture files
     /// (<c>Fixtures/Images</c>, each 6 × 4 pixels), so the same tests pass unchanged when another
-    /// library replaces ImageSharp inside it (NetVips is planned, 2026-11-30).
+    /// library replaces the one inside it. They passed unchanged when NetVips replaced ImageSharp (2026-11-30).
     /// </summary>
     public class ImageReaderTests
     {
@@ -84,9 +84,9 @@ namespace Spiderly.Shared.Tests
         }
 
         /// <summary>
-        /// Formats ImageSharp knows but the reader does not decode (why: <c>ImageReader.DecodeConfiguration</c>).
-        /// The fax one is a hand-built tiled TIFF (tags 322 to 325) with CCITT Group 4 compression. With the
-        /// allowlist removed, ImageSharp decodes all three, so these tests fail.
+        /// Formats the reader knows but does not decode (why: <c>ImageReader</c>'s remarks). The fax one is a
+        /// hand-built tiled TIFF (tags 322 to 325) with CCITT Group 4 compression, the decoder of ImageSharp's
+        /// GHSA-v76p-62qx-wwq2. With the <c>DecodedFormats</c> check removed, these tests fail.
         /// </summary>
         public static TheoryData<string, string> RefusedFixtures => new()
         {
