@@ -1,0 +1,7 @@
+<Project>
+  <!-- The one .NET version of every Spiderly project. A major move edits this line and global.json.
+       Spiderly.SourceGenerators keeps its own netstandard2.0, since a Roslyn generator must target it. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+  </PropertyGroup>
+</Project>
