@@ -171,7 +171,7 @@ Generated methods per blob property:
 - MIME entries (`"image/png"`) must match the declared content type — exactly, or by prefix for type wildcards (`"image/*"`).
 - Extension entries (`".pdf"` — leading dot, no `/`) only widen the UI file picker; always pair them with the MIME type.
 - Binary types are then verified against the stream's **magic bytes** (Mime-Detective), so a spoofed `Content-Type` header is rejected.
-- `image/svg+xml` has no magic bytes — it is validated **structurally** instead: must parse as XML with an `<svg>` root, and active content (script elements, `on*` event attributes, `javascript:` hrefs, `foreignObject`) is rejected. SVG also bypasses ImageSharp optimization (step 5) and uploads as-is.
+- `image/svg+xml` has no magic bytes — it is validated **structurally** instead: must parse as XML with an `<svg>` root, and active content (script elements, `on*` event attributes, `javascript:` hrefs, `foreignObject`) is rejected. SVG also bypasses the image optimization (step 5) and uploads as-is.
 - Failures throw `BusinessException` (HTTP 400, localized message shown to the user — keys `FileTypeNotAllowed`, `FileContentDoesNotMatchType`, `FileContainsActiveContent`, `FileIsEmpty`, `FileSizeExceeded`).
 
 Inline editor image uploads (`Upload{Property}ImageFor{Entity}` for `[Editor]`/`[Markdown]` + `[S3PublicStorage]` properties) run the same size + type validation against the property's `[AcceptedFileTypes]`. Raster images are optimized and return their pixel dimensions; SVG uploads as-is and its dimensions are best-effort (`Helper.GetSvgDimensions`: root width/height, then viewBox, else `(0, 0)` — the editor omits width/height attributes when unknown).
@@ -228,13 +228,13 @@ public override async Task<byte[]> OptimizeImageForMainImageOfProduct(
 ```csharp
 public static async Task<byte[]> OptimizeImage(
     Stream originalImageStream,
-    Size? newImageSize = null,  // null = keep original size
+    ImageSize? newImageSize = null,  // null = keep original size
     int quality = 85            // WebP quality
 )
 ```
 
-- Converts to **WebP lossy** format (via SixLabors.ImageSharp)
-- Resizes with `ResizeMode.Max` (fit within bounds, not crop)
+- Decodes JPEG, PNG, WebP or GIF through `ImageReader`, and converts to **WebP lossy** (an animated GIF or WebP stays animated)
+- Resizes to fit within the bounds, aspect ratio kept, not cropped (a smaller image is scaled up)
 - Default quality: 85
 
 ### Helper.ValidateImageDimensions

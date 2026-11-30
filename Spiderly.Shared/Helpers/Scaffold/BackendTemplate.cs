@@ -103,7 +103,7 @@ EndGlobal
   "isRoot": true,
   "tools": {
     "dotnet-ef": {
-      "version": "9.0.1",
+      "version": "10.0.15",
       "commands": [
         "dotnet-ef"
       ]

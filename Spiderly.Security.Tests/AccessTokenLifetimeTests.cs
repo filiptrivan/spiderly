@@ -1,5 +1,12 @@
+using System.Net.Http.Headers;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -20,7 +27,8 @@ namespace Spiderly.Security.Tests
     /// token's lifetime starts at that clock's now, and the scheme judges it by that clock. Either half on the machine
     /// clock alone breaks sign-in for an app whose clock differs from the machine's, which is every test with a fake
     /// clock. The token is judged by the scheme's own <see cref="TokenValidationParameters"/> through the
-    /// <see cref="JsonWebTokenHandler"/> the bearer handler uses.
+    /// <see cref="JsonWebTokenHandler"/> the bearer handler uses. The token's RFC 7519 <c>sub</c> reaches a request
+    /// as <see cref="ClaimTypes.NameIdentifier"/>, by the bearer handler's default inbound claim map.
     /// </summary>
     public class AccessTokenLifetimeTests
     {
@@ -48,9 +56,39 @@ namespace Spiderly.Security.Tests
             Assert.IsType<SecurityTokenExpiredException>(expired.Exception);
         }
 
+        [Fact]
+        public async Task AnIssuedAccessToken_ReachesTheRequestWithItsSubjectAsNameIdentifier()
+        {
+            FakeTimeProvider clock = new(new DateTimeOffset(2001, 2, 3, 4, 5, 6, TimeSpan.Zero));
+            using IHost host = await new HostBuilder()
+                .ConfigureWebHost(web => web
+                    .UseTestServer()
+                    .ConfigureServices(services => AddTokenServices(services, clock))
+                    .Configure(app =>
+                    {
+                        app.UseAuthentication();
+                        app.Run(ctx => ctx.Response.WriteAsync(ctx.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "none"));
+                    }))
+                .StartAsync();
+            IJwtAuthManager jwtAuthManager = ActivatorUtilities.CreateInstance<JwtAuthManagerService>(host.Services);
+            JwtAuthResultDTO issued = await jwtAuthManager.GenerateAccessAndRefreshTokensAsync(userId: 42, ipAddress: null, browserId: "browser-1");
+
+            HttpRequestMessage request = new(HttpMethod.Get, "/");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", issued.AccessTokenDTO.TokenString);
+            HttpResponseMessage response = await host.GetTestClient().SendAsync(request);
+
+            Assert.Equal("42", await response.Content.ReadAsStringAsync());
+        }
+
         private static ServiceProvider BuildServices(TimeProvider clock)
         {
             ServiceCollection services = new();
+            AddTokenServices(services, clock);
+            return services.BuildServiceProvider();
+        }
+
+        private static void AddTokenServices(IServiceCollection services, TimeProvider clock)
+        {
             services.AddLogging();
             services.AddSingleton<TimeProvider>(clock);
             services.AddSingleton<IStringLocalizer, PassthroughStringLocalizer>();
@@ -73,7 +111,6 @@ namespace Spiderly.Security.Tests
                 o.ClockSkewMinutes = 0;
             });
             services.SpiderlyAddAuthentication();
-            return services.BuildServiceProvider();
         }
 
         private static Task<TokenValidationResult> ValidateAsync(ServiceProvider provider, string token)

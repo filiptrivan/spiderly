@@ -2,8 +2,6 @@ using System;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 using Spiderly.Shared.Exceptions;
 using Spiderly.Shared.Helpers;
 using Xunit;
@@ -243,12 +241,7 @@ namespace Spiderly.Shared.Tests
         [Fact]
         public async Task Wrong_image_dimensions_are_rejected_with_business_exception()
         {
-            using MemoryStream content = new();
-            using (Image<Rgba32> image = new(width: 2, height: 2))
-            {
-                await image.SaveAsPngAsync(content);
-            }
-            content.Position = 0;
+            using MemoryStream content = new(ImageReaderTests.Fixture("six-by-four.png"));
 
             await Assert.ThrowsAsync<BusinessException>(() =>
                 Helper.ValidateImageDimensions(content, width: 5, height: 5));
@@ -287,7 +280,7 @@ namespace Spiderly.Shared.Tests
         [InlineData("image/png", true)]
         [InlineData("image/webp", true)]
         [InlineData("image/avif", true)]
-        [InlineData("image/svg+xml", false)] // vector — ImageSharp can't decode it; must pass through raw
+        [InlineData("image/svg+xml", false)] // vector — the image reader can't decode it; must pass through raw
         [InlineData("IMAGE/SVG+XML", false)]
         [InlineData("video/mp4", false)]
         [InlineData("application/pdf", false)]

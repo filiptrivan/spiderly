@@ -41,7 +41,7 @@ Follow this quick start guide to see which prerequisites you need to install and
 Before getting started with Spiderly, make sure you have the following prerequisites installed:
 
 - [Visual Studio Code](https://code.visualstudio.com/)
-- [.NET 9.0](https://dotnet.microsoft.com/)
+- [.NET 10.0](https://dotnet.microsoft.com/)
 - [PostgreSQL](https://www.postgresql.org/) or [SQL Server](https://www.microsoft.com/en-us/sql-server)
 - [Node.js](https://nodejs.org/)
 - [C# Dev Kit](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csdevkit) (VS Code extension)

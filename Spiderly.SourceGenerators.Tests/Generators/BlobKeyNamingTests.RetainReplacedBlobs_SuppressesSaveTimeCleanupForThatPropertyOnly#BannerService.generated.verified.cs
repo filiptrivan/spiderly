@@ -515,7 +515,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeSnapshottedUrlBlobForBannerIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through ImageSharp, it passes through raw
+            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForSnapshottedUrlOfBanner(stream, file, id);
                 stream.Position = 0;
@@ -631,7 +631,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeLogoUrlBlobForBannerIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through ImageSharp, it passes through raw
+            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForLogoUrlOfBanner(stream, file, id);
                 stream.Position = 0;

@@ -260,7 +260,7 @@ For more information about Spiderly, visit our [documentation](https://www.spide
             return $$"""
 # {{appName}}
 
-A Spiderly application — .NET 9 backend + Angular 19 admin panel, scaffolded by Spiderly CLI.
+A Spiderly application — .NET 10 backend + Angular 19 admin panel, scaffolded by Spiderly CLI.
 
 ## What is Spiderly
 
@@ -272,7 +272,7 @@ Spiderly is a code generator. You define EF Core entities as C# classes decorate
 
 ## Layout
 
-- `Backend/` — .NET 9 solution
+- `Backend/` — .NET 10 solution
   - `{{appName}}.WebAPI` — ASP.NET host
   - `{{appName}}.Business` — entity services (`{Entity}Service : {Entity}ServiceGenerated`), hand-written DTOs, business logic
   - `{{appName}}.Infrastructure` — `EntityModels/` (entity classes), DbContext, EF migrations

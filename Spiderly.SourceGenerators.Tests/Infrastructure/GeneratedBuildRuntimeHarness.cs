@@ -56,43 +56,8 @@ internal static class GeneratedBuildRuntimeHarness
         }
         """;
 
-    private static readonly Lazy<Assembly> Emitted = new(EmitAndLoad);
-
-    private static Assembly EmitAndLoad()
-    {
-        Compilation compilation = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics,
-            extraSources: [EntitySource]);
-
-        // Warning+ threshold and Describe formatting match AssertCompilesClean's no-allowlist rule —
-        // a SPIDERLY### warning must not pass the runtime harness while failing the compilation one.
-        string[] generatorFailures = generatorDiagnostics
-            .Where(d => d.Severity >= DiagnosticSeverity.Warning)
-            .Select(GeneratedCodeCompilationHarness.Describe)
-            .Distinct()
-            .ToArray();
-
-        if (generatorFailures.Length > 0)
-            throw new InvalidOperationException($"Generators reported {generatorFailures.Length} diagnostic(s):\n{string.Join("\n", generatorFailures)}");
-
-        using MemoryStream peStream = new();
-        var emitResult = compilation.Emit(peStream);
-
-        if (!emitResult.Success)
-        {
-            string errors = string.Join("\n", emitResult.Diagnostics
-                .Where(d => d.Severity == DiagnosticSeverity.Error)
-                .Select(GeneratedCodeCompilationHarness.Describe)
-                .Distinct());
-
-            throw new InvalidOperationException($"Emit failed:\n{errors}");
-        }
-
-        // The compilation references the SAME Spiderly.Shared / EF Core assembly files this test process
-        // already has loaded, so the emitted assembly binds to them by identity — FilterDTO,
-        // BusinessException and PaginatedResult<T> are shared types, directly usable from tests.
-        return Assembly.Load(peStream.ToArray());
-    }
+    // FilterDTO, BusinessException and PaginatedResult<T> bind by identity: see EmitAndLoad.
+    private static readonly Lazy<Assembly> Emitted = new(() => GeneratedCodeCompilationHarness.EmitAndLoad(EntitySource));
 
     private static readonly Lazy<Type> EntityType = new(() =>
         Emitted.Value.GetType($"{GeneratedCodeCompilationHarness.AppName}.Business.Entities.{EntityName}")

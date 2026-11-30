@@ -40,7 +40,7 @@ internal static class GeneratedCodeCompilationHarness
     private const string FixtureResourcePrefix = "E2eFixtureEntities.";
 
     /// <summary>
-    /// A consumer compiles with the .NET 9 SDK's compiler (C# 13). This project pins
+    /// A consumer compiles with the .NET 10 SDK's compiler (C# 14). This project pins
     /// <c>Microsoft.CodeAnalysis.CSharp</c> to the oldest Roslyn the generators must support, whose DEFAULT
     /// language version is older than the code the generators emit — generated services use
     /// <c>nameof(instanceMember)</c>, a C# 12 feature. Parsing at the newest version this Roslyn understands
@@ -171,6 +171,43 @@ internal static class GeneratedCodeCompilationHarness
             .RunGeneratorsAndUpdateCompilation(compilation, out Compilation withGenerated, out generatorDiagnostics);
 
         return withGenerated;
+    }
+
+    /// <summary>
+    /// Compiles all generator output with <paramref name="extraSources"/>, emits it and loads it, for a test
+    /// that RUNS generated code. It throws on any generator diagnostic of Warning or more, matching
+    /// AssertCompilesClean's no-allowlist rule: a SPIDERLY### warning must not pass a runtime test while
+    /// failing the compilation one. The emitted assembly references the same Spiderly.Shared, EF Core and
+    /// FluentValidation files this test process has loaded, so it binds to them by identity, and their types
+    /// are directly usable from tests.
+    /// </summary>
+    internal static Assembly EmitAndLoad(params string[] extraSources)
+    {
+        Compilation compilation = CompileAllGenerators(out ImmutableArray<Diagnostic> generatorDiagnostics, extraSources);
+
+        string[] generatorFailures = generatorDiagnostics
+            .Where(d => d.Severity >= DiagnosticSeverity.Warning)
+            .Select(Describe)
+            .Distinct()
+            .ToArray();
+
+        if (generatorFailures.Length > 0)
+            throw new InvalidOperationException($"Generators reported {generatorFailures.Length} diagnostic(s):\n{string.Join("\n", generatorFailures)}");
+
+        using MemoryStream peStream = new();
+        var emitResult = compilation.Emit(peStream);
+
+        if (!emitResult.Success)
+        {
+            string errors = string.Join("\n", emitResult.Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(Describe)
+                .Distinct());
+
+            throw new InvalidOperationException($"Emit failed:\n{errors}");
+        }
+
+        return Assembly.Load(peStream.ToArray());
     }
 
     /// <summary>

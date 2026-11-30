@@ -151,8 +151,9 @@ namespace Spiderly.Shared.Exceptions
             {
                 httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
                 body = new ApiErrorDTO { Message = _localizer["GlobalError"] };
-                // Error-level log + the framework's exception diagnostic are the alerting surface — an error
-                // tracker (e.g. Sentry.AspNetCore) captures both without any Spiderly seam.
+                // This Error-level log is the alerting surface: an error tracker (e.g. Sentry.AspNetCore) captures
+                // it without any Spiderly seam. The framework's own exception log is not one: from ASP.NET Core 10,
+                // a handler that returns true suppresses it.
                 logException = true;
             }
 
