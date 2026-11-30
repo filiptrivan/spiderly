@@ -10,7 +10,7 @@ Spiderly's global exception handler catches all exceptions and maps them to appr
   statusCode: number;
   message: string;
   errorCode?: string;          // machine-readable discriminator (e.g. "invalid_token")
-  fieldErrors?: { [field: string]: string[] };  // populated for 422 responses
+  fieldErrors?: { [jsonPointer: string]: string[] };  // populated for 422 responses, keyed by a JSON Pointer into the request body
   traceId?: string;            // W3C trace id — support reference, reportable errors only
   exception?: string;          // full stack trace, development only
 }
@@ -51,16 +51,17 @@ Returns `400 Bad Request` with the exception message, logged at `Information` le
 
 ## SpiderlyValidationException
 
-Throw when domain rules produce per-field errors that can't be expressed via FluentValidation attributes. Returns `422 Unprocessable Entity` with a `fieldErrors` dictionary the client can render inline next to the offending inputs:
+Returns `422 Unprocessable Entity` with a `fieldErrors` dictionary the client can render inline next to the offending inputs. Each key is a JSON Pointer into the request body ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)), for example `/orderedItemsSaveBodyDTO/2/itemDTO/code` for the third item of an ordered list; the empty key is the whole body.
+
+In a generated save, don't throw it: return the errors from `Validate{Entity}Async` (see [Save Operation Hooks](/docs/backend-customization#save-operation-hooks)), and the save and its dry run answer them. Elsewhere, build them with `FieldErrors` and `JsonPointer`:
 
 ```csharp
-throw new SpiderlyValidationException(new Dictionary<string, string[]>
-{
-    ["Sku"] = new[] { "SKU already exists." }
-});
+FieldErrors fieldErrors = new();
+fieldErrors.Add(JsonPointer.Child("", nameof(RegisterRequestDTO.Email)), "This email is taken.");
+fieldErrors.ThrowIfAny(); // throws SpiderlyValidationException when an error is held
 ```
 
-Standard FluentValidation failures (`ValidateAndThrow()` from generated validators) are converted to the same response shape automatically — you don't need to catch and rethrow.
+Standard FluentValidation failures (`ValidateAndThrow()` from generated validators) are converted to the same response shape automatically, their property paths turned into pointers (`Items[2].Code` becomes `/items/2/code`) — you don't need to catch and rethrow.
 
 ## UnauthorizedException
 

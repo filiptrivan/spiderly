@@ -32,7 +32,7 @@ Spiderly simplifies validation across your application by allowing you to annota
 
 ## Custom Validation Rules
 
-For validation logic that can't be expressed with attributes, use the `ConfigureCustomRules()` partial method. Spiderly generates each validator as a `partial` class with an empty `ConfigureCustomRules()` method. You implement this method in a separate file to add custom [FluentValidation](https://docs.fluentvalidation.net/) rules.
+For validation logic that can't be expressed with attributes, use the `ConfigureCustomRules()` partial method. A rule that needs the database or the network (a value another row holds, for example) goes in the entity service's `Validate{Entity}Async` instead: see [Save Operation Hooks](/docs/backend-customization#save-operation-hooks). Spiderly generates each validator as a `partial` class with an empty `ConfigureCustomRules()` method. You implement this method in a separate file to add custom [FluentValidation](https://docs.fluentvalidation.net/) rules.
 
 ### Example:
 
