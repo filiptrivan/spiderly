@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
-using IPNetwork = Microsoft.AspNetCore.HttpOverrides.IPNetwork;
+using IPNetwork = System.Net.IPNetwork;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -380,14 +380,14 @@ namespace Spiderly.Shared.Extensions
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.JwtKey)),
                     ClockSkew = TimeSpan.FromMinutes(jwt.ClockSkewMinutes),
                     // The app's clock, the one JwtAuthManagerService issues tokens by. Without it IdentityModel
-                    // judges lifetime by the machine's clock: its own TimeProvider is internal (8.7.0), and the
+                    // judges lifetime by the machine's clock: its own TimeProvider is internal (8.19.2), and the
                     // bearer handler passes it nothing, even with a TimeProvider registered.
                     LifetimeValidator = LifetimeJudgedBy(timeProvider),
                 };
             });
         }
 
-        // IdentityModel's own lifetime check (ValidatorUtilities.ValidateLifetime, 8.7.0) with only the clock swapped,
+        // IdentityModel's own lifetime check (ValidatorUtilities.ValidateLifetime, 8.19.2, unchanged from 8.7.0) with only the clock swapped,
         // exception types included, so a rejected token fails exactly as before: the bearer handler reports an
         // expired token through SecurityTokenExpiredException.Expires.
         private static LifetimeValidator LifetimeJudgedBy(TimeProvider timeProvider) =>
@@ -605,30 +605,26 @@ namespace Spiderly.Shared.Extensions
                 options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
                 options.ForwardLimit = settings.ForwardLimit;
 
-                options.KnownNetworks.Clear();
+                options.KnownIPNetworks.Clear();
                 options.KnownProxies.Clear();
 
                 // Always trust RFC 1918 private networks + loopback (covers Docker, k8s, local reverse proxies)
-                options.KnownNetworks.Add(new IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
-                options.KnownNetworks.Add(new IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
-                options.KnownNetworks.Add(new IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
-                options.KnownNetworks.Add(new IPNetwork(IPAddress.Loopback, 8));
-                options.KnownNetworks.Add(new IPNetwork(IPAddress.IPv6Loopback, 128));
+                options.KnownIPNetworks.Add(IPNetwork.Parse("10.0.0.0/8"));
+                options.KnownIPNetworks.Add(IPNetwork.Parse("172.16.0.0/12"));
+                options.KnownIPNetworks.Add(IPNetwork.Parse("192.168.0.0/16"));
+                options.KnownIPNetworks.Add(IPNetwork.Parse("127.0.0.0/8"));
+                options.KnownIPNetworks.Add(IPNetwork.Parse("::1/128"));
 
                 // Add any additional trusted proxy networks (e.g. Cloudflare, AWS CloudFront, etc.)
                 foreach (string network in settings.TrustedProxyNetworks)
                 {
-                    string[] parts = network.Split('/');
-
-                    if (parts.Length != 2
-                        || !IPAddress.TryParse(parts[0], out IPAddress? address)
-                        || !int.TryParse(parts[1], out int prefixLength))
+                    if (!IPNetwork.TryParse(network, out IPNetwork parsed))
                     {
                         throw new InvalidOperationException(
                             $"Invalid CIDR notation in TrustedProxyNetworks: '{network}'. Expected format: 'ip/prefix' (e.g. '10.0.0.0/8').");
                     }
 
-                    options.KnownNetworks.Add(new IPNetwork(address, prefixLength));
+                    options.KnownIPNetworks.Add(parsed);
                 }
             });
         }

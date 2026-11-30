@@ -40,7 +40,7 @@ internal static class GeneratedCodeCompilationHarness
     private const string FixtureResourcePrefix = "E2eFixtureEntities.";
 
     /// <summary>
-    /// A consumer compiles with the .NET 9 SDK's compiler (C# 13). This project pins
+    /// A consumer compiles with the .NET 10 SDK's compiler (C# 14). This project pins
     /// <c>Microsoft.CodeAnalysis.CSharp</c> to the oldest Roslyn the generators must support, whose DEFAULT
     /// language version is older than the code the generators emit — generated services use
     /// <c>nameof(instanceMember)</c>, a C# 12 feature. Parsing at the newest version this Roslyn understands

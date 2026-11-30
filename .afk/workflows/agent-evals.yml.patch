@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/agent-evals.yml b/.github/workflows/agent-evals.yml
+index b064adbd..1963454c 100644
+--- a/.github/workflows/agent-evals.yml
++++ b/.github/workflows/agent-evals.yml
+@@ -39,7 +39,7 @@ concurrency:
+   cancel-in-progress: false
+ 
+ env:
+-  DOTNET_VERSION: "9.0.x"
++  DOTNET_VERSION: "10.0.x"
+   TEST_APP_NAME: "TestApp"
+ 
+ jobs:
