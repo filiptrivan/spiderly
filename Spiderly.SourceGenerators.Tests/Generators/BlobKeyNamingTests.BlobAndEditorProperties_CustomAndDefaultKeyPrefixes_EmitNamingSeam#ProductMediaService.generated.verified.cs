@@ -469,8 +469,9 @@ namespace TestApp.Business.Services
         /// <param name="file">The file to upload</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
         /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <returns>The filename in storage</returns>
-        public virtual async Task<string> UploadUrlForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert)
+        /// <param name="dryRun">When true, the upload authorizes, checks the file and runs <c>OnBeforeUrlBlobForProductMediaIsUploaded</c>, then stops: it stores no file</param>
+        /// <returns>The filename in storage, or an empty string for a dry run</returns>
+        public virtual async Task<string> UploadUrlForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
             long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
 
@@ -485,18 +486,17 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeUrlForProductMediaInsertAndThrow();
             }
 
-            Helper.ValidateFileSize(file.Length, 20000000, _deps.Localizer);
-
-            using (Stream signatureStream = file.OpenReadStream())
-            {
-                await Helper.ValidateFileSignature(signatureStream, file.ContentType, new[] { "image/*" }, _deps.Localizer);
-            }
+            await Helper.ValidateUploadedFileAsync(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
-            string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForUrlOfProductMedia(id) : string.Empty;
 
             using (Stream stream = file.OpenReadStream())
             {
                 byte[] byteArray = await OnBeforeUrlBlobForProductMediaIsUploaded(stream, file, id);
+
+                if (dryRun)
+                    return string.Empty;
+
+                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForUrlOfProductMedia(id) : string.Empty;
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
@@ -585,8 +585,9 @@ namespace TestApp.Business.Services
         /// <param name="file">The file to upload</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
         /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <returns>The filename in storage</returns>
-        public virtual async Task<string> UploadThumbnailUrlForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert)
+        /// <param name="dryRun">When true, the upload authorizes, checks the file and runs <c>OnBeforeThumbnailUrlBlobForProductMediaIsUploaded</c>, then stops: it stores no file</param>
+        /// <returns>The filename in storage, or an empty string for a dry run</returns>
+        public virtual async Task<string> UploadThumbnailUrlForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
             long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
 
@@ -601,18 +602,17 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeThumbnailUrlForProductMediaInsertAndThrow();
             }
 
-            Helper.ValidateFileSize(file.Length, 20000000, _deps.Localizer);
-
-            using (Stream signatureStream = file.OpenReadStream())
-            {
-                await Helper.ValidateFileSignature(signatureStream, file.ContentType, new[] { "image/*" }, _deps.Localizer);
-            }
+            await Helper.ValidateUploadedFileAsync(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
-            string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForThumbnailUrlOfProductMedia(id) : string.Empty;
 
             using (Stream stream = file.OpenReadStream())
             {
                 byte[] byteArray = await OnBeforeThumbnailUrlBlobForProductMediaIsUploaded(stream, file, id);
+
+                if (dryRun)
+                    return string.Empty;
+
+                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForThumbnailUrlOfProductMedia(id) : string.Empty;
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
@@ -701,8 +701,9 @@ namespace TestApp.Business.Services
         /// <param name="file">The file to upload</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
         /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <returns>The filename in storage</returns>
-        public virtual async Task<string> UploadHtmlDescriptionForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert)
+        /// <param name="dryRun">When true, the upload authorizes, checks the file and runs <c>OnBeforeHtmlDescriptionBlobForProductMediaIsUploaded</c>, then stops: it stores no file</param>
+        /// <returns>The filename in storage, or an empty string for a dry run</returns>
+        public virtual async Task<string> UploadHtmlDescriptionForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
             long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
 
@@ -717,18 +718,17 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeHtmlDescriptionForProductMediaInsertAndThrow();
             }
 
-            Helper.ValidateFileSize(file.Length, 20000000, _deps.Localizer);
-
-            using (Stream signatureStream = file.OpenReadStream())
-            {
-                await Helper.ValidateFileSignature(signatureStream, file.ContentType, new[] { "image/*" }, _deps.Localizer);
-            }
+            await Helper.ValidateUploadedFileAsync(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
-            string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(id) : string.Empty;
 
             using (Stream stream = file.OpenReadStream())
             {
                 byte[] byteArray = await OnBeforeHtmlDescriptionBlobForProductMediaIsUploaded(stream, file, id);
+
+                if (dryRun)
+                    return string.Empty;
+
+                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(id) : string.Empty;
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
@@ -810,7 +810,11 @@ namespace TestApp.Business.Services
             return await Helper.OptimizeImage(stream);
         }
 
-        public virtual async Task<EditorImageUploadResultDTO> UploadHtmlDescriptionImageForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert)
+        /// <summary>
+        /// Uploads an image of the HtmlDescription editor of ProductMedia, optimized, and answers its URL and size.
+        /// </summary>
+        /// <param name="dryRun">When true, the upload authorizes, checks the file and measures the image, then stops: it stores no file and answers an empty URL</param>
+        public virtual async Task<EditorImageUploadResultDTO> UploadHtmlDescriptionImageForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
             long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
 
@@ -823,16 +827,10 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeHtmlDescriptionImageForProductMediaInsertAndThrow();
             }
 
-            Helper.ValidateFileSize(file.Length, 20000000, _deps.Localizer);
-
-            using (Stream signatureStream = file.OpenReadStream())
-            {
-                await Helper.ValidateFileSignature(signatureStream, file.ContentType, new[] { "image/*" }, _deps.Localizer);
-            }
-            string imageUrl;
+            await Helper.ValidateUploadedFileAsync(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            string imageUrl = string.Empty;
             int imageWidth;
             int imageHeight;
-            string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(id) : string.Empty;
 
             using (Stream stream = file.OpenReadStream())
             {
@@ -849,12 +847,17 @@ namespace TestApp.Business.Services
                     byteArray = await Helper.ReadAllBytesAsync(stream);
                 }
 
-                // Rasters were just transcoded to WebP — the key's extension + Content-Type follow the bytes.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
-
-                using (Stream updatedStream = new MemoryStream(byteArray))
+                if (!dryRun)
                 {
-                    imageUrl = await _s3PublicStorageService.UploadFileAsync(uploadFileName, "products-description", id.ToString(), updatedStream, descriptiveName);
+                    string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(id) : string.Empty;
+
+                    // Rasters were just transcoded to WebP — the key's extension + Content-Type follow the bytes.
+                    string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
+
+                    using (Stream updatedStream = new MemoryStream(byteArray))
+                    {
+                        imageUrl = await _s3PublicStorageService.UploadFileAsync(uploadFileName, "products-description", id.ToString(), updatedStream, descriptiveName);
+                    }
                 }
             }
 

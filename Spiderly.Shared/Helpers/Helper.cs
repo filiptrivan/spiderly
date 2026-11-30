@@ -513,6 +513,43 @@ namespace Spiderly.Shared.Helpers
                     ?? $"Image height must be exactly {height}px (current: {actualHeight}px).");
         }
 
+        /// <summary>
+        /// The field error key of the file a generated upload receives: a JSON Pointer to its multipart
+        /// field, <c>file</c>, as RFC 9457 points a field error at its place in the request.
+        /// </summary>
+        public const string UploadedFileFieldPointer = "/file";
+
+        /// <summary>
+        /// Runs a generated upload's file attributes on the posted file: its size against
+        /// <paramref name="maxFileSize"/>, then its declared type against <paramref name="allowedMimeTypes"/> and
+        /// its content against the declared type (<see cref="ValidateFileSignature"/>). A refusal throws
+        /// <see cref="SpiderlyValidationException"/> with the message under <see cref="UploadedFileFieldPointer"/>,
+        /// an HTTP 422, so a dry run and a real upload refuse a file with one answer, at its field.
+        /// </summary>
+        public static async Task ValidateUploadedFileAsync(
+            IFormFile file,
+            int maxFileSize,
+            IReadOnlyCollection<string> allowedMimeTypes,
+            IStringLocalizer? localizer = null)
+        {
+            try
+            {
+                ValidateFileSize(file.Length, maxFileSize, localizer);
+
+                using (Stream content = file.OpenReadStream())
+                {
+                    await ValidateFileSignature(content, file.ContentType, allowedMimeTypes, localizer);
+                }
+            }
+            catch (BusinessException ex)
+            {
+                throw new SpiderlyValidationException(new Dictionary<string, string[]>
+                {
+                    [UploadedFileFieldPointer] = [ex.Message],
+                });
+            }
+        }
+
         public static void ValidateFileSize(long fileSize, int maxFileSize, IStringLocalizer? localizer = null)
         {
             if (maxFileSize > 0 && fileSize > maxFileSize)

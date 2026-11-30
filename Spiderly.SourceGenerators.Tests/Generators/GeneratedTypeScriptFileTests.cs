@@ -105,7 +105,7 @@ public sealed class GeneratedTypeScriptFileTests : IDisposable
             .GeneratedSources.Single(x => x.HintName == "ProductService.generated.cs").SourceText.ToString();
 
         string angularLimit = Regex.Match(angular, @"\[maxFileSize\]=""([0-9]+)""").Groups[1].Value;
-        string backendLimit = Regex.Match(backend, @"Helper\.ValidateFileSize\(file\.Length, ([0-9_]+),").Groups[1].Value;
+        string backendLimit = Regex.Match(backend, @"Helper\.ValidateUploadedFileAsync\(file, ([0-9_]+),").Groups[1].Value;
         Assert.Multiple(
             () => Assert.Equal("52428800", angularLimit),
             () => Assert.Equal("52428800", backendLimit.Replace("_", "")),

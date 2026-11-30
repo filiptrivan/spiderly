@@ -596,14 +596,15 @@ namespace {{basePartOfNamespace}}.Controllers
                 result.Add($$"""
         // FT: You can't upload and delete on every request because you can delete the old image for the user when he refreshes the page
         /// <summary>
-        /// Uploads a {{property.Name}} file for {{entity.Name}}.
+        /// Uploads a {{property.Name}} file for {{entity.Name}}. With <c>?dryRun=true</c> it checks the file and
+        /// stores nothing: 200 with an empty body, or 422 with the refusal at <c>/file</c>.
         /// </summary>
         [HttpPost]
         [AuthGuard]
         [EnableRateLimiting(SpiderlyRateLimitPolicies.BlobUpload)]{{GetUploadRequestSizeLimitAttribute(property)}}
-        public virtual async Task<string> Upload{{property.Name}}For{{entity.Name}}([FromForm] IFormFile file) // FT: It doesn't work without interface
+        public virtual async Task<string> Upload{{property.Name}}For{{entity.Name}}([FromForm] IFormFile file, [FromQuery] bool dryRun = false) // FT: It doesn't work without interface
         {
-            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}For{{entity.Name}}(file, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}}); // TODO: Make authorization in business service with override
+            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}For{{entity.Name}}(file, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, dryRun); // TODO: Make authorization in business service with override
         }
 """
 );
@@ -622,14 +623,15 @@ namespace {{basePartOfNamespace}}.Controllers
             {
                 result.Add($$"""
         /// <summary>
-        /// Uploads a {{property.Name}} image for {{entity.Name}}.
+        /// Uploads a {{property.Name}} image for {{entity.Name}}. With <c>?dryRun=true</c> it checks and measures the
+        /// image and stores nothing: 200 with an empty URL, or 422 with the refusal at <c>/file</c>.
         /// </summary>
         [HttpPost]
         [AuthGuard]
         [EnableRateLimiting(SpiderlyRateLimitPolicies.BlobUpload)]{{GetUploadRequestSizeLimitAttribute(property)}}
-        public virtual async Task<EditorImageUploadResultDTO> Upload{{property.Name}}ImageFor{{entity.Name}}([FromForm] IFormFile file)
+        public virtual async Task<EditorImageUploadResultDTO> Upload{{property.Name}}ImageFor{{entity.Name}}([FromForm] IFormFile file, [FromQuery] bool dryRun = false)
         {
-            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}ImageFor{{entity.Name}}(file, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}});
+            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}ImageFor{{entity.Name}}(file, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, dryRun);
         }
 """);
             }

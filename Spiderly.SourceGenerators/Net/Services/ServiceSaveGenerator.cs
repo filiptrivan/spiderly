@@ -589,8 +589,9 @@ namespace Spiderly.SourceGenerators.Net
         /// <param name="file">The file to upload</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
         /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <returns>The filename in storage</returns>
-        public virtual async Task<string> Upload{{property.Name}}For{{entity.Name}}(IFormFile file, bool authorizeUpdate, bool authorizeInsert)
+        /// <param name="dryRun">When true, the upload authorizes, checks the file and runs <c>OnBefore{{property.Name}}BlobFor{{entity.Name}}IsUploaded</c>, then stops: it stores no file</param>
+        /// <returns>The filename in storage, or an empty string for a dry run</returns>
+        public virtual async Task<string> Upload{{property.Name}}For{{entity.Name}}(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
             {{entityIdType}} id = Helper.GetObjectIdFromFileName<{{entityIdType}}>(file.FileName);
 
@@ -604,14 +605,17 @@ namespace Spiderly.SourceGenerators.Net
             {
                 {{ServicesGenerator.GetAuthorizeEntityMethodCall($"{property.Name}For{entity.Name}", CrudCodes.Insert, "")}}
             }
-{{GetFileSizeValidation(property)}}
-{{GetFileTypeValidation(property, entity)}}
+{{GetUploadedFileValidation(property, entity)}}
             string fileName;
-            string descriptiveName = id > 0 ? await GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}(id) : string.Empty;
 
             using (Stream stream = file.OpenReadStream())
             {
                 byte[] byteArray = await OnBefore{{property.Name}}BlobFor{{entity.Name}}IsUploaded(stream, file, id);
+
+                if (dryRun)
+                    return string.Empty;
+
+                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}(id) : string.Empty;
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
@@ -736,28 +740,22 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
 """;
         }
 
-        private static string GetFileSizeValidation(SpiderlyProperty property)
+        /// <summary>
+        /// Emits the file attributes' check of a generated upload: the size limit (<c>[MaxFileSize]</c>, 20 MB
+        /// when absent), the declared MIME type and the content sniffed from the bytes (<c>[AcceptedFileTypes]</c>).
+        /// Spiderly.Shared's <c>Helper.ValidateUploadedFileAsync</c> answers a refusal as a 422 field error at the file, in a
+        /// dry run and a real upload alike. MIME types are the attribute's values that hold a '/': extensions like
+        /// ".pdf" are dropped. The attribute is mandatory on every blob property: missing or extension-only values
+        /// raise <see cref="SpiderlyDiagnostics.BlobPropertyMissingAcceptedFileTypes"/> (<c>SPIDERLY014</c>), so the
+        /// build fails until an explicit whitelist is declared.
+        /// </summary>
+        private static string GetUploadedFileValidation(SpiderlyProperty property, SpiderlyClass entity)
         {
             int maxFileSize = property.GetMaxFileSize();
 
             if (maxFileSize == 0)
                 maxFileSize = 20_000_000; // 20 MB default when [MaxFileSize] not specified
 
-            return $"""
-
-            Helper.ValidateFileSize(file.Length, {maxFileSize}, _deps.Localizer);
-""";
-        }
-
-        /// <summary>
-        /// Emits server-side MIME + magic-byte validation. MIME types are taken from
-        /// <c>[AcceptedFileTypes]</c>, filtered to actual MIME strings — extensions like
-        /// ".pdf" are stripped. The attribute is mandatory on every blob property:
-        /// missing or extension-only values raise <see cref="SpiderlyDiagnostics.BlobPropertyMissingAcceptedFileTypes"/>
-        /// (<c>SPIDERLY014</c>) so the build fails until an explicit whitelist is declared.
-        /// </summary>
-        private static string GetFileTypeValidation(SpiderlyProperty property, SpiderlyClass entity)
-        {
             List<string>? attributeValues = property.GetAcceptedFileTypes();
             List<string>? mimeTypes = attributeValues?
                 .Where(v => v.Contains('/'))
@@ -772,14 +770,10 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
             }
 
             string joined = string.Join(", ", mimeTypes.Select(t => $"\"{t}\""));
-            string allowedMimeTypesExpression = $"new[] {{ {joined} }}";
 
             return $$"""
 
-            using (Stream signatureStream = file.OpenReadStream())
-            {
-                await Helper.ValidateFileSignature(signatureStream, file.ContentType, {{allowedMimeTypesExpression}}, _deps.Localizer);
-            }
+            await Helper.ValidateUploadedFileAsync(file, {{maxFileSize}}, new[] { {{joined}} }, _deps.Localizer);
 """;
         }
 
@@ -794,7 +788,11 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
             foreach (SpiderlyProperty property in editorProperties)
             {
                 result.Add($$"""
-        public virtual async Task<EditorImageUploadResultDTO> Upload{{property.Name}}ImageFor{{entity.Name}}(IFormFile file, bool authorizeUpdate, bool authorizeInsert)
+        /// <summary>
+        /// Uploads an image of the {{property.Name}} editor of {{entity.Name}}, optimized, and answers its URL and size.
+        /// </summary>
+        /// <param name="dryRun">When true, the upload authorizes, checks the file and measures the image, then stops: it stores no file and answers an empty URL</param>
+        public virtual async Task<EditorImageUploadResultDTO> Upload{{property.Name}}ImageFor{{entity.Name}}(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
             {{entityIdType}} id = Helper.GetObjectIdFromFileName<{{entityIdType}}>(file.FileName);
 
@@ -806,12 +804,10 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
             {
                 {{ServicesGenerator.GetAuthorizeEntityMethodCall($"{property.Name}ImageFor{entity.Name}", CrudCodes.Insert, "")}}
             }
-{{GetFileSizeValidation(property)}}
-{{GetFileTypeValidation(property, entity)}}
-            string imageUrl;
+{{GetUploadedFileValidation(property, entity)}}
+            string imageUrl = string.Empty;
             int imageWidth;
             int imageHeight;
-            string descriptiveName = id > 0 ? await GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}(id) : string.Empty;
 
             using (Stream stream = file.OpenReadStream())
             {
@@ -828,12 +824,17 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
                     byteArray = await Helper.ReadAllBytesAsync(stream);
                 }
 
-                // Rasters were just transcoded to WebP — the key's extension + Content-Type follow the bytes.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
-
-                using (Stream updatedStream = new MemoryStream(byteArray))
+                if (!dryRun)
                 {
-                    imageUrl = await _s3PublicStorageService.UploadFileAsync(uploadFileName, {{GetEditorImageKeyPrefixExpression(entity, property)}}, id.ToString(), updatedStream, descriptiveName);
+                    string descriptiveName = id > 0 ? await GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}(id) : string.Empty;
+
+                    // Rasters were just transcoded to WebP — the key's extension + Content-Type follow the bytes.
+                    string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
+
+                    using (Stream updatedStream = new MemoryStream(byteArray))
+                    {
+                        imageUrl = await _s3PublicStorageService.UploadFileAsync(uploadFileName, {{GetEditorImageKeyPrefixExpression(entity, property)}}, id.ToString(), updatedStream, descriptiveName);
+                    }
                 }
             }
 
