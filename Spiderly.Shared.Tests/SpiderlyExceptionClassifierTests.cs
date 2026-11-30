@@ -32,7 +32,9 @@ namespace Spiderly.Shared.Tests
             // identity-scoped endpoint.
             new object[] { new PrincipalKindMismatchException(PrincipalKinds.ApiKey), LogLevel.Warning },
             new object[] { new DbUpdateConcurrencyException(), LogLevel.Warning },
-            new object[] { DbUpdate("23505"), LogLevel.Warning }, // unique_violation
+            new object[] { DbUpdate("23505"), LogLevel.Information }, // PostgreSQL unique violation: a 422 field error
+            // SQLite unique violation (SQLITE_CONSTRAINT_UNIQUE): the same 422.
+            new object[] { new DbUpdateException("update failed", new Microsoft.Data.Sqlite.SqliteException("UNIQUE constraint failed: Book.Isbn", 19, 2067)), LogLevel.Information },
             new object[] { DbUpdate("23503"), LogLevel.Warning }, // foreign_key_violation
         };
 

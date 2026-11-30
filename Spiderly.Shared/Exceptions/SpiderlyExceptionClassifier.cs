@@ -44,7 +44,9 @@ namespace Spiderly.Shared.Exceptions
             // DbUpdateConcurrencyException derives from DbUpdateException — match it FIRST so the
             // constraint check below doesn't (it has no constraint inner) drop it through to Error.
             DbUpdateConcurrencyException => LogLevel.Warning,
-            DbUpdateException dbUpdate when UniqueViolation.Is(dbUpdate) || GetDbConstraintErrorCode(dbUpdate) != null => LogLevel.Warning,
+            // The handler answers a unique violation as a SpiderlyValidationException (a 422), so it logs as one.
+            DbUpdateException dbUpdate when UniqueViolation.Is(dbUpdate) => LogLevel.Information,
+            DbUpdateException dbUpdate when GetDbConstraintErrorCode(dbUpdate) != null => LogLevel.Warning,
             _ => LogLevel.Error,
         };
 

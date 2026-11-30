@@ -47,6 +47,10 @@ namespace Spiderly.Shared.Exceptions
         {
             httpContext.Response.ContentType = "application/json";
 
+            // A unique violation that no generated save turned into its validator's answer is the same 422.
+            if (ex is DbUpdateException uniqueEx && UniqueViolation.Is(uniqueEx))
+                ex = UniqueViolation.ToValidationException(uniqueEx, _localizer);
+
             string? exceptionString = _env.IsDevelopment() ? ex.ToString() : null;
             long? principalId = _principalAccessor.Current.PrincipalId;
 
@@ -128,18 +132,6 @@ namespace Spiderly.Shared.Exceptions
                 {
                     Message = _localizer["ConcurrencyException"],
                     ErrorCode = ApiErrorCodes.ConcurrencyConflict,
-                };
-                logException = true;
-            }
-            else if (ex is DbUpdateException uniqueEx && UniqueViolation.Is(uniqueEx))
-            {
-                // A unique violation that no generated save turned into its validator's answer.
-                httpContext.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
-                body = new ApiErrorDTO
-                {
-                    Message = _localizer["ValidationFailed"],
-                    ErrorCode = ApiErrorCodes.ValidationFailed,
-                    FieldErrors = UniqueViolation.ToValidationException(uniqueEx, _localizer).Errors,
                 };
                 logException = true;
             }

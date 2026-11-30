@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Npgsql;
 using Spiderly.Shared.Attributes.Entity;
+using Spiderly.Shared.Extensions;
 
 namespace Spiderly.Shared.Exceptions
 {
@@ -78,8 +79,10 @@ namespace Spiderly.Shared.Exceptions
             }
             catch (DbUpdateException ex) when (Is(ex))
             {
+                // The new scope's context opens its own transaction, never the caller's (a caller may hold
+                // one around the save, still open here).
                 await using (AsyncServiceScope scope = serviceProvider.CreateAsyncScope())
-                    await normalizeAndValidate(scope.ServiceProvider);
+                    await ApplicationDbContextExtensions.OutsideAmbientTransactionAsync(() => normalizeAndValidate(scope.ServiceProvider));
 
                 throw ToValidationException(ex, localizer);
             }
@@ -131,7 +134,7 @@ namespace Spiderly.Shared.Exceptions
         /// The 422 of a unique violation that no validator refused. It finds the violated index in the EF
         /// model (by <c>GetDatabaseName()</c>, or by its columns on SQLite), takes the clashing values from
         /// the failed entry, and puts the message <c>UniqueValueTaken</c> under the pointer of each field of
-        /// the index. A field named by <see cref="DerivedFromAttribute"/> gives its source field. When the
+        /// the index. A column under <see cref="DerivedFromAttribute"/> gives its source field and its value. When the
         /// model does not hold the index, or the entry is not the body that was written, the message is the
         /// generic <c>UniqueConstraintException</c> under the empty pointer (the whole body).
         /// </summary>
@@ -141,20 +144,20 @@ namespace Spiderly.Shared.Exceptions
             string? bodyEntity = exception.Data[BodyEntityKey] as string;
             string? bodyPointer = exception.Data[BodyPointerKey] as string;
 
-            foreach (EntityEntry entry in exception.Entries)
+            // A generated Write saves one row of its body for each SaveChanges, so the body's entry is the one
+            // that failed. Only an entry of the marked body's entity has fields in the request.
+            foreach (EntityEntry entry in exception.Entries.Where(x => bodyEntity != null && x.Metadata.ClrType.Name == bodyEntity))
             {
                 IReadOnlyList<IProperty>? properties = FindViolatedProperties(entry.Metadata, exception.InnerException);
-                if (properties == null)
+                if (properties == null || bodyPointer == null)
                     continue;
-
-                if (bodyEntity == null || bodyPointer == null || entry.Metadata.ClrType.Name != bodyEntity)
-                    break;
 
                 string dtoPointer = JsonPointer.Child(bodyPointer, $"{bodyEntity}DTO");
                 foreach (IProperty property in properties)
                 {
-                    object? value = entry.Property(property.Name).CurrentValue;
-                    fieldErrors.Add(JsonPointer.Child(dtoPointer, GetFieldName(property)), localizer["UniqueValueTaken", value ?? ""]);
+                    string fieldName = GetFieldName(entry, property);
+                    object? value = entry.Property(fieldName).CurrentValue;
+                    fieldErrors.Add(JsonPointer.Child(dtoPointer, fieldName), localizer["UniqueValueTaken", value ?? ""]);
                 }
 
                 return new SpiderlyValidationException(fieldErrors.ToDictionary(), exception);
@@ -164,8 +167,12 @@ namespace Spiderly.Shared.Exceptions
             return new SpiderlyValidationException(fieldErrors.ToDictionary(), exception);
         }
 
-        private static string GetFieldName(IProperty property) =>
-            property.PropertyInfo?.GetCustomAttribute<DerivedFromAttribute>()?.SourcePropertyName ?? property.Name;
+        // The field the body holds: the source of a [DerivedFrom] column when the entity maps it, else the column's own.
+        private static string GetFieldName(EntityEntry entry, IProperty property) =>
+            property.PropertyInfo?.GetCustomAttribute<DerivedFromAttribute>()?.SourcePropertyName is string source
+                && entry.Metadata.FindProperty(source) != null
+                ? source
+                : property.Name;
 
         private static IReadOnlyList<IProperty>? FindViolatedProperties(IEntityType entityType, Exception? databaseError)
         {

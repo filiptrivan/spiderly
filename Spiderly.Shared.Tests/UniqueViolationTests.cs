@@ -1,17 +1,10 @@
-using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Localization;
 using Npgsql;
 using Spiderly.Shared.Attributes.Entity;
-using Spiderly.Shared.Authorization;
 using Spiderly.Shared.Exceptions;
 using Spiderly.Shared.Localization;
-using Spiderly.Shared.Services;
 
 namespace Spiderly.Shared.Tests;
 
@@ -19,7 +12,7 @@ namespace Spiderly.Shared.Tests;
 /// <see cref="UniqueViolation"/> maps a violated index through the EF model to the fields of the body that
 /// was written. Each test breaks a real unique index on SQLite; a PostgreSQL error is built around the same
 /// failed entries, since only its constraint name differs. The generated save's use of it runs in
-/// <c>UniqueViolationRuntimeTests</c>.
+/// <c>UniqueViolationRuntimeTests</c>; the handler's answer in <see cref="SpiderlyExceptionHandlerTests"/>.
 /// </summary>
 public class UniqueViolationTests
 {
@@ -63,6 +56,17 @@ public class UniqueViolationTests
     }
 
     [Fact]
+    public async Task The_message_gets_the_value_of_the_field_the_client_sent()
+    {
+        DbUpdateException book = await WriteBodyClashAsync("Book", new Book { Isbn = "978-1", IsbnKey = "9781" }, new Book { Isbn = "97-81", IsbnKey = "9781" });
+
+        Dictionary<string, string[]> errors = UniqueViolation.ToValidationException(book, new FirstArgumentLocalizer()).Errors;
+
+        // The clash's own Isbn, not its derived IsbnKey "9781" and not the holder's "978-1".
+        Assert.Equal(["97-81"], errors["/bookDTO/isbn"]);
+    }
+
+    [Fact]
     public async Task A_PostgreSQL_constraint_name_is_mapped_to_the_EF_index_by_its_database_name()
     {
         DbUpdateException sqlite = await ClashAsync(new Book { Isbn = "978-1", IsbnKey = "9781" }, new Book { Isbn = "9781", IsbnKey = "9781" });
@@ -87,29 +91,12 @@ public class UniqueViolationTests
     }
 
     [Fact]
-    public async Task A_unique_violation_that_reaches_the_handler_answers_422_not_409()
-    {
-        DbUpdateException unmarked = await ClashAsync(new Book { Isbn = "978-1", IsbnKey = "9781" }, new Book { Isbn = "9781", IsbnKey = "9781" });
-
-        (int status, JsonDocument body) = await HandleAsync(unmarked);
-
-        Assert.Equal(StatusCodes.Status422UnprocessableEntity, status);
-        Assert.Equal("validation_failed", body.RootElement.GetProperty("errorCode").GetString());
-        Assert.Equal("UniqueConstraintException", body.RootElement.GetProperty("fieldErrors").GetProperty("")[0].GetString());
-    }
-
-    [Fact]
-    public async Task A_foreign_key_violation_keeps_its_409()
+    public void A_foreign_key_violation_is_not_a_unique_violation()
     {
         DbUpdateException foreignKey = new(
             "update failed",
             new PostgresException("violates foreign key", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation));
 
-        (int status, JsonDocument body) = await HandleAsync(foreignKey);
-
-        Assert.Equal(StatusCodes.Status409Conflict, status);
-        Assert.Equal("foreign_key_violation", body.RootElement.GetProperty("errorCode").GetString());
-        Assert.Equal("ForeignKeyConstraintException", body.RootElement.GetProperty("message").GetString());
         Assert.False(UniqueViolation.Is(foreignKey));
     }
 
@@ -146,32 +133,13 @@ public class UniqueViolationTests
         return exception;
     }
 
-    private static async Task<(int StatusCode, JsonDocument Body)> HandleAsync(Exception exception)
+    // Answers each key with its first argument, so a test reads the value a message gets.
+    private sealed class FirstArgumentLocalizer : IStringLocalizer
     {
-        SpiderlyExceptionHandler handler = new(
-            NullLogger<SpiderlyExceptionHandler>.Instance,
-            new PassthroughStringLocalizer(),
-            new ProductionEnvironment(),
-            Options.Create(new TokenKeyOptions()),
-            new CookieManager(Options.Create(new CookieSettings())),
-            new SpiderlyPrincipalAccessor(new HttpContextAccessor()));
+        public LocalizedString this[string name] => new(name, name);
 
-        DefaultHttpContext context = new();
-        context.Response.Body = new MemoryStream();
-        Assert.True(await handler.TryHandleAsync(context, exception, CancellationToken.None));
+        public LocalizedString this[string name, params object[] arguments] => new(name, arguments[0]?.ToString() ?? "");
 
-        context.Response.Body.Position = 0;
-        using StreamReader reader = new(context.Response.Body);
-        return (context.Response.StatusCode, JsonDocument.Parse(await reader.ReadToEndAsync()));
-    }
-
-    private sealed class ProductionEnvironment : IWebHostEnvironment
-    {
-        public string EnvironmentName { get; set; } = "Production";
-        public string ApplicationName { get; set; } = "Spiderly.Shared.Tests";
-        public string WebRootPath { get; set; } = string.Empty;
-        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
-        public string ContentRootPath { get; set; } = string.Empty;
-        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+        public IEnumerable<LocalizedString> GetAllStrings(bool includeParentCultures) => [];
     }
 }
