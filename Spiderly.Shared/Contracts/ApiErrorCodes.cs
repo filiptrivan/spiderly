@@ -17,15 +17,9 @@ namespace Spiderly.Shared.Contracts
         /// <summary>
         /// One or more request fields failed server-side validation. Returned with HTTP 422;
         /// the per-field messages are carried in <c>ApiErrorDTO.FieldErrors</c>, each under a JSON
-        /// Pointer into the request body.
+        /// Pointer into the request body. A unique violation answers this code too.
         /// </summary>
         public const string ValidationFailed = "validation_failed";
-
-        /// <summary>
-        /// A database unique constraint (or unique index) was violated — e.g. saving a
-        /// duplicate value for a column that must be unique.
-        /// </summary>
-        public const string UniqueViolation = "unique_violation";
 
         /// <summary>
         /// A database foreign-key constraint was violated — e.g. referencing a row that does

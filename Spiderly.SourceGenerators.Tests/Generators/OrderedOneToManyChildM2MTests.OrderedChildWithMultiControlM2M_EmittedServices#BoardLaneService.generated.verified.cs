@@ -318,7 +318,13 @@ namespace TestApp.Business.Services
                 await AuthorizeBoardLaneSaveAsync(saveBodyDTO.BoardLaneDTO, authorizeUpdate, authorizeInsert);
 
             await NormalizeAndValidateBoardLaneSaveBodyAsync(saveBodyDTO);
-            return await WriteBoardLaneAndReturnMainUIFormDTO(saveBodyDTO);
+
+            // A unique violation of the write answers as the validators do, checked again in a new scope.
+            return await UniqueViolation.WriteAsync(
+                () => WriteBoardLaneAndReturnMainUIFormDTO(saveBodyDTO),
+                scoped => scoped.GetRequiredService<BoardLaneServiceGenerated>().NormalizeAndValidateBoardLaneSaveBodyAsync(saveBodyDTO),
+                _deps.ServiceProvider,
+                _deps.Localizer);
         }
 
         /// <summary>
@@ -369,7 +375,7 @@ namespace TestApp.Business.Services
         /// </example>
         public virtual async Task<BoardLaneMainUIFormDTO> WriteBoardLaneAndReturnMainUIFormDTO(BoardLaneSaveBodyDTO saveBodyDTO)
         {
-            return await _deps.Context.WithTransactionAsync(async () =>
+            return await UniqueViolation.WriteBodyAsync(nameof(BoardLane), () => _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveBoardLaneAndReturnMainUIFormDTO(saveBodyDTO);
 
@@ -394,7 +400,7 @@ namespace TestApp.Business.Services
                 await OnAfterSaveBoardLaneAndReturnMainUIFormDTO(saveBodyDTO, result);
 
                 return result;
-            });
+            }));
         }
 
         /// <summary>

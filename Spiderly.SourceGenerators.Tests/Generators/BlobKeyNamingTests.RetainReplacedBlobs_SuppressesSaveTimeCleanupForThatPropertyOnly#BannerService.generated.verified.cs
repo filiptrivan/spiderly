@@ -260,7 +260,13 @@ namespace TestApp.Business.Services
                 await AuthorizeBannerSaveAsync(saveBodyDTO.BannerDTO, authorizeUpdate, authorizeInsert);
 
             await NormalizeAndValidateBannerSaveBodyAsync(saveBodyDTO);
-            return await WriteBannerAndReturnMainUIFormDTO(saveBodyDTO);
+
+            // A unique violation of the write answers as the validators do, checked again in a new scope.
+            return await UniqueViolation.WriteAsync(
+                () => WriteBannerAndReturnMainUIFormDTO(saveBodyDTO),
+                scoped => scoped.GetRequiredService<BannerServiceGenerated>().NormalizeAndValidateBannerSaveBodyAsync(saveBodyDTO),
+                _deps.ServiceProvider,
+                _deps.Localizer);
         }
 
         /// <summary>
@@ -311,7 +317,7 @@ namespace TestApp.Business.Services
         /// </example>
         public virtual async Task<BannerMainUIFormDTO> WriteBannerAndReturnMainUIFormDTO(BannerSaveBodyDTO saveBodyDTO)
         {
-            return await _deps.Context.WithTransactionAsync(async () =>
+            return await UniqueViolation.WriteBodyAsync(nameof(Banner), () => _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveBannerAndReturnMainUIFormDTO(saveBodyDTO);
 
@@ -334,7 +340,7 @@ namespace TestApp.Business.Services
                 await OnAfterSaveBannerAndReturnMainUIFormDTO(saveBodyDTO, result);
 
                 return result;
-            });
+            }));
         }
 
         /// <summary>

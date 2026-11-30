@@ -187,7 +187,7 @@ The schema **cannot** enforce "every principal has a dependent" — that directi
 - **Cascade is app-layer**, exactly like M2O: `[CascadeDelete]` (deleted with the principal, walker-ordered), `[SetNull]` (nullable FK), or neither. No DB-level `ON DELETE CASCADE` is emitted.
 - **Unidirectional**: parameterless `[WithOne]` when the principal has no back-nav.
 - **Self-referential 1-1 is unsupported** → **SPIDERLY022**. Both-sides `[WithOne]` → **SPIDERLY019**; a `[WithOne]` inverse-nav name that doesn't exist → **SPIDERLY020**.
-- **Duplicate guard for free**: a second dependent pointing at an already-taken principal violates the unique index and surfaces as a clean localized 409 (the generic constraint handler), not a 500.
+- **Duplicate guard for free**: a second dependent pointing at an already-taken principal violates the unique index and surfaces as a 422 field error (`UniqueValueTaken` under the FK's pointer, see `backend-hooks` → "A unique violation"), not a 500.
 - **The principal inverse renders nothing by default** — it's excluded from the principal's DTO and UI automatically (the FK lives on the dependent). For a fully code-managed 1-1 (the dependent is created/edited in code, never picked in the admin), put `[UIDoNotGenerate]` on the dependent's `[WithOne]` nav to suppress the autocomplete too.
 
 ### Simple Many-to-Many

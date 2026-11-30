@@ -25,5 +25,14 @@ namespace Spiderly.Shared.Exceptions
         {
             Errors = errors ?? new Dictionary<string, string[]>();
         }
+
+        /// <summary>
+        /// A refusal caused by <paramref name="innerException"/>, for example a unique violation of the write.
+        /// </summary>
+        public SpiderlyValidationException(Dictionary<string, string[]> errors, Exception innerException)
+            : base("Validation failed.", innerException)
+        {
+            Errors = errors ?? new Dictionary<string, string[]>();
+        }
     }
 }

@@ -262,7 +262,13 @@ namespace TestApp.Business.Services
                 await AuthorizeConversationSaveAsync(saveBodyDTO.ConversationDTO, authorizeUpdate, authorizeInsert);
 
             await NormalizeAndValidateConversationSaveBodyAsync(saveBodyDTO);
-            return await WriteConversationAndReturnMainUIFormDTO(saveBodyDTO);
+
+            // A unique violation of the write answers as the validators do, checked again in a new scope.
+            return await UniqueViolation.WriteAsync(
+                () => WriteConversationAndReturnMainUIFormDTO(saveBodyDTO),
+                scoped => scoped.GetRequiredService<ConversationServiceGenerated>().NormalizeAndValidateConversationSaveBodyAsync(saveBodyDTO),
+                _deps.ServiceProvider,
+                _deps.Localizer);
         }
 
         /// <summary>
@@ -313,7 +319,7 @@ namespace TestApp.Business.Services
         /// </example>
         public virtual async Task<ConversationMainUIFormDTO> WriteConversationAndReturnMainUIFormDTO(ConversationSaveBodyDTO saveBodyDTO)
         {
-            return await _deps.Context.WithTransactionAsync(async () =>
+            return await UniqueViolation.WriteBodyAsync(nameof(Conversation), () => _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveConversationAndReturnMainUIFormDTO(saveBodyDTO);
 
@@ -336,7 +342,7 @@ namespace TestApp.Business.Services
                 await OnAfterSaveConversationAndReturnMainUIFormDTO(saveBodyDTO, result);
 
                 return result;
-            });
+            }));
         }
 
         /// <summary>

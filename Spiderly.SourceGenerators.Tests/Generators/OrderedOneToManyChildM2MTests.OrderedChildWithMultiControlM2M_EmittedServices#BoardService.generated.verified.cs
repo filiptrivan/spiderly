@@ -232,7 +232,13 @@ namespace TestApp.Business.Services
                 await AuthorizeBoardSaveAsync(saveBodyDTO.BoardDTO, authorizeUpdate, authorizeInsert);
 
             await NormalizeAndValidateBoardSaveBodyAsync(saveBodyDTO);
-            return await WriteBoardAndReturnMainUIFormDTO(saveBodyDTO);
+
+            // A unique violation of the write answers as the validators do, checked again in a new scope.
+            return await UniqueViolation.WriteAsync(
+                () => WriteBoardAndReturnMainUIFormDTO(saveBodyDTO),
+                scoped => scoped.GetRequiredService<BoardServiceGenerated>().NormalizeAndValidateBoardSaveBodyAsync(saveBodyDTO),
+                _deps.ServiceProvider,
+                _deps.Localizer);
         }
 
         /// <summary>
@@ -283,14 +289,16 @@ namespace TestApp.Business.Services
         /// </example>
         public virtual async Task<BoardMainUIFormDTO> WriteBoardAndReturnMainUIFormDTO(BoardSaveBodyDTO saveBodyDTO)
         {
-            return await _deps.Context.WithTransactionAsync(async () =>
+            return await UniqueViolation.WriteBodyAsync(nameof(Board), () => _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveBoardAndReturnMainUIFormDTO(saveBodyDTO);
 
                 // The caller authorized the save, so the row write does not authorize again.
                 var savedDTO = await SaveBoardAndReturnDTO(saveBodyDTO.BoardDTO!, false, false);
 
-                var savedOrderedLanesMainUIFormDTO = await WriteOrderedLanesForBoard(savedDTO.Id, saveBodyDTO.OrderedLanesSaveBodyDTO);
+                var savedOrderedLanesMainUIFormDTO = await UniqueViolation.WriteUnderAsync(
+                    JsonPointer.Child("", nameof(BoardSaveBodyDTO.OrderedLanesSaveBodyDTO)),
+                    () => WriteOrderedLanesForBoard(savedDTO.Id, saveBodyDTO.OrderedLanesSaveBodyDTO));
 
 
 
@@ -306,7 +314,7 @@ namespace TestApp.Business.Services
                 await OnAfterSaveBoardAndReturnMainUIFormDTO(saveBodyDTO, result);
 
                 return result;
-            });
+            }));
         }
 
         /// <summary>
@@ -396,6 +404,22 @@ namespace TestApp.Business.Services
         /// <returns>List of saved BoardLaneMainUIFormDTO in order</returns>
         public async virtual Task<List<BoardLaneMainUIFormDTO>> UpdateOrderedLanesForBoard(long id, List<BoardLaneSaveBodyDTO> orderedItemsDTO)
         {
+            await NormalizeAndValidateOrderedLanesForBoardAsync(id, orderedItemsDTO);
+
+            // A unique violation of the write answers as the validators do, checked again in a new scope.
+            return await UniqueViolation.WriteAsync(
+                () => WriteOrderedLanesForBoard(id, orderedItemsDTO),
+                scoped => scoped.GetRequiredService<BoardServiceGenerated>().NormalizeAndValidateOrderedLanesForBoardAsync(id, orderedItemsDTO),
+                _deps.ServiceProvider,
+                _deps.Localizer);
+        }
+
+        /// <summary>
+        /// The Normalize and Validate steps of UpdateOrderedLanesForBoard. It writes nothing.
+        /// A refusal throws a 422, keyed by the item's index.
+        /// </summary>
+        public async Task NormalizeAndValidateOrderedLanesForBoardAsync(long id, List<BoardLaneSaveBodyDTO> orderedItemsDTO)
+        {
             NormalizeOrderedLanesForBoard(id, orderedItemsDTO);
 
             FieldErrors fieldErrors = new FieldErrors();
@@ -404,8 +428,6 @@ namespace TestApp.Business.Services
 
             await AddOrderedLanesValidateFieldErrorsForBoardAsync(orderedItemsDTO, "", fieldErrors);
             fieldErrors.ThrowIfAny();
-
-            return await WriteOrderedLanesForBoard(id, orderedItemsDTO);
         }
 
         /// <summary>
@@ -469,11 +491,14 @@ namespace TestApp.Business.Services
                 // A new parent got its id only now, so the parent key is stamped again.
                 StampOrderedLanesForBoard(id, orderedItemsDTO);
 
-                foreach (BoardLaneSaveBodyDTO itemSaveBodyDTO in orderedItemsDTO)
+                for (int i = 0; i < orderedItemsDTO.Count; i++)
                 {
+                    BoardLaneSaveBodyDTO itemSaveBodyDTO = orderedItemsDTO[i];
                     // The delegation is load-bearing (see this method's summary) — don't swap back to the
                     // scalars-only SaveBoardLaneAndReturnDTO.
-                    savedOrderedItemsDTO.Add(await childService.WriteBoardLaneAndReturnMainUIFormDTO(itemSaveBodyDTO));
+                    savedOrderedItemsDTO.Add(await UniqueViolation.WriteUnderAsync(
+                        JsonPointer.Child("", i),
+                        () => childService.WriteBoardLaneAndReturnMainUIFormDTO(itemSaveBodyDTO)));
                 }
 
                 return savedOrderedItemsDTO;

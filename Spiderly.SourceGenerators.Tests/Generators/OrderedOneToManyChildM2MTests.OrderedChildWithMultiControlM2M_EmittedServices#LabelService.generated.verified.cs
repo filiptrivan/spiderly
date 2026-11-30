@@ -231,7 +231,13 @@ namespace TestApp.Business.Services
                 await AuthorizeLabelSaveAsync(saveBodyDTO.LabelDTO, authorizeUpdate, authorizeInsert);
 
             await NormalizeAndValidateLabelSaveBodyAsync(saveBodyDTO);
-            return await WriteLabelAndReturnMainUIFormDTO(saveBodyDTO);
+
+            // A unique violation of the write answers as the validators do, checked again in a new scope.
+            return await UniqueViolation.WriteAsync(
+                () => WriteLabelAndReturnMainUIFormDTO(saveBodyDTO),
+                scoped => scoped.GetRequiredService<LabelServiceGenerated>().NormalizeAndValidateLabelSaveBodyAsync(saveBodyDTO),
+                _deps.ServiceProvider,
+                _deps.Localizer);
         }
 
         /// <summary>
@@ -282,7 +288,7 @@ namespace TestApp.Business.Services
         /// </example>
         public virtual async Task<LabelMainUIFormDTO> WriteLabelAndReturnMainUIFormDTO(LabelSaveBodyDTO saveBodyDTO)
         {
-            return await _deps.Context.WithTransactionAsync(async () =>
+            return await UniqueViolation.WriteBodyAsync(nameof(Label), () => _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveLabelAndReturnMainUIFormDTO(saveBodyDTO);
 
@@ -305,7 +311,7 @@ namespace TestApp.Business.Services
                 await OnAfterSaveLabelAndReturnMainUIFormDTO(saveBodyDTO, result);
 
                 return result;
-            });
+            }));
         }
 
         /// <summary>

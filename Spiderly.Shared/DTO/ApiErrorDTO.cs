@@ -13,7 +13,7 @@ namespace Spiderly.Shared.DTO
 
         /// <summary>
         /// Machine-readable discriminator for clients (e.g. "invalid_token", "validation_failed",
-        /// "unique_violation"). Null for generic errors that only surface a message.
+        /// "concurrency_conflict"). Null for generic errors that only surface a message.
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ErrorCode { get; set; }

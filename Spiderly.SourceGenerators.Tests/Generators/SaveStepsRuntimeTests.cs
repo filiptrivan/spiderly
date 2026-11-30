@@ -1,13 +1,4 @@
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
-using Spiderly.Shared.Authorization;
-using Spiderly.Shared.Exceptions;
-using Spiderly.Shared.Localization;
-using Spiderly.Shared;
-using Spiderly.Shared.Services;
 using Spiderly.SourceGenerators.Tests.Infrastructure;
 using System.Text.Json;
 
@@ -52,10 +43,10 @@ public class SaveStepsRuntimeTests
     {
         GeneratedSaveRuntimeHarness.Outcome outcome = await GeneratedSaveRuntimeHarness.RunAsync("Too long", [], dryRun: false);
 
-        (int status, JsonDocument body) = await HandleAsync(outcome.Thrown!);
+        (int status, JsonDocument body) = await ExceptionAnswer.HandleAsync(outcome.Thrown!);
 
         Assert.Equal(StatusCodes.Status422UnprocessableEntity, status);
-        Assert.Equal(["/shelfDTO/name"], FieldErrorKeys(body));
+        Assert.Equal(["/shelfDTO/name"], ExceptionAnswer.FieldErrorKeys(body));
         Assert.Equal(["NormalizeShelf"], outcome.Log);
         Assert.Equal(0, outcome.ShelfRows);
     }
@@ -80,11 +71,11 @@ public class SaveStepsRuntimeTests
         // "taken" is upper-cased by NormalizeShelfItem before ValidateShelfItemAsync refuses "TAKEN".
         GeneratedSaveRuntimeHarness.Outcome outcome = await GeneratedSaveRuntimeHarness.RunAsync("Taken", ["a1", "taken"], dryRun: true);
 
-        (int status, JsonDocument body) = await HandleAsync(outcome.Thrown!);
+        (int status, JsonDocument body) = await ExceptionAnswer.HandleAsync(outcome.Thrown!);
 
         Assert.Equal(StatusCodes.Status422UnprocessableEntity, status);
         Assert.Equal("validation_failed", body.RootElement.GetProperty("errorCode").GetString());
-        Assert.Equal(["/orderedItemsSaveBodyDTO/1/shelfItemDTO/code", "/shelfDTO/name"], FieldErrorKeys(body));
+        Assert.Equal(["/orderedItemsSaveBodyDTO/1/shelfItemDTO/code", "/shelfDTO/name"], ExceptionAnswer.FieldErrorKeys(body));
         Assert.Equal(
             "Another item holds this code.",
             body.RootElement.GetProperty("fieldErrors").GetProperty("/orderedItemsSaveBodyDTO/1/shelfItemDTO/code")[0].GetString());
@@ -97,10 +88,10 @@ public class SaveStepsRuntimeTests
     {
         GeneratedSaveRuntimeHarness.Outcome outcome = await GeneratedSaveRuntimeHarness.RunAsync("Oak", ["a1", "b2", "toolong"], dryRun: true);
 
-        (int status, JsonDocument body) = await HandleAsync(outcome.Thrown!);
+        (int status, JsonDocument body) = await ExceptionAnswer.HandleAsync(outcome.Thrown!);
 
         Assert.Equal(StatusCodes.Status422UnprocessableEntity, status);
-        Assert.Equal(["/orderedItemsSaveBodyDTO/2/shelfItemDTO/code"], FieldErrorKeys(body));
+        Assert.Equal(["/orderedItemsSaveBodyDTO/2/shelfItemDTO/code"], ExceptionAnswer.FieldErrorKeys(body));
     }
 
     [Fact]
@@ -108,10 +99,10 @@ public class SaveStepsRuntimeTests
     {
         GeneratedSaveRuntimeHarness.Outcome outcome = await GeneratedSaveRuntimeHarness.RunAsync("Oak", ["a1"], dryRun: true, firstItemTags: ["red", "toolong"]);
 
-        (int status, JsonDocument body) = await HandleAsync(outcome.Thrown!);
+        (int status, JsonDocument body) = await ExceptionAnswer.HandleAsync(outcome.Thrown!);
 
         Assert.Equal(StatusCodes.Status422UnprocessableEntity, status);
-        Assert.Equal(["/orderedItemsSaveBodyDTO/0/orderedTagsSaveBodyDTO/1/shelfItemTagDTO/label"], FieldErrorKeys(body));
+        Assert.Equal(["/orderedItemsSaveBodyDTO/0/orderedTagsSaveBodyDTO/1/shelfItemTagDTO/label"], ExceptionAnswer.FieldErrorKeys(body));
     }
 
     [Fact]
@@ -131,37 +122,5 @@ public class SaveStepsRuntimeTests
 
         Assert.Null(outcome.Thrown);
     }
-
-    private static string[] FieldErrorKeys(JsonDocument body) =>
-        body.RootElement.GetProperty("fieldErrors").EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal).ToArray();
-
-    private static async Task<(int StatusCode, JsonDocument Body)> HandleAsync(Exception exception)
-    {
-        SpiderlyExceptionHandler handler = new(
-            NullLogger<SpiderlyExceptionHandler>.Instance,
-            new PassthroughStringLocalizer(),
-            new ProductionEnvironment(),
-            Options.Create(new TokenKeyOptions()),
-            new CookieManager(Options.Create(new CookieSettings())),
-            new SpiderlyPrincipalAccessor(new HttpContextAccessor()));
-
-        DefaultHttpContext context = new();
-        context.Response.Body = new MemoryStream();
-
-        Assert.True(await handler.TryHandleAsync(context, exception, CancellationToken.None));
-
-        context.Response.Body.Position = 0;
-        using StreamReader reader = new(context.Response.Body);
-        return (context.Response.StatusCode, JsonDocument.Parse(await reader.ReadToEndAsync()));
-    }
-
-    private sealed class ProductionEnvironment : IWebHostEnvironment
-    {
-        public string EnvironmentName { get; set; } = "Production";
-        public string ApplicationName { get; set; } = "Spiderly.SourceGenerators.Tests";
-        public string WebRootPath { get; set; } = string.Empty;
-        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
-        public string ContentRootPath { get; set; } = string.Empty;
-        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
-    }
 }
+

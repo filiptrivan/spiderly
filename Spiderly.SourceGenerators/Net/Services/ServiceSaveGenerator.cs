@@ -157,7 +157,13 @@ namespace Spiderly.SourceGenerators.Net
                 await Authorize{{entity.Name}}SaveAsync(saveBodyDTO.{{entity.Name}}DTO, authorizeUpdate, authorizeInsert);
 
             await NormalizeAndValidate{{entity.Name}}SaveBodyAsync(saveBodyDTO);
-            return await Write{{entity.Name}}AndReturnMainUIFormDTO(saveBodyDTO);
+
+            // A unique violation of the write answers as the validators do, checked again in a new scope.
+            return await UniqueViolation.WriteAsync(
+                () => Write{{entity.Name}}AndReturnMainUIFormDTO(saveBodyDTO),
+                scoped => scoped.GetRequiredService<{{entity.Name}}ServiceGenerated>().NormalizeAndValidate{{entity.Name}}SaveBodyAsync(saveBodyDTO),
+                _deps.ServiceProvider,
+                _deps.Localizer);
         }
 
         /// <summary>
@@ -208,7 +214,7 @@ namespace Spiderly.SourceGenerators.Net
         /// </example>
         public virtual async Task<{{entity.Name}}MainUIFormDTO> Write{{entity.Name}}AndReturnMainUIFormDTO({{entity.Name}}SaveBodyDTO saveBodyDTO)
         {
-            return await _deps.Context.WithTransactionAsync(async () =>
+            return await UniqueViolation.WriteBodyAsync(nameof({{entity.Name}}), () => _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSave{{entity.Name}}AndReturnMainUIFormDTO(saveBodyDTO);
 
@@ -231,7 +237,7 @@ namespace Spiderly.SourceGenerators.Net
                 await OnAfterSave{{entity.Name}}AndReturnMainUIFormDTO(saveBodyDTO, result);
 
                 return result;
-            });
+            }));
         }
 
         /// <summary>
@@ -402,7 +408,9 @@ namespace Spiderly.SourceGenerators.Net
             foreach (SpiderlyProperty property in entity.GetOrderedOneToManyProperties())
             {
                 result.Add($$"""
-                var savedOrdered{{property.Name}}MainUIFormDTO = await WriteOrdered{{property.Name}}For{{entity.Name}}(savedDTO.Id, saveBodyDTO.Ordered{{property.Name}}SaveBodyDTO);
+                var savedOrdered{{property.Name}}MainUIFormDTO = await UniqueViolation.WriteUnderAsync(
+                    JsonPointer.Child("", nameof({{entity.Name}}SaveBodyDTO.Ordered{{property.Name}}SaveBodyDTO)),
+                    () => WriteOrdered{{property.Name}}For{{entity.Name}}(savedDTO.Id, saveBodyDTO.Ordered{{property.Name}}SaveBodyDTO));
 """);
             }
 
@@ -444,6 +452,22 @@ namespace Spiderly.SourceGenerators.Net
         /// <returns>List of saved {{extractedEntity.Name}}MainUIFormDTO in order</returns>
         public async virtual Task<List<{{extractedEntity.Name}}MainUIFormDTO>> UpdateOrdered{{property.Name}}For{{entity.Name}}({{idType}} id, List<{{extractedEntity.Name}}SaveBodyDTO> orderedItemsDTO)
         {
+            await NormalizeAndValidateOrdered{{property.Name}}For{{entity.Name}}Async(id, orderedItemsDTO);
+
+            // A unique violation of the write answers as the validators do, checked again in a new scope.
+            return await UniqueViolation.WriteAsync(
+                () => WriteOrdered{{property.Name}}For{{entity.Name}}(id, orderedItemsDTO),
+                scoped => scoped.GetRequiredService<{{entity.Name}}ServiceGenerated>().NormalizeAndValidateOrdered{{property.Name}}For{{entity.Name}}Async(id, orderedItemsDTO),
+                _deps.ServiceProvider,
+                _deps.Localizer);
+        }
+
+        /// <summary>
+        /// The Normalize and Validate steps of UpdateOrdered{{property.Name}}For{{entity.Name}}. It writes nothing.
+        /// A refusal throws a 422, keyed by the item's index.
+        /// </summary>
+        public async Task NormalizeAndValidateOrdered{{property.Name}}For{{entity.Name}}Async({{idType}} id, List<{{extractedEntity.Name}}SaveBodyDTO> orderedItemsDTO)
+        {
             NormalizeOrdered{{property.Name}}For{{entity.Name}}(id, orderedItemsDTO);
 
             FieldErrors fieldErrors = new FieldErrors();
@@ -452,8 +476,6 @@ namespace Spiderly.SourceGenerators.Net
 
             await AddOrdered{{property.Name}}ValidateFieldErrorsFor{{entity.Name}}Async(orderedItemsDTO, "", fieldErrors);
             fieldErrors.ThrowIfAny();
-
-            return await WriteOrdered{{property.Name}}For{{entity.Name}}(id, orderedItemsDTO);
         }
 
         /// <summary>
@@ -517,11 +539,14 @@ namespace Spiderly.SourceGenerators.Net
                 // A new parent got its id only now, so the parent key is stamped again.
                 StampOrdered{{property.Name}}For{{entity.Name}}(id, orderedItemsDTO);
 
-                foreach ({{extractedEntity.Name}}SaveBodyDTO itemSaveBodyDTO in orderedItemsDTO)
+                for (int i = 0; i < orderedItemsDTO.Count; i++)
                 {
+                    {{extractedEntity.Name}}SaveBodyDTO itemSaveBodyDTO = orderedItemsDTO[i];
                     // The delegation is load-bearing (see this method's summary) — don't swap back to the
                     // scalars-only Save{{extractedEntity.Name}}AndReturnDTO.
-                    savedOrderedItemsDTO.Add(await childService.Write{{extractedEntity.Name}}AndReturnMainUIFormDTO(itemSaveBodyDTO));
+                    savedOrderedItemsDTO.Add(await UniqueViolation.WriteUnderAsync(
+                        JsonPointer.Child("", i),
+                        () => childService.Write{{extractedEntity.Name}}AndReturnMainUIFormDTO(itemSaveBodyDTO)));
                 }
 
                 return savedOrderedItemsDTO;

@@ -231,7 +231,13 @@ namespace TestApp.Business.Services
                 await AuthorizeStudentSaveAsync(saveBodyDTO.StudentDTO, authorizeUpdate, authorizeInsert);
 
             await NormalizeAndValidateStudentSaveBodyAsync(saveBodyDTO);
-            return await WriteStudentAndReturnMainUIFormDTO(saveBodyDTO);
+
+            // A unique violation of the write answers as the validators do, checked again in a new scope.
+            return await UniqueViolation.WriteAsync(
+                () => WriteStudentAndReturnMainUIFormDTO(saveBodyDTO),
+                scoped => scoped.GetRequiredService<StudentServiceGenerated>().NormalizeAndValidateStudentSaveBodyAsync(saveBodyDTO),
+                _deps.ServiceProvider,
+                _deps.Localizer);
         }
 
         /// <summary>
@@ -282,7 +288,7 @@ namespace TestApp.Business.Services
         /// </example>
         public virtual async Task<StudentMainUIFormDTO> WriteStudentAndReturnMainUIFormDTO(StudentSaveBodyDTO saveBodyDTO)
         {
-            return await _deps.Context.WithTransactionAsync(async () =>
+            return await UniqueViolation.WriteBodyAsync(nameof(Student), () => _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveStudentAndReturnMainUIFormDTO(saveBodyDTO);
 
@@ -305,7 +311,7 @@ namespace TestApp.Business.Services
                 await OnAfterSaveStudentAndReturnMainUIFormDTO(saveBodyDTO, result);
 
                 return result;
-            });
+            }));
         }
 
         /// <summary>
