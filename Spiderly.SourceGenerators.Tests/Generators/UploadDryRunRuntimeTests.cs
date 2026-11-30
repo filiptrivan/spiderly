@@ -1,5 +1,6 @@
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
+using Spiderly.Shared.DTO;
 using Spiderly.Shared.Exceptions;
 using System.IO;
 using System.Linq;
@@ -10,9 +11,9 @@ using static Spiderly.SourceGenerators.Tests.Infrastructure.GeneratedUploadRunti
 namespace Spiderly.SourceGenerators.Tests.Generators;
 
 /// <summary>
-/// A generated upload takes <c>dryRun</c>, as every generated save and upload does. A dry
-/// run reads the posted bytes and runs the property's file attributes, the content type sniffed from the
-/// bytes and the size limit, and stores no file and writes no row. A refusal is a 422 field error under
+/// Each generated upload takes <c>dryRun</c>. A dry run reads the posted bytes and runs the property's
+/// file attributes, the content type sniffed from the bytes and the size limit, and stores no file and
+/// writes no row. A refusal is a 422 field error under
 /// the multipart field's JSON Pointer, <c>/file</c>, in a dry run and in a real upload alike, so a
 /// preview shows what the upload will answer.
 /// </summary>
@@ -35,7 +36,7 @@ public class UploadDryRunRuntimeTests
     [Fact]
     public async Task DryRun_OfAnAcceptedFile_AnswersAndStoresNoFileAndNoRow()
     {
-        UploadOutcome outcome = await UploadAsync(PngBytes, "image/png", dryRun: true);
+        UploadOutcome<string> outcome = await UploadAsync(PngBytes, "image/png", dryRun: true);
 
         Assert.Equal(string.Empty, outcome.Answer);
         Assert.Empty(outcome.StoredFiles);
@@ -67,7 +68,7 @@ public class UploadDryRunRuntimeTests
     [Fact]
     public async Task Upload_WithoutDryRun_StoresTheFileAndAnswersItsKey()
     {
-        UploadOutcome outcome = await UploadAsync(PngBytes, "image/png", dryRun: null);
+        UploadOutcome<string> outcome = await UploadAsync(PngBytes, "image/png", dryRun: null);
 
         string stored = Assert.Single(outcome.StoredFiles);
         Assert.EndsWith(outcome.Answer.Replace('/', System.IO.Path.DirectorySeparatorChar), stored);
@@ -80,6 +81,26 @@ public class UploadDryRunRuntimeTests
     {
         SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(
             () => UploadAsync(PdfBytes, "image/png", dryRun: null));
+
+        Assert.Equal(["/file"], ex.Errors.Keys);
+    }
+
+    [Fact]
+    public async Task EditorImageDryRun_OfAnAcceptedImage_AnswersItsSizeAndCallsNoStorage()
+    {
+        UploadOutcome<EditorImageUploadResultDTO> outcome = await UploadEditorImageAsync(PngBytes, "image/png", dryRun: true);
+
+        Assert.Equal(string.Empty, outcome.Answer.Url);
+        Assert.Equal((1, 1), (outcome.Answer.Width, outcome.Answer.Height));
+        Assert.Empty(outcome.S3Calls);
+        Assert.Equal(0, outcome.Rows);
+    }
+
+    [Fact]
+    public async Task EditorImageDryRun_OfContentThatIsNotAnAcceptedType_AnswersAFieldErrorAtTheFile()
+    {
+        SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(
+            () => UploadEditorImageAsync(PdfBytes, "image/png", dryRun: true));
 
         Assert.Equal(["/file"], ex.Errors.Keys);
     }

@@ -440,7 +440,7 @@ namespace TestApp.Business.Services
         /// <param name="file">The file to upload</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
         /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <param name="dryRun">When true, the upload authorizes, checks the file and runs <c>OnBeforeSnapshottedUrlBlobForBannerIsUploaded</c>, then stops: it stores no file</param>
+        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageForSnapshottedUrlOfBanner</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
         /// <returns>The filename in storage, or an empty string for a dry run</returns>
         public virtual async Task<string> UploadSnapshottedUrlForBanner(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
@@ -457,15 +457,21 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeSnapshottedUrlForBannerInsertAndThrow();
             }
 
-            await Helper.ValidateUploadedFileAsync(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
 
             using (Stream stream = file.OpenReadStream())
             {
-                byte[] byteArray = await OnBeforeSnapshottedUrlBlobForBannerIsUploaded(stream, file, id);
-
                 if (dryRun)
+                {
+                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
+                    if (Helper.IsOptimizableImage(file.ContentType))
+                        await ValidateImageForSnapshottedUrlOfBanner(stream, file, id);
+
                     return string.Empty;
+                }
+
+                byte[] byteArray = await OnBeforeSnapshottedUrlBlobForBannerIsUploaded(stream, file, id);
 
                 string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForSnapshottedUrlOfBanner(id) : string.Empty;
 
@@ -556,7 +562,7 @@ namespace TestApp.Business.Services
         /// <param name="file">The file to upload</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
         /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <param name="dryRun">When true, the upload authorizes, checks the file and runs <c>OnBeforeLogoUrlBlobForBannerIsUploaded</c>, then stops: it stores no file</param>
+        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageForLogoUrlOfBanner</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
         /// <returns>The filename in storage, or an empty string for a dry run</returns>
         public virtual async Task<string> UploadLogoUrlForBanner(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
@@ -573,15 +579,21 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeLogoUrlForBannerInsertAndThrow();
             }
 
-            await Helper.ValidateUploadedFileAsync(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
 
             using (Stream stream = file.OpenReadStream())
             {
-                byte[] byteArray = await OnBeforeLogoUrlBlobForBannerIsUploaded(stream, file, id);
-
                 if (dryRun)
+                {
+                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
+                    if (Helper.IsOptimizableImage(file.ContentType))
+                        await ValidateImageForLogoUrlOfBanner(stream, file, id);
+
                     return string.Empty;
+                }
+
+                byte[] byteArray = await OnBeforeLogoUrlBlobForBannerIsUploaded(stream, file, id);
 
                 string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForLogoUrlOfBanner(id) : string.Empty;
 

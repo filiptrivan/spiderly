@@ -4,6 +4,7 @@ using Spiderly.Shared.Classes;
 using Spiderly.Shared.Helpers;
 using Spiderly.SourceGenerators.Net;
 using Spiderly.SourceGenerators.Shared;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -171,6 +172,42 @@ internal static class GeneratedCodeCompilationHarness
             .RunGeneratorsAndUpdateCompilation(compilation, out Compilation withGenerated, out generatorDiagnostics);
 
         return withGenerated;
+    }
+
+    /// <summary>
+    /// Compiles all generators with <paramref name="extraSources"/>, emits the result and loads it, for a test
+    /// that RUNS generated code. A generator diagnostic of Warning or worse fails it, as
+    /// <c>AssertCompilesClean</c> does, so a SPIDERLY### warning cannot pass a runtime test and fail the
+    /// compilation one. The compilation references the same Spiderly.Shared and EF Core files this test
+    /// process has loaded, so the emitted assembly binds to them by identity, and their types are shared.
+    /// </summary>
+    internal static Assembly EmitAndLoad(params string[] extraSources)
+    {
+        Compilation compilation = CompileAllGenerators(out ImmutableArray<Diagnostic> generatorDiagnostics, extraSources);
+
+        string[] generatorFailures = generatorDiagnostics
+            .Where(d => d.Severity >= DiagnosticSeverity.Warning)
+            .Select(Describe)
+            .Distinct()
+            .ToArray();
+
+        if (generatorFailures.Length > 0)
+            throw new InvalidOperationException($"Generators reported {generatorFailures.Length} diagnostic(s):\n{string.Join("\n", generatorFailures)}");
+
+        using MemoryStream peStream = new();
+        var emitResult = compilation.Emit(peStream);
+
+        if (!emitResult.Success)
+        {
+            string errors = string.Join("\n", emitResult.Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(Describe)
+                .Distinct());
+
+            throw new InvalidOperationException($"Emit failed:\n{errors}");
+        }
+
+        return Assembly.Load(peStream.ToArray());
     }
 
     /// <summary>

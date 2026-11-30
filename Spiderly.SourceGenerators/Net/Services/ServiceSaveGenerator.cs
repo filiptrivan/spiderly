@@ -589,7 +589,7 @@ namespace Spiderly.SourceGenerators.Net
         /// <param name="file">The file to upload</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
         /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <param name="dryRun">When true, the upload authorizes, checks the file and runs <c>OnBefore{{property.Name}}BlobFor{{entity.Name}}IsUploaded</c>, then stops: it stores no file</param>
+        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageFor{{property.Name}}Of{{entity.Name}}</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
         /// <returns>The filename in storage, or an empty string for a dry run</returns>
         public virtual async Task<string> Upload{{property.Name}}For{{entity.Name}}(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
@@ -610,10 +610,16 @@ namespace Spiderly.SourceGenerators.Net
 
             using (Stream stream = file.OpenReadStream())
             {
-                byte[] byteArray = await OnBefore{{property.Name}}BlobFor{{entity.Name}}IsUploaded(stream, file, id);
-
                 if (dryRun)
+                {
+                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
+                    if (Helper.IsOptimizableImage(file.ContentType))
+                        await ValidateImageFor{{property.Name}}Of{{entity.Name}}(stream, file, id);
+
                     return string.Empty;
+                }
+
+                byte[] byteArray = await OnBefore{{property.Name}}BlobFor{{entity.Name}}IsUploaded(stream, file, id);
 
                 string descriptiveName = id > 0 ? await GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}(id) : string.Empty;
 
@@ -736,14 +742,14 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
                 return "";
 
             return $"""
-            await Helper.ValidateImageDimensions(stream, width: {imageWidth}, height: {imageHeight}, _deps.Localizer);
+            await Helper.ValidateUploadedImageDimensions(stream, width: {imageWidth}, height: {imageHeight}, _deps.Localizer);
 """;
         }
 
         /// <summary>
         /// Emits the file attributes' check of a generated upload: the size limit (<c>[MaxFileSize]</c>, 20 MB
         /// when absent), the declared MIME type and the content sniffed from the bytes (<c>[AcceptedFileTypes]</c>).
-        /// Spiderly.Shared's <c>Helper.ValidateUploadedFileAsync</c> answers a refusal as a 422 field error at the file, in a
+        /// Spiderly.Shared's <c>Helper.ValidateUploadedFile</c> answers a refusal as a 422 field error at the file, in a
         /// dry run and a real upload alike. MIME types are the attribute's values that hold a '/': extensions like
         /// ".pdf" are dropped. The attribute is mandatory on every blob property: missing or extension-only values
         /// raise <see cref="SpiderlyDiagnostics.BlobPropertyMissingAcceptedFileTypes"/> (<c>SPIDERLY014</c>), so the
@@ -773,7 +779,7 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
 
             return $$"""
 
-            await Helper.ValidateUploadedFileAsync(file, {{maxFileSize}}, new[] { {{joined}} }, _deps.Localizer);
+            await Helper.ValidateUploadedFile(file, {{maxFileSize}}, new[] { {{joined}} }, _deps.Localizer);
 """;
         }
 
