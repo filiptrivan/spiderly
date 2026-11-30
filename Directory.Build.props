@@ -1,5 +1,7 @@
 <Project>
   <!-- The one .NET version of every Spiderly project. A major move edits this line and global.json.
+       The same move also edits the version an app gets: the Scaffold templates in Spiderly.Shared/Helpers/Scaffold,
+       the CLI's PrerequisiteChecker, the agent-evals fixture, and CI's DOTNET_VERSION and dotnet-ef install.
        Spiderly.SourceGenerators keeps its own netstandard2.0, since a Roslyn generator must target it. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
