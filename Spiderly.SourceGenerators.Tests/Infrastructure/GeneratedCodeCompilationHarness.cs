@@ -174,6 +174,43 @@ internal static class GeneratedCodeCompilationHarness
     }
 
     /// <summary>
+    /// Compiles all generator output with <paramref name="extraSources"/>, emits it and loads it, for a test
+    /// that RUNS generated code. It throws on any generator diagnostic of Warning or more, matching
+    /// AssertCompilesClean's no-allowlist rule: a SPIDERLY### warning must not pass a runtime test while
+    /// failing the compilation one. The emitted assembly references the same Spiderly.Shared, EF Core and
+    /// FluentValidation files this test process has loaded, so it binds to them by identity, and their types
+    /// are directly usable from tests.
+    /// </summary>
+    internal static Assembly EmitAndLoad(params string[] extraSources)
+    {
+        Compilation compilation = CompileAllGenerators(out ImmutableArray<Diagnostic> generatorDiagnostics, extraSources);
+
+        string[] generatorFailures = generatorDiagnostics
+            .Where(d => d.Severity >= DiagnosticSeverity.Warning)
+            .Select(Describe)
+            .Distinct()
+            .ToArray();
+
+        if (generatorFailures.Length > 0)
+            throw new InvalidOperationException($"Generators reported {generatorFailures.Length} diagnostic(s):\n{string.Join("\n", generatorFailures)}");
+
+        using MemoryStream peStream = new();
+        var emitResult = compilation.Emit(peStream);
+
+        if (!emitResult.Success)
+        {
+            string errors = string.Join("\n", emitResult.Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(Describe)
+                .Distinct());
+
+            throw new InvalidOperationException($"Emit failed:\n{errors}");
+        }
+
+        return Assembly.Load(peStream.ToArray());
+    }
+
+    /// <summary>
     /// Uniform diagnostic rendering for harness failures (<c>id file(line): message</c>) — one shape for
     /// every consumer of this harness, so failure output doesn't fork per test class.
     /// </summary>

@@ -1,14 +1,13 @@
 using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.CodeAnalysis;
+using Spiderly.Shared.FluentValidation;
 using Spiderly.SourceGenerators.Angular;
 using Spiderly.SourceGenerators.Models;
 using Spiderly.SourceGenerators.Net;
 using Spiderly.SourceGenerators.Tests.Infrastructure;
 using System;
-using System.Collections.Immutable;
-using System.IO;
-using System.Linq;
+using System.Globalization;
 using System.Reflection;
 using System.Threading.Tasks;
 using Xunit;
@@ -16,10 +15,9 @@ using Xunit;
 namespace Spiderly.SourceGenerators.Tests.Generators;
 
 /// <summary>
-/// Pins the server rule an <c>[Email]</c> property gets (<see cref="FluentValidationGenerator"/>): it
-/// refuses two dots in a row, since from .NET 10 <c>System.Net.Mail.MailAddress</c> throws on such an
-/// address and the mail never goes. The snapshot shows the emitted rule; the runtime test runs the
-/// generated validator, so the rule is proven to refuse, not only to be written.
+/// Pins the rule an <c>[Email]</c> property gets against two dots in a row (why:
+/// <see cref="NoConsecutiveDotsValidator{T}"/>). The snapshot shows the emitted server rule; the runtime
+/// tests run the generated validator, so the rule is proven to refuse, not only to be written.
 /// </summary>
 public class EmailAttributeValidationTests
 {
@@ -44,7 +42,7 @@ public class EmailAttributeValidationTests
         }
         """;
 
-    private static readonly Lazy<Assembly> Emitted = new(EmitAndLoad);
+    private static readonly Lazy<Assembly> Emitted = new(() => GeneratedCodeCompilationHarness.EmitAndLoad(Source));
 
     [Fact]
     public Task EmailProperty_EmitsNoConsecutiveDotsAfterEmailAddress()
@@ -62,7 +60,7 @@ public class EmailAttributeValidationTests
 
         ValidationFailure failure = Assert.Single(result.Errors);
         Assert.Equal("Email", failure.PropertyName);
-        Assert.Equal("NoConsecutiveDotsValidator", failure.ErrorCode);
+        Assert.Equal(nameof(NoConsecutiveDotsValidator<object>), failure.ErrorCode);
         Assert.Equal("'Email' is not a valid email address.", failure.ErrorMessage);
     }
 
@@ -108,8 +106,8 @@ public class EmailAttributeValidationTests
         IValidator validator = (IValidator)Activator.CreateInstance(rulesType)!;
 
         // The English default message, whatever the machine's culture.
-        System.Globalization.CultureInfo previous = System.Globalization.CultureInfo.CurrentUICulture;
-        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.InvariantCulture;
+        CultureInfo previous = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         try
         {
             Type contextType = typeof(ValidationContext<>).MakeGenericType(dtoType);
@@ -117,31 +115,7 @@ public class EmailAttributeValidationTests
         }
         finally
         {
-            System.Globalization.CultureInfo.CurrentUICulture = previous;
+            CultureInfo.CurrentUICulture = previous;
         }
-    }
-
-    private static Assembly EmitAndLoad()
-    {
-        Compilation compilation = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics,
-            extraSources: [Source]);
-
-        string[] generatorErrors = generatorDiagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .Select(GeneratedCodeCompilationHarness.Describe)
-            .ToArray();
-        Assert.Empty(generatorErrors);
-
-        using MemoryStream peStream = new();
-        var emitResult = compilation.Emit(peStream);
-        string[] emitErrors = emitResult.Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .Select(GeneratedCodeCompilationHarness.Describe)
-            .Distinct()
-            .ToArray();
-        Assert.True(emitResult.Success, string.Join("\n", emitErrors));
-
-        return Assembly.Load(peStream.ToArray());
     }
 }
