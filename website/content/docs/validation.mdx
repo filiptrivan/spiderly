@@ -89,6 +89,8 @@ public class Product : BusinessObject<long>
 
 Validates that a string property value is a valid email address. This attribute provides both **server-side** and **client-side** validation.
 
+An address with two dots in a row (`a..b@example.com`, `a@example..com`) is refused. From .NET 10, `System.Net.Mail.MailAddress` throws on such an address, so a mail to it can never go. The built-in login and verification-code requests carry `[Email]` too: an account saved earlier with such an address gets a validation error there, in place of a failed mail.
+
 ### Example:
 
 ```csharp
@@ -249,7 +251,7 @@ Entry semantics:
 - MIME entries (`"image/png"`) are enforced server-side (declared-type whitelist + content inspection) and passed to the UI file picker.
 - Type wildcards (`"image/*"`) match any declared type with that prefix.
 - Extension entries (`".pdf"` — leading dot, no `/`) only widen the UI file picker; always pair them with the matching MIME type.
-- `"image/svg+xml"` is validated structurally (XML with an `<svg>` root; active content like scripts and event-handler attributes is rejected) since SVG has no magic bytes, and it skips ImageSharp optimization — the file uploads as-is.
+- `"image/svg+xml"` is validated structurally (XML with an `<svg>` root; active content like scripts and event-handler attributes is rejected) since SVG has no magic bytes, and it skips the image optimization — the file uploads as-is.
 
 Validation failures throw `BusinessException`, so the user sees the specific localized message rather than a generic error.
 
