@@ -13,14 +13,15 @@ namespace Spiderly.Shared.DTO
 
         /// <summary>
         /// Machine-readable discriminator for clients (e.g. "invalid_token", "validation_failed",
-        /// "unique_violation"). Null for generic errors that only surface a message.
+        /// "concurrency_conflict"). Null for generic errors that only surface a message.
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ErrorCode { get; set; }
 
         /// <summary>
-        /// Per-field validation errors keyed by property name. Populated for 422 responses
-        /// produced by FluentValidation failures; null otherwise.
+        /// Per-field validation errors, each keyed by a JSON Pointer (RFC 6901) into the request
+        /// body, as RFC 9457 suggests, for example <c>/orderedItemsSaveBodyDTO/2/itemDTO/code</c>; the empty key is
+        /// the whole body. Populated for 422 <c>validation_failed</c> responses; null otherwise.
         /// </summary>
         // Nullable (not `= new()`): the WhenWritingNull condition must keep omitting the property
         // from the wire for non-validation errors — an empty dictionary would serialize as {}.

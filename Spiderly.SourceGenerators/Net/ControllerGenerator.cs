@@ -572,15 +572,28 @@ namespace {{basePartOfNamespace}}.Controllers
             if (entity.IsReadonlyObject())
                 return null;
 
+            string shouldAuthorize = Helpers.GetShouldAuthorizeEntityString(entity);
+
             return $$"""
         /// <summary>
-        /// Creates or updates a {{entity.Name}}.
+        /// Creates or updates a {{entity.Name}}. A refusal answers 422 validation_failed, with each error
+        /// under a JSON Pointer into the body. With <paramref name="dryRun"/>, it checks the body as a save
+        /// does and writes nothing. A valid dry run answers 204 with no body, because the form that a save
+        /// returns is built from the saved rows.
         /// </summary>
         [HttpPut]
         [AuthGuard]
-        public virtual async Task<{{entity.Name}}MainUIFormDTO> Save{{entity.Name}}({{entity.Name}}SaveBodyDTO saveBodyDTO)
+        public virtual async Task<ActionResult<{{entity.Name}}MainUIFormDTO>> Save{{entity.Name}}({{entity.Name}}SaveBodyDTO saveBodyDTO, [FromQuery] bool dryRun = false)
         {
-            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Save{{entity.Name}}AndReturnMainUIFormDTO(saveBodyDTO, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}});
+            var service = _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>();
+
+            if (dryRun)
+            {
+                await service.DryRunSave{{entity.Name}}Async(saveBodyDTO, {{shouldAuthorize}}, {{shouldAuthorize}});
+                return NoContent();
+            }
+
+            return await service.Save{{entity.Name}}AndReturnMainUIFormDTO(saveBodyDTO, {{shouldAuthorize}}, {{shouldAuthorize}});
         }
 """;
         }
@@ -596,14 +609,15 @@ namespace {{basePartOfNamespace}}.Controllers
                 result.Add($$"""
         // FT: You can't upload and delete on every request because you can delete the old image for the user when he refreshes the page
         /// <summary>
-        /// Uploads a {{property.Name}} file for {{entity.Name}}.
+        /// Uploads a {{property.Name}} file for {{entity.Name}}. With <c>?dryRun=true</c> it checks the file and
+        /// stores nothing: 200 with an empty body, or 422 with the refusal at <c>/file</c>.
         /// </summary>
         [HttpPost]
         [AuthGuard]
         [EnableRateLimiting(SpiderlyRateLimitPolicies.BlobUpload)]{{GetUploadRequestSizeLimitAttribute(property)}}
-        public virtual async Task<string> Upload{{property.Name}}For{{entity.Name}}([FromForm] IFormFile file) // FT: It doesn't work without interface
+        public virtual async Task<string> Upload{{property.Name}}For{{entity.Name}}([FromForm] IFormFile file, [FromQuery] bool dryRun = false) // FT: It doesn't work without interface
         {
-            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}For{{entity.Name}}(file, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}}); // TODO: Make authorization in business service with override
+            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}For{{entity.Name}}(file, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, dryRun); // TODO: Make authorization in business service with override
         }
 """
 );
@@ -622,14 +636,15 @@ namespace {{basePartOfNamespace}}.Controllers
             {
                 result.Add($$"""
         /// <summary>
-        /// Uploads a {{property.Name}} image for {{entity.Name}}.
+        /// Uploads a {{property.Name}} image for {{entity.Name}}. With <c>?dryRun=true</c> it checks and measures the
+        /// image and stores nothing: 200 with an empty URL, or 422 with the refusal at <c>/file</c>.
         /// </summary>
         [HttpPost]
         [AuthGuard]
         [EnableRateLimiting(SpiderlyRateLimitPolicies.BlobUpload)]{{GetUploadRequestSizeLimitAttribute(property)}}
-        public virtual async Task<EditorImageUploadResultDTO> Upload{{property.Name}}ImageFor{{entity.Name}}([FromForm] IFormFile file)
+        public virtual async Task<EditorImageUploadResultDTO> Upload{{property.Name}}ImageFor{{entity.Name}}([FromForm] IFormFile file, [FromQuery] bool dryRun = false)
         {
-            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}ImageFor{{entity.Name}}(file, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}});
+            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}ImageFor{{entity.Name}}(file, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, dryRun);
         }
 """);
             }

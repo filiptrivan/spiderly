@@ -501,6 +501,67 @@ namespace Spiderly.Shared.Helpers
             return memoryStream.ToArray();
         }
 
+        /// <summary>
+        /// The field error key of the file a generated upload receives: a JSON Pointer to its multipart
+        /// field, <c>file</c>, as RFC 9457 points a field error at its place in the request.
+        /// </summary>
+        public const string UploadedFileFieldPointer = "/file";
+
+        /// <summary>
+        /// Runs a generated upload's file attributes on the posted file: its size against
+        /// <paramref name="maxFileSize"/>, then its declared type against <paramref name="allowedMimeTypes"/> and
+        /// its content against the declared type (<see cref="ValidateFileSignature"/>). A refusal throws
+        /// <see cref="SpiderlyValidationException"/> with the message under <see cref="UploadedFileFieldPointer"/>,
+        /// an HTTP 422, so a dry run and a real upload refuse a file with one answer, at its field.
+        /// <see cref="ValidateFileSize"/> and <see cref="ValidateFileSignature"/> keep their
+        /// <see cref="BusinessException"/> for an app's own upload code.
+        /// </summary>
+        public static Task ValidateUploadedFile(
+            IFormFile file,
+            int maxFileSize,
+            IReadOnlyCollection<string> allowedMimeTypes,
+            IStringLocalizer? localizer = null)
+        {
+            return RefuseAtUploadedFile(async () =>
+            {
+                ValidateFileSize(file.Length, maxFileSize, localizer);
+
+                using (Stream content = file.OpenReadStream())
+                {
+                    await ValidateFileSignature(content, file.ContentType, allowedMimeTypes, localizer);
+                }
+            });
+        }
+
+        /// <summary>
+        /// Runs a generated upload's <c>[ImageWidth]</c> and <c>[ImageHeight]</c> on the posted image
+        /// (<see cref="ValidateImageDimensions"/>). A refusal is a 422 at <see cref="UploadedFileFieldPointer"/>,
+        /// as <see cref="ValidateUploadedFile"/>'s is.
+        /// </summary>
+        public static Task ValidateUploadedImageDimensions(
+            Stream imageStream,
+            int width = 0,
+            int height = 0,
+            IStringLocalizer? localizer = null)
+        {
+            return RefuseAtUploadedFile(() => ValidateImageDimensions(imageStream, width, height, localizer));
+        }
+
+        private static async Task RefuseAtUploadedFile(Func<Task> check)
+        {
+            try
+            {
+                await check();
+            }
+            catch (BusinessException ex)
+            {
+                throw new SpiderlyValidationException(new Dictionary<string, string[]>
+                {
+                    [UploadedFileFieldPointer] = [ex.Message],
+                });
+            }
+        }
+
         public static void ValidateFileSize(long fileSize, int maxFileSize, IStringLocalizer? localizer = null)
         {
             if (maxFileSize > 0 && fileSize > maxFileSize)

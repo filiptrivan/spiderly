@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 using Spiderly.Shared.Exceptions;
 using Spiderly.Shared.Helpers;
 using Xunit;
@@ -245,6 +246,52 @@ namespace Spiderly.Shared.Tests
 
             await Assert.ThrowsAsync<BusinessException>(() =>
                 Helper.ValidateImageDimensions(content, width: 5, height: 5));
+        }
+
+        //#endregion
+
+        //#region A generated upload's refusal is a field error at /file
+
+        private static FormFile Upload(byte[] bytes, string contentType) =>
+            new(new MemoryStream(bytes), 0, bytes.Length, "file", "0-scan.png")
+            {
+                Headers = new HeaderDictionary(),
+                ContentType = contentType,
+            };
+
+        [Fact]
+        public async Task Uploaded_file_of_an_accepted_type_within_the_limit_passes()
+        {
+            await Helper.ValidateUploadedFile(Upload(PngBytes, "image/png"), maxFileSize: 1_000, ["image/png"]);
+        }
+
+        [Fact]
+        public async Task Uploaded_file_over_the_limit_is_a_field_error_at_the_file()
+        {
+            SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
+                Helper.ValidateUploadedFile(Upload(PngBytes, "image/png"), maxFileSize: 10, ["image/png"]));
+
+            Assert.Equal(["/file"], ex.Errors.Keys);
+        }
+
+        [Fact]
+        public async Task Uploaded_file_whose_content_is_not_its_type_is_a_field_error_at_the_file()
+        {
+            SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
+                Helper.ValidateUploadedFile(Upload(JpegBytes, "image/png"), maxFileSize: 1_000, ["image/png"]));
+
+            Assert.Equal(["/file"], ex.Errors.Keys);
+        }
+
+        [Fact]
+        public async Task Uploaded_image_of_wrong_dimensions_is_a_field_error_at_the_file()
+        {
+            using MemoryStream content = new(ImageReaderTests.Fixture("six-by-four.png"));
+
+            SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
+                Helper.ValidateUploadedImageDimensions(content, width: 5, height: 5));
+
+            Assert.Equal(["/file"], ex.Errors.Keys);
         }
 
         //#endregion

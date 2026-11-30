@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Input, inject } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { SpiderlyFormControl } from '../components/spiderly-form-control/spiderly-form-control';
 
@@ -9,7 +9,18 @@ import { SpiderlyFormControl } from '../components/spiderly-form-control/spiderl
   standalone: false,
 })
 export class BaseControl {
-  @Input() control: SpiderlyFormControl<any>; // If you name it formControl: https://stackoverflow.com/a/54755671/21209982
+  // If you name it formControl: https://stackoverflow.com/a/54755671/21209982
+  @Input() set control(control: SpiderlyFormControl<any>) {
+    this._control?.detachHost(this.host);
+    this._control = control;
+    // A field error from the server goes to the control that a component shows (BaseFormService.showFieldErrors).
+    this._control?.attachHost(this.host);
+  }
+  get control(): SpiderlyFormControl<any> {
+    return this._control;
+  }
+  private _control: SpiderlyFormControl<any>;
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   @Input() disabled: boolean = false;
   /** Whether the field's label is rendered. Defaults to `true`. */
   @Input() showLabel: boolean = true;
@@ -22,7 +33,9 @@ export class BaseControl {
   @Input() showTooltip: boolean = false;
   @Input() tooltipText: string = null;
   @Input() tooltipIcon: string = 'pi pi-info-circle';
-  constructor(protected translocoService: TranslocoService) {}
+  constructor(protected translocoService: TranslocoService) {
+    inject(DestroyRef).onDestroy(() => this._control?.detachHost(this.host));
+  }
 
   ngOnInit() {
     if (this.control != null && this.disabled == true) this.control.disable();

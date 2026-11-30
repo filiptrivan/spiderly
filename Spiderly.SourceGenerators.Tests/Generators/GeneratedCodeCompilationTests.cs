@@ -357,7 +357,8 @@ public class GeneratedCodeCompilationTests
     /// rather than its own compilation. Controllers therefore belong to the multi-project axis —
     /// the axis a single compilation cannot reach, since it holds no referenced entities, and the one that
     /// produced a real CS1061 when two generators disagreed about a flag set only on current-project classes.
-    /// Until that variant exists here, a type error in a generated controller is still e2e-only.
+    /// <c>GeneratedSaveRuntimeHarness</c> builds that axis (a Business compilation, then a WebAPI one that
+    /// references it), so a type error in a generated controller fails its tests.
     /// </para>
     /// </summary>
     private static readonly string[] ExpectedGeneratedFiles =

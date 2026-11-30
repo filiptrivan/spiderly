@@ -114,6 +114,7 @@ export class BaseFormComponent<
    * 4. Sends the save HTTP request via `saveObservableMethod`.
    * 5. Calls {@link onAfterSaveRequest} — fires immediately after the request is sent, before the response arrives.
    * 6. On successful response: shows a success toast, reroutes, and calls {@link onAfterSave}. The form is re-initialized only when `rerouteToParentSlugAfterSave` is `false`.
+   * 7. On a refused save (422): shows each field error under its control and focuses the first one (`BaseFormService.showFieldErrors`).
    *
    * @param rerouteToParentSlugAfterSave - When `true` (default), navigates to the parent URL after save. When `false`, re-initializes the form and navigates to the saved object's URL.
    *
@@ -136,6 +137,9 @@ export class BaseFormComponent<
     if (!this.mainUIFormClass)
       throw new SpiderlyError('You did not initialize mainUIFormClass');
 
+    // The server checks the new save again, so its errors of the last save go.
+    this.baseFormService.clearFieldErrors(this.parentFormGroup);
+
     let saveBody = this.parentFormGroup.getRawValue();
 
     this.onBeforeSave(saveBody);
@@ -143,9 +147,8 @@ export class BaseFormComponent<
     const isValid = this.baseFormService.isControlValid(this.parentFormGroup);
 
     if (isValid) {
-      this.parentFormGroup
-        .saveObservableMethod(saveBody)
-        .subscribe((res: TMainUIForm) => {
+      this.parentFormGroup.saveObservableMethod(saveBody).subscribe({
+        next: (res: TMainUIForm) => {
           this.messageService.successMessage(
             this.successfulSaveToastDescription,
           );
@@ -171,7 +174,10 @@ export class BaseFormComponent<
           }
 
           this.onAfterSave();
-        });
+        },
+        error: (error: unknown) =>
+          this.baseFormService.showFieldErrors(this.parentFormGroup, error),
+      });
 
       this.onAfterSaveRequest();
     } else {

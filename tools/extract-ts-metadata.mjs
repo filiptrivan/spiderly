@@ -80,7 +80,9 @@ validators.sort(byKey('name'));
 
 // --- spiderly-* form controls ---------------------------------------------------------------------
 // Selector + component class + control-specific @Input()s, plus the shared BaseControl inputs once.
-const inputNames = (cls) => cls.getProperties().filter((p) => p.getDecorator('Input')).map((p) => p.getName());
+// An input is a decorated property or a decorated setter (BaseControl's `control` registers its element on set).
+const inputNames = (cls) =>
+  [...cls.getProperties(), ...cls.getSetAccessors()].filter((p) => p.getDecorator('Input')).map((p) => p.getName());
 const controlsGlob = `${repoRoot.replace(/\\/g, '/')}/Angular/projects/spiderly/src/lib/controls/**/*.component.ts`;
 const controlComponents = [];
 for (const csf of project.addSourceFilesAtPaths(controlsGlob)) {

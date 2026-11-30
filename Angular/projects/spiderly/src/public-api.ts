@@ -3,6 +3,7 @@
  */
 
 export * from './lib/errors/api-error-codes';
+export * from './lib/errors/field-errors';
 export * from './lib/controls/base-autocomplete-control';
 export * from './lib/controls/base-control';
 export * from './lib/controls/base-dropdown-control';

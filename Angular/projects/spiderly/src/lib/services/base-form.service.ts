@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { AbstractControl, FormArray, FormGroup } from '@angular/forms';
 import { TranslocoService } from '@jsverse/transloco';
 import {
   SpiderlyFormArray,
@@ -6,6 +7,7 @@ import {
   SpiderlyFormGroup,
 } from '../components/spiderly-form-control/spiderly-form-control';
 import { BaseEntity, SchemaAwareConstructor } from '../entities/base-entity';
+import { FieldErrors } from '../errors/field-errors';
 import { SpiderlyError } from '../errors/spiderly-error';
 import { capitalizeFirstChar, firstCharToUpper } from './helper-functions';
 import { SpiderlyMessageService } from './spiderly-message.service';
@@ -220,11 +222,76 @@ export class BaseFormService {
     return formArray;
   }
 
+  //#region Field errors from the server
+
+  /**
+   * Shows each field error of a refused save (a 422 `validation_failed`) under the control at its
+   * JSON Pointer, with a red border. Then it scrolls to and focuses the first one on the page.
+   * Call it in the save's error callback, with the form group that built the request body.
+   * An error stays until the person edits its control, or until {@link clearFieldErrors}.
+   * An error goes to the toast when no Spiderly control component shows its control on the page.
+   * When the form holds that control, the toast starts with the control's label.
+   *
+   * @example
+   * ```ts
+   * this.apiService.saveZoo(saveBody).subscribe({
+   *   error: (error) => this.baseFormService.showFieldErrors(this.zooFormGroup, error),
+   * });
+   * ```
+   */
+  showFieldErrors = (formGroup: SpiderlyFormGroup, error: unknown): void => {
+    const fieldErrors = FieldErrors.of(error);
+    if (fieldErrors == null) return;
+
+    const shown: HTMLElement[] = [];
+
+    fieldErrors.pointers.forEach((pointer) => {
+      const control = controlAt(formGroup, pointer);
+      if (!(control instanceof SpiderlyFormControl)) return;
+
+      const host = control.hostOnScreen;
+      if (host == null || control.disabled) {
+        if (control.labelForDisplay)
+          fieldErrors.setLabel(pointer, control.labelForDisplay);
+        return;
+      }
+
+      // '_' is the key that each control component shows (BaseControl.getValidationErrrorMessages).
+      control.setErrors({
+        _: fieldErrors.messagesAt(pointer).join(' '),
+        [SERVER_ERROR_KEY]: true,
+      });
+      control.markAsDirty();
+      fieldErrors.claim(pointer);
+      shown.push(host);
+    });
+
+    focusFirst(shown);
+  };
+
+  /**
+   * Removes the server's field errors that {@link showFieldErrors} put on `control` and the
+   * controls in it, so the server checks the next save again. Each control's own validators run again.
+   */
+  clearFieldErrors = (control: AbstractControl): void => {
+    if (control instanceof FormGroup || control instanceof FormArray) {
+      Object.values(control.controls).forEach((child: AbstractControl) =>
+        this.clearFieldErrors(child),
+      );
+    } else if (control.errors?.[SERVER_ERROR_KEY]) {
+      control.updateValueAndValidity();
+    }
+  };
+
+  //#endregion
+
   //#region Helpers
 
   showInvalidFieldsMessage = () => {
     this.messageService.warningMessage(
-      this.translocoService.translate('spiderly.YouHaveSomeInvalidFieldsDescription'),
+      this.translocoService.translate(
+        'spiderly.YouHaveSomeInvalidFieldsDescription',
+      ),
       this.translocoService.translate('spiderly.YouHaveSomeInvalidFieldsTitle'),
     );
   };
@@ -315,9 +382,7 @@ export class BaseFormService {
       control.controls.forEach(
         (
           nestedControl:
-            | SpiderlyFormControl
-            | SpiderlyFormGroup
-            | SpiderlyFormArray,
+            SpiderlyFormControl | SpiderlyFormGroup | SpiderlyFormArray,
         ) => {
           if (!this.isControlValid(nestedControl)) {
             invalid = true;
@@ -335,3 +400,38 @@ export class BaseFormService {
 
   //#endregion
 }
+
+/** Marks an error that came from the server, so {@link BaseFormService.clearFieldErrors} finds it. */
+const SERVER_ERROR_KEY = 'server';
+
+const FOCUSABLE =
+  'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+
+/** Scrolls to the first of `hosts` in page order, and focuses its first focusable element. */
+const focusFirst = (hosts: HTMLElement[]): void => {
+  if (hosts.length === 0) return;
+
+  const first = hosts.reduce((a, b) =>
+    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING ? b : a,
+  );
+
+  first.scrollIntoView({ block: 'center' });
+  first.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+};
+
+/**
+ * The control at a JSON Pointer (RFC 6901) into the value of `root`, or null when the form holds none:
+ * `/zooDTO/name` is `root.controls.zooDTO.controls.name`, and `/animals/2/name` is item 2 of that list.
+ */
+const controlAt = (
+  root: AbstractControl,
+  pointer: string,
+): AbstractControl | null =>
+  pointer.startsWith('/')
+    ? root.get(
+        pointer
+          .substring(1)
+          .split('/')
+          .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~')),
+      )
+    : null;

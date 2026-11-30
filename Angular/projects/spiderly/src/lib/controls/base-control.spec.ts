@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 
+import { SpiderlyFormControl } from '../components/spiderly-form-control/spiderly-form-control';
 import { translocoTesting } from '../testing/spec-support.spec';
 import { BaseControl } from './base-control';
 import { SpiderlyCheckboxComponent } from './spiderly-checkbox/spiderly-checkbox.component';
@@ -46,5 +47,35 @@ describe('BaseControl with no control bound', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.getTranslatedLabel()).toBe('Kod');
+  });
+});
+
+// BaseFormService.showFieldErrors puts a server error only on a control that a component shows now.
+describe('BaseControl and the control it shows', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [TranslocoTestingModule.forRoot(translocoTesting())],
+      providers: [provideNoopAnimations()],
+    });
+  });
+
+  it('shows the control it is given, and not the one before it, nor any after it is destroyed', () => {
+    const before = new SpiderlyFormControl('Lion');
+    const after = new SpiderlyFormControl('Tiger');
+    const fixture = TestBed.createComponent(SpiderlyTextboxComponent);
+    document.body.appendChild(fixture.nativeElement);
+
+    fixture.componentInstance.control = before;
+    fixture.detectChanges();
+    expect(before.hostOnScreen).toBe(fixture.nativeElement);
+
+    fixture.componentInstance.control = after;
+    fixture.detectChanges();
+    expect(before.hostOnScreen).toBeNull();
+    expect(after.hostOnScreen).toBe(fixture.nativeElement);
+
+    fixture.destroy();
+    expect(after.hostOnScreen).toBeNull();
+    fixture.nativeElement.remove();
   });
 });

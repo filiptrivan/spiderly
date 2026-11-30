@@ -44,6 +44,8 @@ namespace Spiderly.Shared.Exceptions
             // DbUpdateConcurrencyException derives from DbUpdateException — match it FIRST so the
             // constraint check below doesn't (it has no constraint inner) drop it through to Error.
             DbUpdateConcurrencyException => LogLevel.Warning,
+            // The handler answers a unique violation as a SpiderlyValidationException (a 422), so it logs as one.
+            DbUpdateException dbUpdate when UniqueViolation.Is(dbUpdate) => LogLevel.Information,
             DbUpdateException dbUpdate when GetDbConstraintErrorCode(dbUpdate) != null => LogLevel.Warning,
             _ => LogLevel.Error,
         };
@@ -62,39 +64,21 @@ namespace Spiderly.Shared.Exceptions
 
         /// <summary>
         /// Maps a <see cref="DbUpdateException"/> to the matching <see cref="ApiErrorCodes"/> when its inner
-        /// exception is a recognized unique or foreign-key constraint violation (PostgreSQL or SQL Server);
-        /// returns <c>null</c> for any other database failure (a genuine 500). The single detector used both to
-        /// classify the log level above and to build the 409 response body in <see cref="SpiderlyExceptionHandler"/>.
+        /// exception is a recognized foreign-key constraint violation (PostgreSQL or SQL Server); returns
+        /// <c>null</c> for any other database failure. The single detector used both to classify the log level
+        /// above and to build the 409 response body in <see cref="SpiderlyExceptionHandler"/>. A unique
+        /// violation is a 422 field error instead: <see cref="UniqueViolation"/>.
         /// </summary>
         public static string? GetDbConstraintErrorCode(DbUpdateException exception)
         {
-            // SQL Server ships no named-constant class for these (unlike Npgsql's PostgresErrorCodes), so keep the ints.
-            const int sqlServerUniqueConstraint = 2627;
-            const int sqlServerUniqueIndex = 2601;
+            // SQL Server ships no named-constant class for this (unlike Npgsql's PostgresErrorCodes), so keep the int.
             const int sqlServerForeignKey = 547;
 
-            if (exception.InnerException is PostgresException pg)
-            {
-                switch (pg.SqlState)
-                {
-                    case PostgresErrorCodes.UniqueViolation:
-                        return ApiErrorCodes.UniqueViolation;
-                    case PostgresErrorCodes.ForeignKeyViolation:
-                        return ApiErrorCodes.ForeignKeyViolation;
-                }
-            }
+            if (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+                return ApiErrorCodes.ForeignKeyViolation;
 
-            if (exception.InnerException is SqlException sql)
-            {
-                switch (sql.Number)
-                {
-                    case sqlServerUniqueConstraint:
-                    case sqlServerUniqueIndex:
-                        return ApiErrorCodes.UniqueViolation;
-                    case sqlServerForeignKey:
-                        return ApiErrorCodes.ForeignKeyViolation;
-                }
-            }
+            if (exception.InnerException is SqlException { Number: sqlServerForeignKey })
+                return ApiErrorCodes.ForeignKeyViolation;
 
             return null;
         }

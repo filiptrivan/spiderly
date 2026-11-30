@@ -75,6 +75,21 @@ namespace Spiderly.Shared.Extensions
         }
 
         /// <summary>
+        /// Runs <paramref name="action"/> outside the ambient transaction of this async flow, so a
+        /// <c>WithTransactionAsync</c> inside it, on another context, opens its own transaction rather than
+        /// joining one that belongs to a different context. The ambient transaction is back when it returns.
+        /// </summary>
+        /// <example>
+        /// await ApplicationDbContextExtensions.OutsideAmbientTransactionAsync(() =&gt; scopedService.ValidateAsync(body));
+        /// </example>
+        public static async Task OutsideAmbientTransactionAsync(Func<Task> action)
+        {
+            // An AsyncLocal set inside an async method is restored when the method returns.
+            _transactionStack.Value = null;
+            await action();
+        }
+
+        /// <summary>
         /// Overload method for void transactions
         /// </summary>
         public static async Task WithTransactionAsync(this IApplicationDbContext context, Func<Task> action)

@@ -4,6 +4,7 @@ using Spiderly.Shared.Classes;
 using Spiderly.Shared.Helpers;
 using Spiderly.SourceGenerators.Net;
 using Spiderly.SourceGenerators.Shared;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -75,7 +76,7 @@ internal static class GeneratedCodeCompilationHarness
     /// gets none of that for free, so without this the harness reports a wall of CS0246 on framework types
     /// and tells you nothing about the generators. This is the Microsoft.NET.Sdk set verbatim.
     /// </summary>
-    private const string ImplicitUsings = """
+    internal const string ImplicitUsings = """
         global using global::System;
         global using global::System.Collections.Generic;
         global using global::System.IO;
@@ -174,17 +175,25 @@ internal static class GeneratedCodeCompilationHarness
     }
 
     /// <summary>
-    /// Compiles all generator output with <paramref name="extraSources"/>, emits it and loads it, for a test
-    /// that RUNS generated code. It throws on any generator diagnostic of Warning or more, matching
-    /// AssertCompilesClean's no-allowlist rule: a SPIDERLY### warning must not pass a runtime test while
-    /// failing the compilation one. The emitted assembly references the same Spiderly.Shared, EF Core and
-    /// FluentValidation files this test process has loaded, so it binds to them by identity, and their types
-    /// are directly usable from tests.
+    /// Compiles all generators with <paramref name="extraSources"/>, emits the result and loads it, for a test
+    /// that RUNS generated code. A generator diagnostic of Warning or worse fails it, as
+    /// <c>AssertCompilesClean</c> does, so a SPIDERLY### warning cannot pass a runtime test and fail the
+    /// compilation one. The compilation references the same Spiderly.Shared, EF Core and FluentValidation files this test
+    /// process has loaded, so the emitted assembly binds to them by identity, and their types are shared.
     /// </summary>
     internal static Assembly EmitAndLoad(params string[] extraSources)
     {
         Compilation compilation = CompileAllGenerators(out ImmutableArray<Diagnostic> generatorDiagnostics, extraSources);
+        ThrowOnGeneratorDiagnostics(generatorDiagnostics);
+        return Assembly.Load(EmitOrThrow(compilation));
+    }
 
+    /// <summary>
+    /// Throws when a generator reported a warning or worse. A harness that builds more than one project
+    /// (a Business project, then a WebAPI one) calls it for each.
+    /// </summary>
+    internal static void ThrowOnGeneratorDiagnostics(ImmutableArray<Diagnostic> generatorDiagnostics)
+    {
         string[] generatorFailures = generatorDiagnostics
             .Where(d => d.Severity >= DiagnosticSeverity.Warning)
             .Select(Describe)
@@ -193,7 +202,13 @@ internal static class GeneratedCodeCompilationHarness
 
         if (generatorFailures.Length > 0)
             throw new InvalidOperationException($"Generators reported {generatorFailures.Length} diagnostic(s):\n{string.Join("\n", generatorFailures)}");
+    }
 
+    /// <summary>
+    /// Emits <paramref name="compilation"/> to an in-memory image, or throws with each compile error.
+    /// </summary>
+    internal static byte[] EmitOrThrow(Compilation compilation)
+    {
         using MemoryStream peStream = new();
         var emitResult = compilation.Emit(peStream);
 
@@ -204,10 +219,10 @@ internal static class GeneratedCodeCompilationHarness
                 .Select(Describe)
                 .Distinct());
 
-            throw new InvalidOperationException($"Emit failed:\n{errors}");
+            throw new InvalidOperationException($"Emit of {compilation.AssemblyName} failed:\n{errors}");
         }
 
-        return Assembly.Load(peStream.ToArray());
+        return peStream.ToArray();
     }
 
     /// <summary>
