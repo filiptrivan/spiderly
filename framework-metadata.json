@@ -317,7 +317,7 @@
     {
       "name": "Email",
       "target": "Property",
-      "summary": "Validates that a string property value is a valid email address. This attribute provides both server-side and client-side validation."
+      "summary": "Validates that a string property value is a valid email address. This attribute provides both server-side and client-side validation. An address with two dots in a row (a..b@example.com) is refused, since MailAddress throws on it from .NET 10."
     },
     {
       "name": "ExcludeFromDTO",

@@ -169,7 +169,7 @@ namespace {{basePartOfNamespace}}.ValidationRules
             PrecisionScaleRulePart p => $".PrecisionScale({p.Precision}, {p.Scale}, false)",
             GreaterThanOrEqualToRulePart p => $".GreaterThanOrEqualTo({GetNumericLiteralWithSuffix(p.Value, propertyType)})",
             LessThanOrEqualToRulePart p => $".LessThanOrEqualTo({GetNumericLiteralWithSuffix(p.Value, propertyType)})",
-            EmailAddressRulePart => ".EmailAddress()",
+            EmailAddressRulePart => ".EmailAddress().NoConsecutiveDots()",
             UnlessRulePart p => $".Unless({p.Condition})",
             NotHaveWhiteSpaceRulePart => ".NotHaveWhiteSpace()",
             _ => throw new NotSupportedException($"Unknown validation rule part: {rulePart.GetType().Name}")
