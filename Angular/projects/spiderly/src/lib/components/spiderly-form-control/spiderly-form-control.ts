@@ -58,10 +58,13 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
     this.hosts.delete(host);
   }
 
-  /** The element of the Spiderly control component that shows this control on the page, or null when none does. */
+  /**
+   * The element of the Spiderly control component that shows this control on the page, or null
+   * when none does. A component in a hidden tab or a closed panel has no layout box, so it does not count.
+   */
   get hostOnScreen(): HTMLElement | null {
     for (const host of this.hosts) {
-      if (host.isConnected) return host;
+      if (host.getClientRects().length > 0) return host;
     }
     return null;
   }

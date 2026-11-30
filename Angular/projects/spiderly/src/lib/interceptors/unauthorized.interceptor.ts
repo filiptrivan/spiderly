@@ -8,7 +8,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { Observable, from, of, throwError } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { ApiErrorCodes } from '../errors/api-error-codes';
-import { FieldErrorsRefusal } from '../errors/field-errors-refusal';
+import { FieldErrors } from '../errors/field-errors';
 import { AuthServiceBase } from '../services/auth.service.base';
 import { SpiderlyMessageService } from '../services/spiderly-message.service';
 import { SKIP_ERROR_MESSAGE } from './http-context-tokens';
@@ -28,7 +28,7 @@ export const unauthorizedInterceptor: HttpInterceptorFn = (req, next) => {
     err: HttpErrorResponse,
     request: HttpRequest<any>,
     errorResponse: any,
-    refusal: FieldErrorsRefusal | null,
+    fieldErrors: FieldErrors | null,
   ): void => {
     // Unconditional, production included, and the only log for a failed request (the global
     // ErrorHandler skips HTTP errors): the toast the user gets is deliberately vague, so this is
@@ -85,10 +85,10 @@ export const unauthorizedInterceptor: HttpInterceptorFn = (req, next) => {
         withReference(translocoService.translate('spiderly.NotFoundDetails')),
         translocoService.translate('spiderly.NotFoundTitle'),
       );
-    } else if (refusal != null) {
-      // The sender of the request shows at its field each error that it claims (FieldErrorsRefusal),
+    } else if (fieldErrors != null) {
+      // The sender of the request shows at its field each error that it claims (FieldErrors),
       // and the toast shows the rest. A 422 field error is expected, so it carries no reference.
-      refusal.unclaimedMessages().forEach((message) => messageService.errorMessage(message));
+      fieldErrors.unclaimedMessages().forEach((message) => messageService.errorMessage(message));
     } else if (err.status === 422 && errorResponse?.message) {
       messageService.errorMessage(withReference(errorResponse.message));
     } else {
@@ -103,18 +103,18 @@ export const unauthorizedInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((err: HttpErrorResponse) =>
       readErrorBody(err, req).pipe(
         switchMap((errorResponse) => {
-          const refusal = readRefusal(err, errorResponse);
-          if (refusal == null) {
+          const fieldErrors = readFieldErrors(err, errorResponse);
+          if (fieldErrors == null) {
             reactToError(err, req, errorResponse, null);
             return throwError(() => err);
           }
-          FieldErrorsRefusal.attach(err, refusal);
+          FieldErrors.attach(err, fieldErrors);
           // The toast waits until the sender's error callback has claimed the errors it shows at
-          // their fields. rxjs hands an error down the chain synchronously, so the claims are in
-          // when subscriber.error returns.
+          // their fields. subscriber.error returns after that callback: the field errors spec
+          // (base-form.component.field-errors.spec.ts) shows it through each interceptor and the form.
           return new Observable<never>((subscriber) => {
             subscriber.error(err);
-            reactToError(err, req, errorResponse, refusal);
+            reactToError(err, req, errorResponse, fieldErrors);
           });
         }),
       ),
@@ -145,7 +145,7 @@ const readErrorBody = (err: HttpErrorResponse, request: HttpRequest<any>): Obser
 };
 
 /** The field errors of a 422 `validation_failed` answer, or null when the answer holds none. */
-const readRefusal = (err: HttpErrorResponse, errorResponse: any): FieldErrorsRefusal | null => {
+const readFieldErrors = (err: HttpErrorResponse, errorResponse: any): FieldErrors | null => {
   const fieldErrors = errorResponse?.fieldErrors;
   if (
     err.status !== 422 ||
@@ -156,7 +156,7 @@ const readRefusal = (err: HttpErrorResponse, errorResponse: any): FieldErrorsRef
   ) {
     return null;
   }
-  return new FieldErrorsRefusal(fieldErrors);
+  return new FieldErrors(fieldErrors);
 };
 
 const parseJsonOrNull = (text: string): any => {

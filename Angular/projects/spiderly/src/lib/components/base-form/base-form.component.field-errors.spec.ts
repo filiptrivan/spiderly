@@ -13,7 +13,13 @@ import { BaseFormService } from '../../services/base-form.service';
 import { SpiderlyMessageService } from '../../services/spiderly-message.service';
 import { ValidatorAbstractService } from '../../services/validator-abstract.service';
 import { translocoTesting } from '../../testing/spec-support.spec';
+import { NgxSpinnerService } from 'ngx-spinner';
+
+import { httpLoadingInterceptor } from '../../interceptors/http-loading.interceptor';
+import { jsonHttpInterceptor } from '../../interceptors/json-parser.interceptor';
+import { jwtInterceptor } from '../../interceptors/jwt.interceptor';
 import { unauthorizedInterceptor } from '../../interceptors/unauthorized.interceptor';
+import { ConfigServiceBase } from '../../services/config.service.base';
 import { BaseFormComponent } from './base-form.component';
 
 // Mirror generated SaveBody classes: a main DTO and an ordered list of children.
@@ -89,10 +95,16 @@ describe('BaseFormComponent, a refused save', () => {
       providers: [
         provideNoopAnimations(),
         provideRouter([]),
-        provideHttpClient(withInterceptors([unauthorizedInterceptor])),
+        // The library's interceptors in the order of the app template (AngularAppTemplate), so the
+        // toast is shown after the form has claimed its errors through the whole chain.
+        provideHttpClient(
+          withInterceptors([httpLoadingInterceptor, jsonHttpInterceptor, jwtInterceptor, unauthorizedInterceptor]),
+        ),
         provideHttpClientTesting(),
         { provide: SpiderlyMessageService, useValue: messageService },
-        { provide: AuthServiceBase, useValue: {} },
+        { provide: AuthServiceBase, useValue: { refreshTokenIfExpiring: () => null } },
+        { provide: ConfigServiceBase, useValue: { apiUrl: '/api' } },
+        { provide: NgxSpinnerService, useValue: { show: () => null, hide: () => null } },
         { provide: ValidatorAbstractService, useValue: { setValidator: () => null, setFormArrayValidator: () => null } },
       ],
     });
@@ -146,6 +158,15 @@ describe('BaseFormComponent, a refused save', () => {
 
     expect(errorUnder(textboxes()[0])).toBe('The name is taken.');
     expect(messageService.errorMessage).toHaveBeenCalledOnceWith('Description: The picture has no readable size.');
+  });
+
+  it('shows an error in the toast when its control is in a hidden part of the page', () => {
+    textboxes()[0].style.display = 'none';
+
+    refuse({ '/zooDTO/name': ['The name is taken.'] });
+
+    expect(errorUnder(textboxes()[0])).toBeUndefined();
+    expect(messageService.errorMessage).toHaveBeenCalledOnceWith('Name: The name is taken.');
   });
 
   it('focuses the control of the first error on the page, whatever the order of the answer', () => {

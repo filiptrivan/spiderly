@@ -7,7 +7,7 @@ import {
   SpiderlyFormGroup,
 } from '../components/spiderly-form-control/spiderly-form-control';
 import { BaseEntity, SchemaAwareConstructor } from '../entities/base-entity';
-import { FieldErrorsRefusal } from '../errors/field-errors-refusal';
+import { FieldErrors } from '../errors/field-errors';
 import { SpiderlyError } from '../errors/spiderly-error';
 import { capitalizeFirstChar, firstCharToUpper } from './helper-functions';
 import { SpiderlyMessageService } from './spiderly-message.service';
@@ -226,13 +226,11 @@ export class BaseFormService {
 
   /**
    * Shows each field error of a refused save (a 422 `validation_failed`) under the control at its
-   * JSON Pointer, with a red border, and scrolls to and focuses the first one on the page. Call it
-   * from the save's error callback, with the error and the form group whose value was the request body.
-   * An error stays until the person edits its control (its validators run again) or until
-   * {@link clearFieldErrors}. An error whose control no Spiderly control component shows goes to the
-   * toast with its own message, named by its control's label when the form holds that control.
-   *
-   * @returns the controls that now show an error.
+   * JSON Pointer, with a red border. Then it scrolls to and focuses the first one on the page.
+   * Call it in the save's error callback, with the form group that built the request body.
+   * An error stays until the person edits its control, or until {@link clearFieldErrors}.
+   * An error goes to the toast when no Spiderly control component shows its control on the page.
+   * When the form holds that control, the toast starts with the control's label.
    *
    * @example
    * ```ts
@@ -241,42 +239,39 @@ export class BaseFormService {
    * });
    * ```
    */
-  showFieldErrors = (
-    formGroup: SpiderlyFormGroup,
-    error: unknown,
-  ): SpiderlyFormControl[] => {
-    const refusal = FieldErrorsRefusal.of(error);
-    if (refusal == null) return [];
+  showFieldErrors = (formGroup: SpiderlyFormGroup, error: unknown): void => {
+    const fieldErrors = FieldErrors.of(error);
+    if (fieldErrors == null) return;
 
-    const shown: SpiderlyFormControl[] = [];
+    const shown: HTMLElement[] = [];
 
-    refusal.pointers.forEach((pointer) => {
+    fieldErrors.pointers.forEach((pointer) => {
       const control = controlAt(formGroup, pointer);
       if (!(control instanceof SpiderlyFormControl)) return;
 
-      if (control.hostOnScreen == null || control.disabled) {
+      const host = control.hostOnScreen;
+      if (host == null || control.disabled) {
         if (control.labelForDisplay)
-          refusal.label(pointer, control.labelForDisplay);
+          fieldErrors.setLabel(pointer, control.labelForDisplay);
         return;
       }
 
+      // '_' is the key that each control component shows (BaseControl.getValidationErrrorMessages).
       control.setErrors({
-        [FIELD_ERROR_KEY]: refusal.messagesAt(pointer).join(' '),
+        _: fieldErrors.messagesAt(pointer).join(' '),
         [SERVER_ERROR_KEY]: true,
       });
       control.markAsDirty();
-      refusal.claim(pointer);
-      shown.push(control);
+      fieldErrors.claim(pointer);
+      shown.push(host);
     });
 
-    this.focusFirst(shown);
-
-    return shown;
+    focusFirst(shown);
   };
 
   /**
-   * Removes the server's field errors that {@link showFieldErrors} put on the controls of `formGroup`,
-   * so a new save is checked again by the server. A control's own validators run again.
+   * Removes the server's field errors that {@link showFieldErrors} put on `control` and the
+   * controls in it, so the server checks the next save again. Each control's own validators run again.
    */
   clearFieldErrors = (control: AbstractControl): void => {
     if (control instanceof FormGroup || control instanceof FormArray) {
@@ -287,18 +282,6 @@ export class BaseFormService {
       control.updateValueAndValidity();
     }
   };
-
-  private focusFirst(controls: SpiderlyFormControl[]): void {
-    const hosts = controls.map((control) => control.hostOnScreen);
-    if (hosts.length === 0) return;
-
-    const first = hosts.reduce((a, b) =>
-      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING ? b : a,
-    );
-
-    first.scrollIntoView({ block: 'center' });
-    first.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
-  }
 
   //#endregion
 
@@ -418,13 +401,23 @@ export class BaseFormService {
   //#endregion
 }
 
-/** The error key that a control component shows under its field (`BaseControl.getValidationErrrorMessages`). */
-const FIELD_ERROR_KEY = '_';
-/** Marks an error that came from the server, so {@link BaseFormService.clearFieldErrors} knows it. */
+/** Marks an error that came from the server, so {@link BaseFormService.clearFieldErrors} finds it. */
 const SERVER_ERROR_KEY = 'server';
 
 const FOCUSABLE =
   'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+
+/** Scrolls to the first of `hosts` in page order, and focuses its first focusable element. */
+const focusFirst = (hosts: HTMLElement[]): void => {
+  if (hosts.length === 0) return;
+
+  const first = hosts.reduce((a, b) =>
+    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING ? b : a,
+  );
+
+  first.scrollIntoView({ block: 'center' });
+  first.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+};
 
 /**
  * The control at a JSON Pointer (RFC 6901) into the value of `root`, or null when the form holds none:
@@ -433,17 +426,12 @@ const FOCUSABLE =
 const controlAt = (
   root: AbstractControl,
   pointer: string,
-): AbstractControl | null => {
-  if (!pointer.startsWith('/')) return null;
-
-  let control: AbstractControl | null = root;
-  for (const segment of pointer.substring(1).split('/')) {
-    const name = segment.replace(/~1/g, '/').replace(/~0/g, '~');
-    if (control instanceof FormArray)
-      control = /^\d+$/.test(name) ? (control.at(Number(name)) ?? null) : null;
-    else if (control instanceof FormGroup) control = control.get([name]);
-    else return null;
-    if (control == null) return null;
-  }
-  return control;
-};
+): AbstractControl | null =>
+  pointer.startsWith('/')
+    ? root.get(
+        pointer
+          .substring(1)
+          .split('/')
+          .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~')),
+      )
+    : null;

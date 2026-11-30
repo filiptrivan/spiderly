@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 
-import { FieldErrorsRefusal } from '../errors/field-errors-refusal';
+import { FieldErrors } from '../errors/field-errors';
 import { AuthServiceBase } from '../services/auth.service.base';
 import { SpiderlyMessageService } from '../services/spiderly-message.service';
 import { unauthorizedInterceptor } from './unauthorized.interceptor';
@@ -109,10 +109,10 @@ describe('unauthorizedInterceptor', () => {
       );
 
     it('shows no toast when the sender claims every error, and hands the errors to the sender', () => {
-      let handed: FieldErrorsRefusal | null = null;
+      let handed: FieldErrors | null = null;
       http.put('/api/Zoo/Save', {}).subscribe({
         error: (err) => {
-          handed = FieldErrorsRefusal.of(err);
+          handed = FieldErrors.of(err);
           handed?.pointers.forEach((pointer) => handed!.claim(pointer));
         },
       });
@@ -127,9 +127,9 @@ describe('unauthorizedInterceptor', () => {
     it('toasts each error that the sender does not claim, with its own message', () => {
       http.put('/api/Zoo/Save', {}).subscribe({
         error: (err) => {
-          const refusal = FieldErrorsRefusal.of(err)!;
+          const refusal = FieldErrors.of(err)!;
           refusal.claim('/zooDTO/name');
-          refusal.label('/zooDTO/description', 'Description');
+          refusal.setLabel('/zooDTO/description', 'Description');
         },
       });
 
@@ -150,7 +150,7 @@ describe('unauthorizedInterceptor', () => {
 
       refused({ '/zooDTO/name': ['The name is taken.'] });
 
-      expect(FieldErrorsRefusal.of(await failed)).not.toBeNull();
+      expect(FieldErrors.of(await failed)).not.toBeNull();
       expect(messageService.errorMessage).toHaveBeenCalledOnceWith('The name is taken.');
     });
 
@@ -160,7 +160,7 @@ describe('unauthorizedInterceptor', () => {
         .expectOne('/api/x')
         .flush({ message: 'Validation failed', errorCode: 'validation_failed' }, { status: 422, statusText: 'Unprocessable Entity' });
 
-      expect(FieldErrorsRefusal.of(await failed)).toBeNull();
+      expect(FieldErrors.of(await failed)).toBeNull();
       expect(messageService.errorMessage).toHaveBeenCalledOnceWith('Validation failed');
     });
   });
