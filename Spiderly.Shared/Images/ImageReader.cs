@@ -1,5 +1,8 @@
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats;
+using SixLabors.ImageSharp.Formats.Gif;
+using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.Formats.Webp;
 using SixLabors.ImageSharp.Processing;
 using Spiderly.Shared.Exceptions;
@@ -14,6 +17,29 @@ namespace Spiderly.Shared.Images
     /// </summary>
     public static class ImageReader
     {
+        /// <summary>
+        /// The configuration <see cref="Load"/> decodes with. It registers the JPEG, PNG, WebP and GIF
+        /// modules and no other, so no other decoder can run on the bytes we get. The bytes are
+        /// untrusted: agents fetch product images from supplier sites. ImageSharp 3.1.12's tiled
+        /// fax-compressed TIFF decoder has a heap out-of-bounds write (GHSA-v76p-62qx-wwq2); with no
+        /// TIFF decoder registered, a TIFF never reaches it. <see cref="Identify"/> and
+        /// <see cref="DetectFormat"/> read only headers, so they keep every format ImageSharp knows.
+        /// </summary>
+        internal static readonly Configuration DecodeConfiguration = new(
+            new JpegConfigurationModule(),
+            new PngConfigurationModule(),
+            new WebpConfigurationModule(),
+            new GifConfigurationModule());
+
+        private static readonly DecoderOptions DecodeOptions = new() { Configuration = DecodeConfiguration };
+
+        /// <summary>
+        /// The formats <see cref="Load"/> decodes: JPEG, PNG, WebP and GIF. A decode of any other
+        /// format is refused.
+        /// </summary>
+        public static IReadOnlyList<ImageFormat> DecodedFormats { get; } =
+            DecodeConfiguration.ImageFormatsManager.ImageFormats.Select(FormatOf).ToList();
+
         /// <summary>
         /// The format of <paramref name="bytes"/>, read from its signature with no decode.
         /// </summary>
@@ -51,12 +77,13 @@ namespace Spiderly.Shared.Images
         /// Decodes <paramref name="bytes"/> into an image that a caller resizes and encodes. The
         /// caller disposes it.
         /// </summary>
-        /// <exception cref="ImageRefusedException">The bytes are no image the reader can decode.</exception>
+        /// <exception cref="ImageRefusedException">The bytes are no image the reader can decode, or
+        /// an image of a format outside <see cref="DecodedFormats"/>.</exception>
         public static LoadedImage Load(ReadOnlySpan<byte> bytes)
         {
             try
             {
-                Image image = Image.Load(bytes);
+                Image image = Image.Load(DecodeOptions, bytes);
                 return new LoadedImage(image, FormatOf(image.Metadata.DecodedImageFormat!));
             }
             catch (ImageFormatException ex)
