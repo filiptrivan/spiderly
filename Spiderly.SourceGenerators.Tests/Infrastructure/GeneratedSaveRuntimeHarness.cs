@@ -1,8 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Diagnostics;
 using Spiderly.SourceGenerators.Net;
-using System.Diagnostics.CodeAnalysis;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -77,6 +75,30 @@ internal static class GeneratedSaveRuntimeHarness
                 [CascadeDelete]
                 [WithMany(nameof(Shelf.Items))]
                 public virtual Shelf Shelf { get; set; } = null!;
+
+                [UIOrderedOneToMany]
+                public virtual List<ShelfItemTag> Tags { get; } = new();
+            }
+
+            // A grandchild: the ordered list of an ordered item, so a pointer nests two lists deep.
+            [SpiderlyEntity]
+            [DoNotAuthorize]
+            public class ShelfItemTag : BusinessObject<long>
+            {
+                [UIDoNotGenerate]
+                [Required]
+                public int OrderNumber { get; set; }
+
+                [DisplayName]
+                [Required]
+                [StringLength(5, MinimumLength = 1)]
+                public string Label { get; set; } = null!;
+
+                public long ShelfItemId { get; set; }
+                [Required]
+                [CascadeDelete]
+                [WithMany(nameof(ShelfItem.Tags))]
+                public virtual ShelfItem ShelfItem { get; set; } = null!;
             }
         }
 
@@ -176,6 +198,7 @@ internal static class GeneratedSaveRuntimeHarness
                 {
                     modelBuilder.Entity<Shelf>();
                     modelBuilder.Entity<ShelfItem>();
+                    modelBuilder.Entity<ShelfItemTag>();
                 }
             }
         }
@@ -222,7 +245,7 @@ internal static class GeneratedSaveRuntimeHarness
                 /// Sends a new Shelf named <paramref name="name"/>, with one ordered item for each code, to the
                 /// generated SaveShelf action, then counts the rows in a fresh context.
                 /// </summary>
-                public static async Task<ProbeOutcome> RunAsync(string name, string[] itemCodes, bool dryRun)
+                public static async Task<ProbeOutcome> RunAsync(string name, string[] itemCodes, string[] firstItemTags, bool dryRun)
                 {
                     using SqliteConnection connection = new("DataSource=:memory:");
                     connection.Open();
@@ -240,13 +263,20 @@ internal static class GeneratedSaveRuntimeHarness
                         context, null!, null!, sp.GetRequiredService<IStringLocalizer>(), sp, Options.Create(new ExcelOptions())));
                     services.AddSingleton<ShelfServiceGenerated, ShelfProbeService>();
                     services.AddSingleton<ShelfItemServiceGenerated, ShelfItemProbeService>();
+                    services.AddSingleton<ShelfItemTagServiceGenerated>();
                     using ServiceProvider provider = services.BuildServiceProvider();
 
                     ShelfSaveBodyDTO body = new()
                     {
                         ShelfDTO = new ShelfDTO { Name = name },
                         OrderedItemsSaveBodyDTO = itemCodes
-                            .Select(code => new ShelfItemSaveBodyDTO { ShelfItemDTO = new ShelfItemDTO { Code = code } })
+                            .Select((code, i) => new ShelfItemSaveBodyDTO
+                            {
+                                ShelfItemDTO = new ShelfItemDTO { Code = code },
+                                OrderedTagsSaveBodyDTO = (i == 0 ? firstItemTags : [])
+                                    .Select(label => new ShelfItemTagSaveBodyDTO { ShelfItemTagDTO = new ShelfItemTagDTO { Label = label } })
+                                    .ToList(),
+                            })
                             .ToList(),
                     };
 
@@ -297,8 +327,8 @@ internal static class GeneratedSaveRuntimeHarness
         Compilation business = GeneratedCodeCompilationHarness.CompileAllGenerators(
             out ImmutableArray<Diagnostic> businessDiagnostics,
             extraSources: [BusinessProbeSource]);
-        ThrowOnGeneratorDiagnostics(businessDiagnostics);
-        byte[] businessImage = Emit(business);
+        GeneratedCodeCompilationHarness.ThrowOnGeneratorDiagnostics(businessDiagnostics);
+        byte[] businessImage = GeneratedCodeCompilationHarness.EmitOrThrow(business);
 
         CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
         CSharpCompilation webApi = CSharpCompilation.Create(
@@ -317,10 +347,10 @@ internal static class GeneratedSaveRuntimeHarness
             .Create(
                 [new ControllerGenerator().AsSourceGenerator()],
                 parseOptions: parseOptions,
-                optionsProvider: new ProjectDirOptionsProvider($"/app/{GeneratedCodeCompilationHarness.AppName}.WebAPI"))
+                optionsProvider: new GeneratorTestHarness.GlobalOptionsProvider("build_property.projectdir", $"/app/{GeneratedCodeCompilationHarness.AppName}.WebAPI"))
             .RunGeneratorsAndUpdateCompilation(webApi, out Compilation webApiWithGenerated, out ImmutableArray<Diagnostic> webApiDiagnostics);
-        ThrowOnGeneratorDiagnostics(webApiDiagnostics);
-        byte[] webApiImage = Emit(webApiWithGenerated);
+        GeneratedCodeCompilationHarness.ThrowOnGeneratorDiagnostics(webApiDiagnostics);
+        byte[] webApiImage = GeneratedCodeCompilationHarness.EmitOrThrow(webApiWithGenerated);
 
         // The WebAPI assembly binds to the Business assembly by name; a byte-loaded assembly is not probed for.
         Assembly businessAssembly = Assembly.Load(businessImage);
@@ -330,48 +360,18 @@ internal static class GeneratedSaveRuntimeHarness
         return Assembly.Load(webApiImage);
     }
 
-    private static void ThrowOnGeneratorDiagnostics(ImmutableArray<Diagnostic> generatorDiagnostics)
-    {
-        // Warning+ threshold and Describe formatting match AssertCompilesClean's no-allowlist rule.
-        string[] generatorFailures = generatorDiagnostics
-            .Where(d => d.Severity >= DiagnosticSeverity.Warning)
-            .Select(GeneratedCodeCompilationHarness.Describe)
-            .Distinct()
-            .ToArray();
-
-        if (generatorFailures.Length > 0)
-            throw new InvalidOperationException($"Generators reported {generatorFailures.Length} diagnostic(s):\n{string.Join("\n", generatorFailures)}");
-    }
-
-    private static byte[] Emit(Compilation compilation)
-    {
-        using MemoryStream peStream = new();
-        var emitResult = compilation.Emit(peStream);
-
-        if (!emitResult.Success)
-        {
-            string errors = string.Join("\n", emitResult.Diagnostics
-                .Where(d => d.Severity == DiagnosticSeverity.Error)
-                .Select(GeneratedCodeCompilationHarness.Describe)
-                .Distinct());
-
-            throw new InvalidOperationException($"Emit of {compilation.AssemblyName} failed:\n{errors}");
-        }
-
-        return peStream.ToArray();
-    }
-
     /// <summary>
     /// Saves (or dry-runs) a new Shelf named <paramref name="name"/> with one ordered item for each of
-    /// <paramref name="itemCodes"/>, through the generated <c>SaveShelf</c> action.
+    /// <paramref name="itemCodes"/>, through the generated <c>SaveShelf</c> action. The first item gets one
+    /// ordered tag for each of <paramref name="firstItemTags"/>.
     /// </summary>
-    internal static async Task<Outcome> RunAsync(string name, string[] itemCodes, bool dryRun)
+    internal static async Task<Outcome> RunAsync(string name, string[] itemCodes, bool dryRun, string[]? firstItemTags = null)
     {
         MethodInfo run = Emitted.Value
             .GetType($"{GeneratedCodeCompilationHarness.AppName}.WebAPI.SaveProbe.SaveProbe")!
             .GetMethod("RunAsync")!;
 
-        dynamic outcome = await (dynamic)run.Invoke(null, [name, itemCodes, dryRun])!;
+        dynamic outcome = await (dynamic)run.Invoke(null, [name, itemCodes, firstItemTags ?? [], dryRun])!;
 
         return new Outcome(
             (int?)outcome.ActionStatusCode,
@@ -379,25 +379,5 @@ internal static class GeneratedSaveRuntimeHarness
             ((List<string>)outcome.Log).ToList(),
             (int)outcome.ShelfRows,
             (int)outcome.ShelfItemRows);
-    }
-
-    private sealed class ProjectDirOptionsProvider(string projectDir) : AnalyzerConfigOptionsProvider
-    {
-        private readonly AnalyzerConfigOptions _globalOptions = new ProjectDirOptions(projectDir);
-
-        public override AnalyzerConfigOptions GlobalOptions => _globalOptions;
-
-        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => new ProjectDirOptions(null);
-
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => new ProjectDirOptions(null);
-    }
-
-    private sealed class ProjectDirOptions(string? projectDir) : AnalyzerConfigOptions
-    {
-        public override bool TryGetValue(string key, [NotNullWhen(true)] out string? value)
-        {
-            value = key == "build_property.projectdir" ? projectDir : null;
-            return value != null;
-        }
     }
 }

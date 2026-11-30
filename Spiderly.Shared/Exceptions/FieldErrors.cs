@@ -6,7 +6,7 @@ namespace Spiderly.Shared.Exceptions
 {
     /// <summary>
     /// The refusals of one request. Each message sits under a JSON Pointer into the request body
-    /// (RFC 6901, the key form of RFC 9457), for example <c>/orderedItemsSaveBodyDTO/2/itemDTO/code</c>,
+    /// (RFC 6901), the key form that RFC 9457 suggests, for example <c>/orderedItemsSaveBodyDTO/2/itemDTO/code</c>,
     /// so a client puts each message on its field without parsing the key.
     /// </summary>
     /// <example>
@@ -22,6 +22,9 @@ namespace Spiderly.Shared.Exceptions
     {
         private readonly Dictionary<string, List<string>> _messagesByPointer = new();
 
+        /// <summary>
+        /// True when no refusal is held.
+        /// </summary>
         public bool IsEmpty => _messagesByPointer.Count == 0;
 
         /// <summary>
@@ -61,6 +64,9 @@ namespace Spiderly.Shared.Exceptions
                 Add(pointer + JsonPointer.FromPropertyPath(failure.PropertyName), failure.ErrorMessage);
         }
 
+        /// <summary>
+        /// The refusals as the <c>fieldErrors</c> of a 422 answer: each pointer with its messages.
+        /// </summary>
         public Dictionary<string, string[]> ToDictionary() =>
             _messagesByPointer.ToDictionary(x => x.Key, x => x.Value.ToArray());
 

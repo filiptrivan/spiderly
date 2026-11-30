@@ -245,11 +245,9 @@ namespace TestApp.Business.Services
         #region Save
 
         /// <summary>
-        /// Saves a Banner in three steps, and returns the complete MainUIFormDTO including all
-        /// related collections. Authorization runs first, so a refusal never answers a caller who may not
-        /// save. Then Normalize (Banner and each ordered item, in memory), Validate (the generated
-        /// validators, then ValidateBannerAsync; a refusal throws a 422 with each error under its
-        /// JSON Pointer), and Write (OnBeforeSave, the rows, OnAfterSave).
+        /// Saves a Banner and returns the MainUIFormDTO with all related collections. It authorizes
+        /// first. Then it runs NormalizeAndValidateBannerSaveBodyAsync, and then
+        /// WriteBannerAndReturnMainUIFormDTO.
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity data and related selections</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
@@ -257,29 +255,41 @@ namespace TestApp.Business.Services
         /// <returns>BannerMainUIFormDTO with saved data and updated collections</returns>
         public virtual async Task<BannerMainUIFormDTO> SaveBannerAndReturnMainUIFormDTO(BannerSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
         {
-            await AuthorizeBannerSave(saveBodyDTO, authorizeUpdate, authorizeInsert);
-            await CheckBannerSaveBodyAsync(saveBodyDTO);
+            // A body with no BannerDTO reads nothing: the generated validators refuse it.
+            if (saveBodyDTO.BannerDTO != null)
+                await AuthorizeBannerSaveAsync(saveBodyDTO.BannerDTO, authorizeUpdate, authorizeInsert);
+
+            await NormalizeAndValidateBannerSaveBodyAsync(saveBodyDTO);
             return await WriteBannerAndReturnMainUIFormDTO(saveBodyDTO);
         }
 
         /// <summary>
-        /// A dry run of SaveBannerAndReturnMainUIFormDTO: it authorizes, normalizes and validates
-        /// exactly as the save does, then stops. It opens no transaction and runs no write hook. A refusal
-        /// throws the same 422 the save would throw.
+        /// A dry run of SaveBannerAndReturnMainUIFormDTO. It authorizes, normalizes and validates as
+        /// the save does, and then it stops. It opens no transaction and runs no write hook. A refusal
+        /// throws the same 422 that the save throws.
         /// </summary>
+        /// <example>
+        /// await productService.DryRunSaveProductAsync(saveBodyDTO, authorizeUpdate: true, authorizeInsert: true);
+        /// </example>
         public virtual async Task DryRunSaveBannerAsync(BannerSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
         {
-            await AuthorizeBannerSave(saveBodyDTO, authorizeUpdate, authorizeInsert);
-            await CheckBannerSaveBodyAsync(saveBodyDTO);
+            if (saveBodyDTO.BannerDTO != null)
+                await AuthorizeBannerSaveAsync(saveBodyDTO.BannerDTO, authorizeUpdate, authorizeInsert);
+
+            await NormalizeAndValidateBannerSaveBodyAsync(saveBodyDTO);
         }
 
         /// <summary>
-        /// The Normalize and Validate steps of a save, with no write: Normalize, the generated validators,
-        /// then ValidateBannerAsync. Validate runs only on a body the generated validators pass.
-        /// Throws a SpiderlyValidationException (a 422) with each refusal under its JSON Pointer into
-        /// <paramref name="saveBodyDTO"/>.
+        /// The Normalize and Validate steps of a save. It writes nothing. Normalize runs first, then the
+        /// generated validators, then ValidateBannerAsync. Validate runs only on a body that the
+        /// generated validators pass. A refusal throws a SpiderlyValidationException (a 422). Each error
+        /// is under its JSON Pointer into <paramref name="saveBodyDTO"/>.
         /// </summary>
-        public virtual async Task CheckBannerSaveBodyAsync(BannerSaveBodyDTO saveBodyDTO)
+        /// <example>
+        /// A custom save endpoint runs the same steps: authorize, then
+        /// await NormalizeAndValidateProductSaveBodyAsync(saveBodyDTO), then its own write.
+        /// </example>
+        public virtual async Task NormalizeAndValidateBannerSaveBodyAsync(BannerSaveBodyDTO saveBodyDTO)
         {
             NormalizeBannerSaveBody(saveBodyDTO);
 
@@ -292,15 +302,20 @@ namespace TestApp.Business.Services
         }
 
         /// <summary>
-        /// The Write step of a save, with no Normalize and no Validate: call it only after authorization,
-        /// with a body that CheckBannerSaveBodyAsync passed.
+        /// The Write step of a save. It runs no Normalize and no Validate. Call it only after
+        /// authorization, with a body that NormalizeAndValidateBannerSaveBodyAsync passed.
         /// </summary>
+        /// <example>
+        /// await NormalizeAndValidateProductSaveBodyAsync(saveBodyDTO);
+        /// ProductMainUIFormDTO saved = await WriteProductAndReturnMainUIFormDTO(saveBodyDTO);
+        /// </example>
         public virtual async Task<BannerMainUIFormDTO> WriteBannerAndReturnMainUIFormDTO(BannerSaveBodyDTO saveBodyDTO)
         {
             return await _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveBannerAndReturnMainUIFormDTO(saveBodyDTO);
 
+                // The caller authorized the save, so the row write does not authorize again.
                 var savedDTO = await SaveBannerAndReturnDTO(saveBodyDTO.BannerDTO!, false, false);
 
 
@@ -322,32 +337,9 @@ namespace TestApp.Business.Services
             });
         }
 
-        private async Task AuthorizeBannerSave(BannerSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
-        {
-            // A body with no BannerDTO reads nothing: the generated validators refuse it.
-            var dto = saveBodyDTO.BannerDTO;
-            if (dto == null)
-                return;
-
-            if (dto.Id > 0)
-            {
-                if (authorizeUpdate)
-                {
-                    await _deps.AuthorizationService.AuthorizeBannerUpdateAndThrow(dto);
-                }
-            }
-            else
-            {
-                if (authorizeInsert)
-                {
-                    await _deps.AuthorizationService.AuthorizeBannerInsertAndThrow(dto);
-                }
-            }
-        }
-
         /// <summary>
-        /// Runs NormalizeBanner on the body, then stamps each ordered item's order and parent key
-        /// and normalizes the item, so Validate sees the values the write stores.
+        /// Runs NormalizeBanner on the body. Then it stamps the order and the parent key of each
+        /// ordered item, and normalizes the item. So Validate sees the values that the write stores.
         /// </summary>
         public void NormalizeBannerSaveBody(BannerSaveBodyDTO saveBodyDTO)
         {
@@ -356,9 +348,10 @@ namespace TestApp.Business.Services
         }
 
         /// <summary>
-        /// Adds the refusals of the generated validators of the body at <paramref name="pointer"/>, and of
-        /// each of its ordered items. <paramref name="parentForeignKeyName"/> names the key that a parent
-        /// stamps at its write, so its refusal is not added; it is empty for a body saved on its own.
+        /// Adds the refusals of the generated validators of the body at <paramref name="pointer"/>, of its
+        /// complex many-to-many rows, and of each of its ordered items. <paramref name="parentForeignKeyName"/>
+        /// names the key that a parent stamps at its write, so its refusal is not added. It is empty for a
+        /// body that is saved on its own.
         /// </summary>
         public void AddBannerGeneratedFieldErrors(BannerSaveBodyDTO saveBodyDTO, string pointer, string parentForeignKeyName, FieldErrors fieldErrors)
         {
@@ -372,11 +365,12 @@ namespace TestApp.Business.Services
                 fieldErrors.Add(JsonPointer.Child(pointer, nameof(BannerSaveBodyDTO.BannerDTO)), dtoResult);
             }
 
+
         }
 
         /// <summary>
         /// Adds the refusals of ValidateBannerAsync for the body at <paramref name="pointer"/>, and
-        /// of each ordered item's Validate.
+        /// of the Validate of each ordered item.
         /// </summary>
         public async Task AddBannerValidateFieldErrorsAsync(BannerSaveBodyDTO saveBodyDTO, string pointer, FieldErrors fieldErrors)
         {
@@ -385,20 +379,37 @@ namespace TestApp.Business.Services
         }
 
         /// <summary>
-        /// The Normalize step of a Banner save: override it to change the body in memory, for
-        /// example to trim or upper-case a value, before it is validated and written. It runs in a save and
-        /// in a dry run. It must not read or write the database or the network.
+        /// The Normalize step of a Banner save. Override it to change the body in memory before it
+        /// is validated and written. It runs in a save and in a dry run. It must not read or write the
+        /// database or the network. A [Required] field that the server fills is set here.
         /// </summary>
+        /// <example>
+        /// protected override void NormalizeProduct(ProductSaveBodyDTO saveBodyDTO)
+        /// {
+        ///     saveBodyDTO.ProductDTO.Code = saveBodyDTO.ProductDTO.Code?.Trim().ToUpperInvariant();
+        /// }
+        /// </example>
         /// <param name="saveBodyDTO">The SaveBodyDTO to normalize in place</param>
         protected virtual void NormalizeBanner(BannerSaveBodyDTO saveBodyDTO) { }
 
         /// <summary>
-        /// The Validate step of a Banner save: override it to refuse a body, for example a value
+        /// The Validate step of a Banner save. Override it to refuse a body, for example a value
         /// that another row holds. It runs in a save and in a dry run, after Normalize and after the
         /// generated validators pass. It may read the database and the network, and it never writes.
-        /// Return each refusal under a JSON Pointer into <paramref name="saveBodyDTO"/> (JsonPointer),
-        /// for example <c>/bannerDTO/name</c>; the save answers them as a 422.
+        /// Return each refusal under a JSON Pointer into <paramref name="saveBodyDTO"/>, for example
+        /// <c>/bannerDTO/name</c>. The save answers them as a 422.
         /// </summary>
+        /// <example>
+        /// protected override async Task&lt;FieldErrors&gt; ValidateProductAsync(ProductSaveBodyDTO saveBodyDTO)
+        /// {
+        ///     FieldErrors fieldErrors = new();
+        ///     bool codeIsTaken = await _deps.Context.DbSet&lt;Product&gt;()
+        ///         .AnyAsync(x => x.Code == saveBodyDTO.ProductDTO.Code &amp;&amp; x.Id != saveBodyDTO.ProductDTO.Id);
+        ///     if (codeIsTaken)
+        ///         fieldErrors.Add("/productDTO/code", "Another product holds this code.");
+        ///     return fieldErrors;
+        /// }
+        /// </example>
         /// <param name="saveBodyDTO">The normalized SaveBodyDTO</param>
         protected virtual Task<FieldErrors> ValidateBannerAsync(BannerSaveBodyDTO saveBodyDTO) => Task.FromResult(new FieldErrors());
 
@@ -406,8 +417,8 @@ namespace TestApp.Business.Services
 
 
         /// <summary>
-        /// Lifecycle hook called before saving Banner with MainUIFormDTO. It is part of the write:
-        /// put a refusal in ValidateBannerAsync, and a change of the body in
+        /// Lifecycle hook called before saving Banner with MainUIFormDTO. It is part of the write.
+        /// Put a refusal in ValidateBannerAsync and a change of the body in
         /// NormalizeBanner, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
@@ -470,13 +481,10 @@ namespace TestApp.Business.Services
                 await OnBeforeBannerIsMapped(dto);
                 DbSet<Banner> dbSet = _deps.Context.DbSet<Banner>();
 
+                await AuthorizeBannerSaveAsync(dto, authorizeUpdate, authorizeInsert);
+
                 if (dto.Id > 0)
                 {
-                    if (authorizeUpdate)
-                    {
-                        await _deps.AuthorizationService.AuthorizeBannerUpdateAndThrow(dto);
-                    }
-
                     poco = await GetInstanceAsync<Banner, long>(dto.Id, dto.Version);
                     await OnBeforeBannerUpdate(poco, dto);
                     dto.Adapt(poco, Mapper.BannerDTOToEntityConfig());
@@ -484,11 +492,6 @@ namespace TestApp.Business.Services
                 }
                 else
                 {
-                    if (authorizeInsert)
-                    {
-                        await _deps.AuthorizationService.AuthorizeBannerInsertAndThrow(dto);
-                    }
-
                     poco = dto.Adapt<Banner>(Mapper.BannerDTOToEntityConfig());
                     await OnBeforeBannerInsert(poco, dto);
                     await dbSet.AddAsync(poco);
@@ -529,9 +532,27 @@ namespace TestApp.Business.Services
             return poco;
         }
 
+        private async Task AuthorizeBannerSaveAsync(BannerDTO dto, bool authorizeUpdate, bool authorizeInsert)
+        {
+            if (dto.Id > 0)
+            {
+                if (authorizeUpdate)
+                {
+                    await _deps.AuthorizationService.AuthorizeBannerUpdateAndThrow(dto);
+                }
+            }
+            else
+            {
+                if (authorizeInsert)
+                {
+                    await _deps.AuthorizationService.AuthorizeBannerInsertAndThrow(dto);
+                }
+            }
+        }
+
         /// <summary>
         /// Lifecycle hook called before the BannerDTO is mapped to the entity. It is part of the
-        /// write: put a refusal in ValidateBannerAsync, and a change of the body in
+        /// write. Put a refusal in ValidateBannerAsync and a change of the body in
         /// NormalizeBanner, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
@@ -540,7 +561,7 @@ namespace TestApp.Business.Services
 
         /// <summary>
         /// Lifecycle hook called before updating an existing Banner entity. It is part of the
-        /// write: put a refusal in ValidateBannerAsync, so a dry run sees it.
+        /// write. Put a refusal in ValidateBannerAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="banner">The existing entity being updated</param>
@@ -549,7 +570,7 @@ namespace TestApp.Business.Services
 
         /// <summary>
         /// Lifecycle hook called before inserting a new Banner entity. It is part of the
-        /// write: put a refusal in ValidateBannerAsync, so a dry run sees it.
+        /// write. Put a refusal in ValidateBannerAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="banner">The new entity being inserted</param>

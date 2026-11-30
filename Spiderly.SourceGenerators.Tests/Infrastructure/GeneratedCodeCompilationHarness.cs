@@ -184,7 +184,16 @@ internal static class GeneratedCodeCompilationHarness
     internal static Assembly EmitAndLoad(params string[] extraSources)
     {
         Compilation compilation = CompileAllGenerators(out ImmutableArray<Diagnostic> generatorDiagnostics, extraSources);
+        ThrowOnGeneratorDiagnostics(generatorDiagnostics);
+        return Assembly.Load(EmitOrThrow(compilation));
+    }
 
+    /// <summary>
+    /// Throws when a generator reported a warning or worse. A harness that builds more than one project
+    /// (a Business project, then a WebAPI one) calls it for each.
+    /// </summary>
+    internal static void ThrowOnGeneratorDiagnostics(ImmutableArray<Diagnostic> generatorDiagnostics)
+    {
         string[] generatorFailures = generatorDiagnostics
             .Where(d => d.Severity >= DiagnosticSeverity.Warning)
             .Select(Describe)
@@ -193,7 +202,13 @@ internal static class GeneratedCodeCompilationHarness
 
         if (generatorFailures.Length > 0)
             throw new InvalidOperationException($"Generators reported {generatorFailures.Length} diagnostic(s):\n{string.Join("\n", generatorFailures)}");
+    }
 
+    /// <summary>
+    /// Emits <paramref name="compilation"/> to an in-memory image, or throws with each compile error.
+    /// </summary>
+    internal static byte[] EmitOrThrow(Compilation compilation)
+    {
         using MemoryStream peStream = new();
         var emitResult = compilation.Emit(peStream);
 
@@ -204,10 +219,10 @@ internal static class GeneratedCodeCompilationHarness
                 .Select(Describe)
                 .Distinct());
 
-            throw new InvalidOperationException($"Emit failed:\n{errors}");
+            throw new InvalidOperationException($"Emit of {compilation.AssemblyName} failed:\n{errors}");
         }
 
-        return Assembly.Load(peStream.ToArray());
+        return peStream.ToArray();
     }
 
     /// <summary>

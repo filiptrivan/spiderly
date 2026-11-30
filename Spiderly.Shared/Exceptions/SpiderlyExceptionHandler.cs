@@ -69,7 +69,9 @@ namespace Spiderly.Shared.Exceptions
                 {
                     Message = _localizer["ValidationFailed"],
                     ErrorCode = ApiErrorCodes.ValidationFailed,
-                    // Each key is a JSON Pointer (FieldErrors). A FluentValidation property path is turned into one.
+                    // A FluentValidation key is a pointer into the object that was validated. For a generated
+                    // save that is the request body; for a direct ValidateAndThrow(dto) it is that DTO.
+                    // A key that a generated save builds through FieldErrors always points into the body.
                     FieldErrors = ex is SpiderlyValidationException sve
                         ? sve.Errors
                         : ((ValidationException)ex).Errors

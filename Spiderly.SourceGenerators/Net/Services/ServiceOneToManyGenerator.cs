@@ -438,22 +438,20 @@ namespace Spiderly.SourceGenerators.Net
         /// <param name="dtos">List of {{junctionEntity.Name}}DTO to save</param>
         public async virtual Task Update{{oneToManyProperty.Name}}For{{entity.Name}}({{entityIdType}} id, List<{{junctionEntity.Name}}DTO> dtos)
         {
+            FieldErrors fieldErrors = new FieldErrors();
+            Add{{oneToManyProperty.Name}}FieldErrorsFor{{entity.Name}}(dtos, "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+
             await _deps.Context.WithTransactionAsync(async () =>
             {
                 await _deps.Context.DbSet<{{junctionEntity.Name}}>()
                     .Where(x => {{currentSideM2MProperty.GetForeignKeyAccessExpression(junctionEntity, allEntityClasses)}} == id)
                     .ExecuteDeleteAsync();
 
-                var validationRules = new {{junctionEntity.Name}}DTOValidationRules();
-
                 foreach (var dto in dtos)
                 {
                     if ({{allFieldsNullCondition}})
                         continue; // Placeholder row (Get/GetDefault emit one per {{otherSideEntity.Name}} without a record) — no data means no record.
-
-                    validationRules.ValidateAndThrow(dto);
-
-{{rowGuards}}
 
                     var poco = new {{junctionEntity.Name}}();
 {{additionalFieldMappings}}
@@ -464,6 +462,28 @@ namespace Spiderly.SourceGenerators.Net
                     entry.Property("{{otherSideFKName}}").CurrentValue = dto.{{otherSideFKName}};
                 }
             });
+        }
+
+        /// <summary>
+        /// Adds the refusals of the {{oneToManyProperty.Name}} rows a save would write, each under its row's
+        /// index below <paramref name="pointer"/>. A placeholder row (every additional column null) is skipped,
+        /// as the write skips it. The save's Validate step and Update{{oneToManyProperty.Name}}For{{entity.Name}} both call it.
+        /// </summary>
+        public void Add{{oneToManyProperty.Name}}FieldErrorsFor{{entity.Name}}(List<{{junctionEntity.Name}}DTO> dtos, string pointer, FieldErrors fieldErrors)
+        {
+            var validationRules = new {{junctionEntity.Name}}DTOValidationRules();
+
+            for (int i = 0; i < dtos.Count; i++)
+            {
+                var dto = dtos[i];
+                if ({{allFieldsNullCondition}})
+                    continue;
+
+                string rowPointer = JsonPointer.Child(pointer, i);
+                fieldErrors.Add(rowPointer, validationRules.Validate(dto));
+
+{{rowGuards}}
+            }
         }
 
         /// <summary>
@@ -494,8 +514,8 @@ namespace Spiderly.SourceGenerators.Net
         /// complex M2M update loop — one emission site so the exception shape can't drift per field.
         /// </summary>
         private static string GetRequiredFieldGuard(string propertyName) => $$"""
-                    if (dto.{{propertyName}} == null)
-                        throw new SpiderlyValidationException(new Dictionary<string, string[]> { ["{{propertyName}}"] = new[] { "{{propertyName}} is required." } });
+                if (dto.{{propertyName}} == null)
+                    fieldErrors.Add(JsonPointer.Child(rowPointer, nameof(dto.{{propertyName}})), "{{propertyName}} is required.");
 """;
 
         private static string? GetSimpleManyToManyUpdateWithLazyTableSelectionMethod(SpiderlyProperty property, SpiderlyClass entity, List<SpiderlyClass> entities)

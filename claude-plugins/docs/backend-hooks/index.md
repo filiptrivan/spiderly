@@ -30,7 +30,7 @@ A save runs in three steps: **Normalize**, **Validate**, **Write**. Authorizatio
 -- Normalize (in memory) --
 1. Normalize{Entity}(SaveBodyDTO), then each ordered child's Normalize (its OrderNumber and parent key stamped first)
 -- Validate (reads only) --
-2. Generated validators: SaveBodyDTOValidationRules, {Entity}DTOValidationRules (NotEmpty, Length, etc.), each ordered child's
+2. Generated validators: SaveBodyDTOValidationRules, {Entity}DTOValidationRules (NotEmpty, Length, etc.), each complex M2M row's, each ordered child's
 3. Validate{Entity}Async(SaveBodyDTO), then each ordered child's — only when step 2 passed
    (any refusal so far → 422 validation_failed, each error under its JSON Pointer; nothing below runs)
 -- Write (one transaction) --

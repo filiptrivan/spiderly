@@ -34,8 +34,8 @@ Create the entity in the Business project's `Entities/`. Adapt the namespace and
 [SpiderlyEntity]
 public class ApiKey : BusinessObject<long>, IApiKey
 {
-    // [ReadOnly]: server-owned. No inbound rule and no DTO→entity mapping, so a client can't set it, the
-    // generated validators (which run before every write hook) don't refuse it, and an update keeps the stored value.
+    // [ReadOnly]: server-owned. It has no inbound rule and no DTO→entity mapping. So a client can't set it,
+    // the generated validators don't refuse it, and an update keeps the stored value.
     [ReadOnly]
     [UIDoNotGenerate]
     [Required]

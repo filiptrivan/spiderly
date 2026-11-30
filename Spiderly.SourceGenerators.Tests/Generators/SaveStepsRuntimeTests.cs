@@ -104,6 +104,26 @@ public class SaveStepsRuntimeTests
     }
 
     [Fact]
+    public async Task A_generated_validator_error_of_an_ordered_item_s_own_ordered_item_carries_both_indexes()
+    {
+        GeneratedSaveRuntimeHarness.Outcome outcome = await GeneratedSaveRuntimeHarness.RunAsync("Oak", ["a1"], dryRun: true, firstItemTags: ["red", "toolong"]);
+
+        (int status, JsonDocument body) = await HandleAsync(outcome.Thrown!);
+
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, status);
+        Assert.Equal(["/orderedItemsSaveBodyDTO/0/orderedTagsSaveBodyDTO/1/shelfItemTagDTO/label"], FieldErrorKeys(body));
+    }
+
+    [Fact]
+    public async Task A_save_writes_an_ordered_item_s_own_ordered_items()
+    {
+        GeneratedSaveRuntimeHarness.Outcome outcome = await GeneratedSaveRuntimeHarness.RunAsync("Oak", ["a1"], dryRun: false, firstItemTags: ["red"]);
+
+        Assert.Null(outcome.Thrown);
+        Assert.Equal(1, outcome.ShelfItemRows);
+    }
+
+    [Fact]
     public async Task A_new_parent_s_items_are_not_refused_for_the_parent_key_the_write_stamps()
     {
         // A new Shelf has no id yet, so each item's required ShelfId is 0 until the write stamps it.

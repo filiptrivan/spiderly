@@ -19,8 +19,8 @@ namespace Spiderly.Shared.DTO
         public string? ErrorCode { get; set; }
 
         /// <summary>
-        /// Per-field validation errors, each keyed by a JSON Pointer into the request body
-        /// (RFC 9457), for example <c>/orderedItemsSaveBodyDTO/2/itemDTO/code</c>; the empty key is
+        /// Per-field validation errors, each keyed by a JSON Pointer (RFC 6901) into the request
+        /// body, as RFC 9457 suggests, for example <c>/orderedItemsSaveBodyDTO/2/itemDTO/code</c>; the empty key is
         /// the whole body. Populated for 422 <c>validation_failed</c> responses; null otherwise.
         /// </summary>
         // Nullable (not `= new()`): the WhenWritingNull condition must keep omitting the property
