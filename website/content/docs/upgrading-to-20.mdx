@@ -5,19 +5,20 @@ description: What changes in Spiderly 20.0.0, and what to do in your project for
 
 ## Overview
 
-Spiderly 20.0.0 is a major release. A save now runs in three steps: Normalize, Validate and Write. Every generated save and upload can do a dry run. Every refusal points at its field, and the admin shows it there.
+Spiderly 20.0.0 is a major release. In 20.0, a save runs in three steps: Normalize, Validate and Write. Each generated save and each generated upload can do a dry run. Each refusal points at its field, and the admin shows it there.
 
-Five public contracts change. Each section below shows the contract before (19.x) and after (20.0), and what you must do.
+Six public contracts change. Each section below shows the contract before (19.x) and after (20.0), and what you must do.
 
-| #   | Change                                                                                   | Who must act                                             |
-| --- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 1   | A unique violation answers 422 `validation_failed`, not 409 `unique_violation`.          | Each client that reads a 409 from a save                 |
-| 2   | Each `fieldErrors` key is a JSON Pointer into the request body.                          | Each client that reads `fieldErrors`, and your own throws |
-| 3   | The admin shows a field error at its control. Only an error with no control is a toast.  | Your custom admin forms                                  |
-| 4   | A refusal goes in `Validate{Entity}Async`, and normalizing in `Normalize{Entity}`.       | Each `OnBefore…` hook that throws or changes the body    |
-| 5   | Each generated Save and upload takes `dryRun`.                                           | Each override of a generated Save or upload              |
+| #   | Change                                                                                  | Who must act                                              |
+| --- | --------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| 1   | A unique violation answers 422 `validation_failed`, not 409 `unique_violation`.         | Each client that reads a 409 from a save                  |
+| 2   | Each `fieldErrors` key is a JSON Pointer into the request body.                         | Each client that reads `fieldErrors`, and your own throws |
+| 3   | The admin shows a field error at its control. Only an error with no control is a toast. | Your custom admin forms                                   |
+| 4   | A refusal goes in `Validate{Entity}Async`, and normalizing in `Normalize{Entity}`.      | Each `OnBefore…` hook that throws or changes the body     |
+| 5   | Each generated Save and upload takes `dryRun`.                                          | Each override of a generated Save or upload               |
+| 6   | A refused upload answers 422 at `/file`, not 400.                                       | Each client that reads a 400 from an upload               |
 
-To upgrade, move each Spiderly NuGet package and the `spiderly` npm package to `20.0.0`. Then rebuild the backend, so the source generators write the new services and controllers. Then do the steps below.
+To upgrade, update each Spiderly NuGet package and the `spiderly` npm package to `20.0.0`. Then rebuild the backend, so the source generators write the new services and controllers. Then do the steps below.
 
 The examples use a `Book` entity with a unique `Isbn` and an ordered list of `Chapter` items.
 
@@ -27,11 +28,11 @@ In 19.x, a save that broke a unique index answered `409 Conflict`. The body held
 
 In 20.0, Spiderly rolls the save back. Then it runs Normalize and Validate again in a new scope:
 
-- When your Validate refuses the body, the answer is that refusal, as a 422.
+- When your Validate refuses the body, the response is that refusal, as a 422.
 - When it does not refuse, Spiderly finds the fields of the violated index in the EF model. It answers a 422 field error with the message key `UniqueValueTaken`.
-- When the model does not hold the index, the answer is a 422 with a generic message.
+- When the model does not hold the index, the response is a 422 with a generic message.
 
-Spiderly never retries the save. A foreign-key violation and a concurrency conflict still answer 409.
+Spiderly never retries the save. A foreign-key violation and a concurrency conflict still answer 409. The [Exceptions](/docs/exceptions) page lists each status.
 
 **Before (19.x):**
 
@@ -65,12 +66,12 @@ HTTP/1.1 422 Unprocessable Entity
 **What to do:**
 
 - Find each client that reads a 409 or `unique_violation` after a save. Make it read a 422 `validation_failed`, and take the message from `fieldErrors`.
-- Add the `UniqueValueTaken` message to your translations.
-- For a clear message, refuse the clash in `Validate{Entity}Async` (section 4). Then the race answer and the plain answer are the same.
+- Translate the new `UniqueValueTaken` message in each file of a language other than English. Until then, its English text shows ([Translation](/docs/translation)).
+- For a clear message, refuse the clash in `Validate{Entity}Async` (section 4). Then a clash in a race gets the same response as a plain clash.
 
 ## 2. Field error keys are JSON Pointers
 
-In 19.x, a `fieldErrors` key was a C# property path, for example `BookDTO.Isbn`. A list item used brackets.
+In 19.x, a `fieldErrors` key was the bare property name, for example `Isbn`. The key did not tell which DTO or which list item held the field.
 
 In 20.0, each key is a JSON Pointer (RFC 6901) into the request body, as RFC 9457 recommends. Each segment is the camelCase name that the body uses, or a list index. The empty key `""` is the whole body. The generated FluentValidation errors use the same form.
 
@@ -79,8 +80,8 @@ In 20.0, each key is a JSON Pointer (RFC 6901) into the request body, as RFC 945
 ```json
 {
   "fieldErrors": {
-    "BookDTO.Isbn": ["This value is already taken."],
-    "OrderedChaptersSaveBodyDTO[2].ChapterDTO.Title": ["'Title' must not be empty."]
+    "Isbn": ["This value is already taken."],
+    "Title": ["'Title' must not be empty."]
   }
 }
 ```
@@ -126,7 +127,7 @@ In 20.0, the interceptor has a 422 branch. The form puts each message on the con
 **Before (19.x):**
 
 ```text
-Toast: "An error occurred."
+Toast: "An error occurred" — "Our team has been notified…"
 Form:  no field shows an error.
 ```
 
@@ -142,7 +143,7 @@ Toast: an error whose pointer has no control, with its own message.
 **What to do:**
 
 - Generated forms need no change.
-- A custom form gets each field error when its controls follow the body's shape, as a generated form does: each control has the property name that the body uses.
+- A custom form gets each field error when its controls follow the shape of the body. Give each control the property name that the body uses.
 - Remove each `catchError` that read a 422 and showed its message. The form shows it now, so the user would see it twice.
 
 ## 4. Refusals go in Validate, normalizing in Normalize
@@ -154,7 +155,7 @@ In 20.0, each generated service has two new hooks:
 - `Normalize{Entity}(saveBodyDTO)` changes the body in memory, for example to trim or upper-case a value. It never reads or writes the database or the network.
 - `Validate{Entity}Async(saveBodyDTO)` returns a `FieldErrors`. It may read the database and the network. It never writes.
 
-A save runs authorization, then `Normalize{Entity}`, the generated validators, `Validate{Entity}Async`, and then the write hooks. `Validate{Entity}Async` runs only when the generated validators pass. When it returns a refusal, the save answers 422 and writes nothing. The `OnBefore…` hooks stay, but only for the write.
+A save runs authorization, then `Normalize{Entity}`, the generated validators, `Validate{Entity}Async`, and then the write hooks. `Validate{Entity}Async` runs only when the generated validators pass. When it returns a refusal, the save answers 422 and writes nothing. The `OnBefore…` hooks stay, but only for the write. The [Backend Customization](/docs/backend-customization) page lists each hook.
 
 **Before (19.x):**
 
@@ -198,10 +199,10 @@ protected override async Task<FieldErrors> ValidateBookAsync(BookSaveBodyDTO sav
 
 **What to do:**
 
-- Move each refusal of a save out of its `OnBefore…` hook into `Validate{Entity}Async`. Return it under its field's pointer, and do not throw a `BusinessException`.
-- Move each change of the body into `Normalize{Entity}`, so `Validate{Entity}Async` sees the value that the write stores.
+- Move each refusal of a save out of its `OnBefore…` hook into `Validate{Entity}Async`. Return it under the pointer of its field, and do not throw a `BusinessException`.
+- Move each change of the body into `Normalize{Entity}`, so `Validate{Entity}Async` sees the value that the write saves.
 - Keep each write in the `OnBefore…` and `OnAfter…` hooks. Never write in `Validate{Entity}Async`: a dry run calls it.
-- A slow check, for example a file download, goes in `Validate{Entity}Async`. Its store or upload stays in the write hook.
+- Put a slow check, for example a file download, in `Validate{Entity}Async`. Keep the upload of that file in the write hook.
 - Delete hooks do not change.
 
 ## 5. Each generated Save and upload takes dryRun
@@ -209,14 +210,14 @@ protected override async Task<FieldErrors> ValidateBookAsync(BookSaveBodyDTO sav
 In 20.0, each generated Save endpoint and each generated upload endpoint takes `dryRun` in the query string. Its default is `false`, so a client that does not send it sees no change.
 
 - A Save dry run authorizes, normalizes and validates the body as the save does. It opens no transaction and runs no write hook. It answers `204 No Content`, or the same 422 that the save would answer.
-- An upload dry run reads the file and checks its type (read from the content) and size. It stores nothing and writes no row. It answers 200 with an empty result, or a 422 at `/file`.
+- An upload dry run reads the file, checks its size and its type (read from the content), and runs `OnBefore{Property}BlobFor{Entity}IsUploaded`. It keeps no file and writes no row. It answers 200 with an empty result, or a 422 at `/file`.
 
 **Before (19.x):**
 
 ```http
 PUT /api/Book/SaveBook                       → writes the book
 
-POST /api/Book/UploadCoverBlobForBook        → stores the file
+POST /api/Book/UploadCoverBlobForBook        → keeps the file
 ```
 
 ```csharp
@@ -230,7 +231,7 @@ public virtual async Task<string> UploadCoverBlobForBook([FromForm] IFormFile fi
 ```http
 PUT /api/Book/SaveBook?dryRun=true           → 204, or 422 with fieldErrors; writes nothing
 
-POST /api/Book/UploadCoverBlobForBook?dryRun=true  → 200, or 422 at /file; stores nothing
+POST /api/Book/UploadCoverBlobForBook?dryRun=true  → 200, or 422 at /file; keeps no file
 ```
 
 ```csharp
@@ -242,16 +243,56 @@ public virtual async Task<string> UploadCoverBlobForBook([FromForm] IFormFile fi
 **What to do:**
 
 - Change the signature of each override of a generated Save or upload controller method, as above.
-- In an override of a generated Save, send a dry run to the service's `DryRunSave{Entity}Async`, and answer `NoContent()`.
+- In an override of a generated Save, send a dry run to the service's `DryRunSave{Entity}Async`, and return `NoContent()`.
 - Pass `dryRun` to each generated upload service method that you call or override.
-- To preview a write from a script or another client, send it with `?dryRun=true`. Show the store's answer, and do not copy its rules into the client.
+- Never write in an override of `OnBefore{Property}BlobFor{Entity}IsUploaded`: an upload dry run calls it.
+- To preview a write from a script or another client, send it with `?dryRun=true`. Show the server's response, and do not copy its rules into the client.
+
+## 6. A refused upload answers 422 at /file
+
+In 19.x, an upload whose file was too large or of a wrong type answered `400 Bad Request`, with one message and no field.
+
+In 20.0, it answers 422 `validation_failed`, in a real upload and in a dry run. The message is under `/file`, the pointer of the multipart field. An accepted upload answers as before. The [File Storage](/docs/file-storage) page shows the upload flow.
+
+**Before (19.x):**
+
+```http
+POST /api/Book/UploadCoverBlobForBook
+
+HTTP/1.1 400 Bad Request
+{
+  "statusCode": 400,
+  "message": "File size must not exceed 5 MB."
+}
+```
+
+**After (20.0):**
+
+```http
+POST /api/Book/UploadCoverBlobForBook
+
+HTTP/1.1 422 Unprocessable Entity
+{
+  "statusCode": 422,
+  "message": "Validation failed.",
+  "errorCode": "validation_failed",
+  "fieldErrors": {
+    "/file": ["File size must not exceed 5 MB."]
+  }
+}
+```
+
+**What to do:**
+
+- Find each client that reads a 400 from a generated upload. Make it read a 422 `validation_failed`, and take the message from `fieldErrors["/file"]`.
+- An image dimension check in `OnBefore{Property}BlobFor{Entity}IsUploaded` keeps its 400.
 
 ## Checklist
 
-1. Move the Spiderly NuGet packages and the `spiderly` npm package to `20.0.0`, and rebuild.
-2. Make each client read a unique clash as a 422 `validation_failed`, not a 409.
-3. Make each client read `fieldErrors` keys as JSON Pointers, and build your own keys with `JsonPointer`.
-4. Add the `UniqueValueTaken` message to your translations.
-5. Remove each admin `catchError` that showed a 422's message.
-6. Move each save refusal into `Validate{Entity}Async`, and each body change into `Normalize{Entity}`.
-7. Change each override of a generated Save or upload to take `dryRun`.
+1. Update the Spiderly NuGet packages and the `spiderly` npm package to `20.0.0`, and rebuild ([Overview](#overview)).
+2. Make each client read a unique clash as a 422 `validation_failed`, not a 409 ([section 1](#1-a-unique-violation-answers-422)).
+3. Make each client read `fieldErrors` keys as JSON Pointers, and build your own keys with `JsonPointer` ([section 2](#2-field-error-keys-are-json-pointers)).
+4. Remove each admin `catchError` that showed the message of a 422 ([section 3](#3-the-admin-shows-a-field-error-at-its-control)).
+5. Move each save refusal into `Validate{Entity}Async`, and each body change into `Normalize{Entity}` ([section 4](#4-refusals-go-in-validate-normalizing-in-normalize)).
+6. Change each override of a generated Save or upload to take `dryRun` ([section 5](#5-each-generated-save-and-upload-takes-dryrun)).
+7. Make each client read a refused upload as a 422 at `/file`, not a 400 ([section 6](#6-a-refused-upload-answers-422-at-file)).
