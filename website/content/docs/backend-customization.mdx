@@ -69,7 +69,7 @@ A save runs in three steps: Normalize, Validate and Write. Authorization runs fi
 ```
 0. Authorization (insert or update)
 1. Normalize{Entity}(SaveBodyDTO), then each ordered child's
-2. Generated validators (SaveBodyDTO, {Entity}DTO, each ordered child's)
+2. Generated validators (SaveBodyDTO, {Entity}DTO, each complex M2M row's, each ordered child's)
 3. Validate{Entity}Async(SaveBodyDTO), then each ordered child's — only when step 2 passed
    (a refusal answers 422 validation_failed; nothing below runs)
 4. OnBeforeSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO)
@@ -80,7 +80,7 @@ A save runs in three steps: Normalize, Validate and Write. Authorization runs fi
 9. OnAfterSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO, MainUIFormDTO)
 ```
 
-Steps 4 to 9 are the write, in one transaction. Put a refusal in `Validate{Entity}Async` and not in a write hook, so a dry run shows it. A `[UIDoNotGenerate]` + `[Required]` field your server fills (a hash, a computed value) is set in `Normalize{Entity}`, since the generated validators run before every write hook. A server-owned value that needs a database read is `[ReadOnly]` and set on the entity in `OnBefore{Entity}Insert`. Step 9 runs **after** everything is persisted (including M2M updates), making it the right place for side effects like sending notifications, indexing, or cache invalidation.
+Steps 4 to 9 are the write, in one transaction. Put a refusal in `Validate{Entity}Async` and not in a write hook, so a dry run shows it. The generated validators run before every write hook. So set a `[UIDoNotGenerate]` + `[Required]` field that your server fills (a hash, a computed value) in `Normalize{Entity}`. When such a value needs a database read, mark it `[ReadOnly]` and set it on the entity in `OnBefore{Entity}Insert`. Step 9 runs **after** everything is persisted (including M2M updates), making it the right place for side effects like sending notifications, indexing, or cache invalidation.
 
 ```csharp
 protected override void NormalizeProduct(ProductSaveBodyDTO saveBodyDTO)
