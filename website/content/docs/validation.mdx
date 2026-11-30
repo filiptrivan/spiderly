@@ -253,7 +253,7 @@ Entry semantics:
 - Extension entries (`".pdf"` — leading dot, no `/`) only widen the UI file picker; always pair them with the matching MIME type.
 - `"image/svg+xml"` is validated structurally (XML with an `<svg>` root; active content like scripts and event-handler attributes is rejected) since SVG has no magic bytes, and it skips the image optimization — the file uploads as-is.
 
-Validation failures throw `BusinessException`, so the user sees the specific localized message rather than a generic error.
+A refused file answers 422 `validation_failed`, with the specific localized message under `/file` in `fieldErrors`, so the user sees it rather than a generic error. The [File Storage](/docs/file-storage) page shows the upload flow.
 
 ### Example:
 

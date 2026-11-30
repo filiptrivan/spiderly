@@ -213,7 +213,7 @@ protected override async Task<FieldErrors> ValidateBookAsync(BookSaveBodyDTO sav
 In 20.0, each generated Save endpoint and each generated upload endpoint takes `dryRun` in the query string. Its default is `false`, so a client that does not send it sees no change.
 
 - A Save dry run authorizes, normalizes and validates the body as the save does. It opens no transaction and runs no write hook. It answers `204 No Content`, or the same 422 that the save would answer.
-- An upload dry run reads the file, checks its size and its type (read from the content), and runs `OnBefore{Property}BlobFor{Entity}IsUploaded`. It keeps no file and writes no row. It answers 200 with an empty result, or a 422 at `/file`.
+- An upload dry run reads the file and checks its size and its type (read from the content). For a raster image, it then runs `ValidateImageFor{Property}Of{Entity}`. It runs no `OnBefore…` hook, keeps no file and writes no row. It answers 200 with an empty result, or a 422 at `/file`.
 
 **Before (19.x):**
 
@@ -248,7 +248,7 @@ public virtual async Task<string> UploadCoverBlobForBook([FromForm] IFormFile fi
 - Change the signature of each override of a generated Save or upload controller method, as above.
 - In an override of a generated Save, send a dry run to the service's `DryRunSave{Entity}Async`, and return `NoContent()`.
 - Pass `dryRun` to each generated upload service method that you call or override.
-- Never write in an override of `OnBefore{Property}BlobFor{Entity}IsUploaded`: an upload dry run calls it.
+- Never write in an override of `ValidateImageFor{Property}Of{Entity}`: an upload dry run calls it.
 - To preview a write from a script or another client, send it with `?dryRun=true`. Show the server's response, and do not copy its rules into the client.
 
 ## 6. A refused upload answers 422 at /file
@@ -288,7 +288,7 @@ HTTP/1.1 422 Unprocessable Entity
 **What to do:**
 
 - Find each client that reads a 400 from a generated upload. Make it read a 422 `validation_failed`, and take the message from `fieldErrors["/file"]`.
-- An image dimension check in `OnBefore{Property}BlobFor{Entity}IsUploaded` keeps its 400.
+- The default `[ImageWidth]` and `[ImageHeight]` check also answers 422 at `/file`. Your own override of `ValidateImageFor{Property}Of{Entity}` answers with the exception that it throws.
 
 ## Checklist
 
