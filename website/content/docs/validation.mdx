@@ -89,7 +89,7 @@ public class Product : BusinessObject<long>
 
 Validates that a string property value is a valid email address. This attribute provides both **server-side** and **client-side** validation.
 
-An address with two dots in a row (`a..b@example.com`, `a@example..com`) is refused. From .NET 10, `System.Net.Mail.MailAddress` throws on such an address, so a mail to it can never go.
+An address with two dots in a row (`a..b@example.com`, `a@example..com`) is refused. From .NET 10, `System.Net.Mail.MailAddress` throws on such an address, so a mail to it can never go. The built-in login and verification-code requests carry `[Email]` too: an account saved earlier with such an address gets a validation error there, in place of a failed mail.
 
 ### Example:
 
