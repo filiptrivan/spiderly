@@ -217,13 +217,13 @@ The source generator detects custom storage attributes by the convention "attrib
 3. Authorization check (insert vs update based on entity ID)
 4. File size validation — `[MaxFileSize]` if set, otherwise **20 MB default**
 5. MIME-type + content signature validation — `[AcceptedFileTypes]` is **required** on every blob property and must declare at least one MIME-typed value (e.g. `[AcceptedFileTypes("image/jpeg", "image/png", "image/webp", "image/avif")]`). If it is missing or contains only extension values, the source generator emits build error [`SPIDERLY014`](/docs/build-diagnostics#spiderly014). MIME entries match the declared `Content-Type` exactly, or by prefix for type wildcards (`"image/*"`); extension entries (`".pdf"` — leading dot) only widen the UI file picker, so always pair them with a MIME type. The content is then verified against the declared type: binary types by magic-byte inspection, and `image/svg+xml` (a text format with no magic bytes) structurally — the document must parse as XML with an `<svg>` root, and active content (script elements, `on*` event attributes, `javascript:` hrefs, `foreignObject`) is rejected. Spoofing the header does not bypass validation. A refusal of step 4 or 5 answers 422 `validation_failed`, with the specific localized message (`FileTypeNotAllowed`, `FileContentDoesNotMatchType`, `FileContainsActiveContent`, `FileIsEmpty`, `FileSizeExceeded`) in `fieldErrors` under `/file`, the JSON Pointer of the multipart field.
-6. `OnBefore{Property}BlobFor{Entity}IsUploaded()` hook runs — for raster images, this validates dimensions and optimizes; SVG and non-image files pass through raw
+6. `OnBefore{Property}BlobFor{Entity}IsUploaded()` hook runs — for raster images, this validates dimensions (`ValidateImageFor{Property}Of{Entity}`) and optimizes; SVG and non-image files pass through raw. The default `[ImageWidth]` and `[ImageHeight]` check also answers 422 under `/file`
 7. File is uploaded to the storage adapter resolved per the property's `[*Storage]` attribute
 8. The file identifier (key or URL) is returned to the client
 
 ### Dry run
 
-Every generated upload takes `?dryRun=true` (default `false`). A dry run runs steps 1 to 6 and stops: it stores no file and writes no row. It answers 200 with an empty body (an editor image upload answers its width and height, with an empty `url`), or the 422 of step 4 or 5 under `/file`. A client checks a file with a dry run, and so never copies the server's file rules.
+Every generated upload takes `?dryRun=true` (default `false`). A dry run runs steps 1 to 5, then `ValidateImageFor{Property}Of{Entity}` for a raster image, and stops. It runs no `OnBefore…IsUploaded` hook, since an `OnBefore…` hook may write. It stores no file and writes no row. It answers 200 with an empty body (an editor image upload answers its width and height, with an empty `url`), or the 422 of the refused check under `/file`. A client checks a file with a dry run, and so never copies the server's file rules.
 
 ```bash
 curl -X POST 'https://api.example.com/api/Product/UploadImageUrlForProduct?dryRun=true' -F 'file=@0-photo.png;type=image/png'
