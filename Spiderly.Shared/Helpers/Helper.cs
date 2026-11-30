@@ -510,7 +510,7 @@ namespace Spiderly.Shared.Helpers
 
         /// <summary>
         /// SVG is special-cased throughout upload validation: it's the one image type with no magic
-        /// bytes (validated structurally as XML instead) and the one ImageSharp cannot decode
+        /// bytes (validated structurally as XML instead) and the one the image reader cannot decode
         /// (skips optimization). See <see cref="Attributes.Entity.AcceptedFileTypesAttribute"/>.
         /// </summary>
         private const string SvgMimeType = "image/svg+xml";
@@ -529,8 +529,8 @@ namespace Spiderly.Shared.Helpers
 
         /// <summary>
         /// True for content types the generated <c>OnBefore*IsUploaded</c> hook may route through
-        /// ImageSharp validation/optimization — raster <c>image/*</c> types only. SVG is an image
-        /// content type but a vector text format ImageSharp cannot decode; it must pass through raw
+        /// image validation/optimization — raster <c>image/*</c> types only. SVG is an image
+        /// content type but a vector text format the image reader cannot decode; it must pass through raw
         /// (its safety is enforced by <see cref="ValidateFileSignature"/>'s XML content validation).
         /// </summary>
         public static bool IsOptimizableImage(string contentType)

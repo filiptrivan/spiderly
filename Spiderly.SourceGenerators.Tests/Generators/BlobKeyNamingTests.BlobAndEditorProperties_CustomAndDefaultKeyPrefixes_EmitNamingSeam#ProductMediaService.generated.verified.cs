@@ -544,7 +544,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeUrlBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through ImageSharp, it passes through raw
+            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForUrlOfProductMedia(stream, file, id);
                 stream.Position = 0;
@@ -660,7 +660,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeThumbnailUrlBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through ImageSharp, it passes through raw
+            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForThumbnailUrlOfProductMedia(stream, file, id);
                 stream.Position = 0;
@@ -776,7 +776,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeHtmlDescriptionBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through ImageSharp, it passes through raw
+            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForHtmlDescriptionOfProductMedia(stream, file, id);
                 stream.Position = 0;
@@ -844,7 +844,7 @@ namespace TestApp.Business.Services
                 }
                 else
                 {
-                    // SVG: no ImageSharp decode — upload as-is; intrinsic size best-effort (0,0 when unknown)
+                    // SVG: no image decode — upload as-is; intrinsic size best-effort (0,0 when unknown)
                     (imageWidth, imageHeight) = Helper.GetSvgDimensions(stream);
                     byteArray = await Helper.ReadAllBytesAsync(stream);
                 }
