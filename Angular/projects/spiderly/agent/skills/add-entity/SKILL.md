@@ -146,12 +146,16 @@ From `Frontend/`. Fix any build errors.
 
 ## Step 8 — Add backend hooks (if needed)
 
-If the entity requires custom business logic (validation, computed fields, side effects), override hooks in `{Entity}Service` (which extends `{Entity}ServiceGenerated`):
+If the entity requires custom business logic, override hooks in `{Entity}Service` (which extends `{Entity}ServiceGenerated`). A save runs Normalize, then Validate, then Write; a dry run (`?dryRun=true`) runs only the first two:
 
 ```csharp
-protected override async Task OnBeforeSave{Entity}AndReturnMainUIFormDTO(
-    {Entity}SaveBodyDTO saveBodyDTO) { }
+// Change the body in memory (trim, upper-case, a computed value). No database or network.
+protected override void Normalize{Entity}({Entity}SaveBodyDTO saveBodyDTO) { }
 
+// Refuse the body: may read, never writes. Each error under a JSON Pointer, e.g. /{entity}DTO/name.
+protected override async Task<FieldErrors> Validate{Entity}Async({Entity}SaveBodyDTO saveBodyDTO) => new FieldErrors();
+
+// Side effects, after the rows are saved.
 protected override async Task OnAfterSave{Entity}AndReturnMainUIFormDTO(
     {Entity}SaveBodyDTO saveBodyDTO,
     {Entity}MainUIFormDTO mainUIFormDTO) { }

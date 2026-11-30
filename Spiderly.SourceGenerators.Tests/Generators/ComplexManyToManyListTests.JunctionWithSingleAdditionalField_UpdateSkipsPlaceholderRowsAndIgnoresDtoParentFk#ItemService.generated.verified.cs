@@ -217,8 +217,11 @@ namespace TestApp.Business.Services
         #region Save
 
         /// <summary>
-        /// Saves a Item entity and returns the complete MainUIFormDTO including all related collections.
-        /// Handles insert/update logic, many-to-many relationships, and ordered one-to-many collections.
+        /// Saves a Item in three steps, and returns the complete MainUIFormDTO including all
+        /// related collections. Authorization runs first, so a refusal never answers a caller who may not
+        /// save. Then Normalize (Item and each ordered item, in memory), Validate (the generated
+        /// validators, then ValidateItemAsync; a refusal throws a 422 with each error under its
+        /// JSON Pointer), and Write (OnBeforeSave, the rows, OnAfterSave).
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity data and related selections</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
@@ -226,13 +229,51 @@ namespace TestApp.Business.Services
         /// <returns>ItemMainUIFormDTO with saved data and updated collections</returns>
         public virtual async Task<ItemMainUIFormDTO> SaveItemAndReturnMainUIFormDTO(ItemSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
         {
-            new ItemSaveBodyDTOValidationRules().ValidateAndThrow(saveBodyDTO);
+            await AuthorizeItemSave(saveBodyDTO, authorizeUpdate, authorizeInsert);
+            await CheckItemSaveBodyAsync(saveBodyDTO);
+            return await WriteItemAndReturnMainUIFormDTO(saveBodyDTO);
+        }
 
+        /// <summary>
+        /// A dry run of SaveItemAndReturnMainUIFormDTO: it authorizes, normalizes and validates
+        /// exactly as the save does, then stops. It opens no transaction and runs no write hook. A refusal
+        /// throws the same 422 the save would throw.
+        /// </summary>
+        public virtual async Task DryRunSaveItemAsync(ItemSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            await AuthorizeItemSave(saveBodyDTO, authorizeUpdate, authorizeInsert);
+            await CheckItemSaveBodyAsync(saveBodyDTO);
+        }
+
+        /// <summary>
+        /// The Normalize and Validate steps of a save, with no write: Normalize, the generated validators,
+        /// then ValidateItemAsync. Validate runs only on a body the generated validators pass.
+        /// Throws a SpiderlyValidationException (a 422) with each refusal under its JSON Pointer into
+        /// <paramref name="saveBodyDTO"/>.
+        /// </summary>
+        public virtual async Task CheckItemSaveBodyAsync(ItemSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeItemSaveBody(saveBodyDTO);
+
+            FieldErrors fieldErrors = new FieldErrors();
+            AddItemGeneratedFieldErrors(saveBodyDTO, "", "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+
+            await AddItemValidateFieldErrorsAsync(saveBodyDTO, "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+        }
+
+        /// <summary>
+        /// The Write step of a save, with no Normalize and no Validate: call it only after authorization,
+        /// with a body that CheckItemSaveBodyAsync passed.
+        /// </summary>
+        public virtual async Task<ItemMainUIFormDTO> WriteItemAndReturnMainUIFormDTO(ItemSaveBodyDTO saveBodyDTO)
+        {
             return await _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveItemAndReturnMainUIFormDTO(saveBodyDTO);
 
-                var savedDTO = await SaveItemAndReturnDTO(saveBodyDTO.ItemDTO!, authorizeUpdate, authorizeInsert);
+                var savedDTO = await SaveItemAndReturnDTO(saveBodyDTO.ItemDTO!, false, false);
 
 
 
@@ -253,12 +294,93 @@ namespace TestApp.Business.Services
             });
         }
 
+        private async Task AuthorizeItemSave(ItemSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            // A body with no ItemDTO reads nothing: the generated validators refuse it.
+            var dto = saveBodyDTO.ItemDTO;
+            if (dto == null)
+                return;
+
+            if (dto.Id > 0)
+            {
+                if (authorizeUpdate)
+                {
+                    await _deps.AuthorizationService.AuthorizeItemUpdateAndThrow(dto);
+                }
+            }
+            else
+            {
+                if (authorizeInsert)
+                {
+                    await _deps.AuthorizationService.AuthorizeItemInsertAndThrow(dto);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Runs NormalizeItem on the body, then stamps each ordered item's order and parent key
+        /// and normalizes the item, so Validate sees the values the write stores.
+        /// </summary>
+        public void NormalizeItemSaveBody(ItemSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeItem(saveBodyDTO);
+
+        }
+
+        /// <summary>
+        /// Adds the refusals of the generated validators of the body at <paramref name="pointer"/>, and of
+        /// each of its ordered items. <paramref name="parentForeignKeyName"/> names the key that a parent
+        /// stamps at its write, so its refusal is not added; it is empty for a body saved on its own.
+        /// </summary>
+        public void AddItemGeneratedFieldErrors(ItemSaveBodyDTO saveBodyDTO, string pointer, string parentForeignKeyName, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, new ItemSaveBodyDTOValidationRules().Validate(saveBodyDTO));
+
+            if (saveBodyDTO.ItemDTO != null)
+            {
+                FluentValidation.Results.ValidationResult dtoResult = new ItemDTOValidationRules().Validate(saveBodyDTO.ItemDTO);
+                if (parentForeignKeyName.Length > 0)
+                    dtoResult.Errors.RemoveAll(x => x.PropertyName == parentForeignKeyName);
+                fieldErrors.Add(JsonPointer.Child(pointer, nameof(ItemSaveBodyDTO.ItemDTO)), dtoResult);
+            }
+
+        }
+
+        /// <summary>
+        /// Adds the refusals of ValidateItemAsync for the body at <paramref name="pointer"/>, and
+        /// of each ordered item's Validate.
+        /// </summary>
+        public async Task AddItemValidateFieldErrorsAsync(ItemSaveBodyDTO saveBodyDTO, string pointer, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, await ValidateItemAsync(saveBodyDTO));
+
+        }
+
+        /// <summary>
+        /// The Normalize step of a Item save: override it to change the body in memory, for
+        /// example to trim or upper-case a value, before it is validated and written. It runs in a save and
+        /// in a dry run. It must not read or write the database or the network.
+        /// </summary>
+        /// <param name="saveBodyDTO">The SaveBodyDTO to normalize in place</param>
+        protected virtual void NormalizeItem(ItemSaveBodyDTO saveBodyDTO) { }
+
+        /// <summary>
+        /// The Validate step of a Item save: override it to refuse a body, for example a value
+        /// that another row holds. It runs in a save and in a dry run, after Normalize and after the
+        /// generated validators pass. It may read the database and the network, and it never writes.
+        /// Return each refusal under a JSON Pointer into <paramref name="saveBodyDTO"/> (JsonPointer),
+        /// for example <c>/itemDTO/name</c>; the save answers them as a 422.
+        /// </summary>
+        /// <param name="saveBodyDTO">The normalized SaveBodyDTO</param>
+        protected virtual Task<FieldErrors> ValidateItemAsync(ItemSaveBodyDTO saveBodyDTO) => Task.FromResult(new FieldErrors());
+
 
 
 
         /// <summary>
-        /// Lifecycle hook called before saving Item with MainUIFormDTO.
-        /// Override this method to add custom validation or modify the SaveBodyDTO.
+        /// Lifecycle hook called before saving Item with MainUIFormDTO. It is part of the write:
+        /// put a refusal in ValidateItemAsync, and a change of the body in
+        /// NormalizeItem, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity and related data</param>
@@ -352,16 +474,17 @@ namespace TestApp.Business.Services
         }
 
         /// <summary>
-        /// Lifecycle hook called before the ItemDTO is mapped to the entity.
-        /// Override this method to add custom validation or modify the DTO before mapping.
+        /// Lifecycle hook called before the ItemDTO is mapped to the entity. It is part of the
+        /// write: put a refusal in ValidateItemAsync, and a change of the body in
+        /// NormalizeItem, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="itemDTO">The DTO about to be mapped</param>
         protected virtual Task OnBeforeItemIsMapped(ItemDTO itemDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before updating an existing Item entity.
-        /// Override this method to add custom business logic during updates.
+        /// Lifecycle hook called before updating an existing Item entity. It is part of the
+        /// write: put a refusal in ValidateItemAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="item">The existing entity being updated</param>
@@ -369,8 +492,8 @@ namespace TestApp.Business.Services
         protected virtual Task OnBeforeItemUpdate(Item item, ItemDTO itemDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before inserting a new Item entity.
-        /// Override this method to add custom business logic during inserts.
+        /// Lifecycle hook called before inserting a new Item entity. It is part of the
+        /// write: put a refusal in ValidateItemAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="item">The new entity being inserted</param>

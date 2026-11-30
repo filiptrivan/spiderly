@@ -247,8 +247,11 @@ namespace TestApp.Business.Services
         #region Save
 
         /// <summary>
-        /// Saves a Team entity and returns the complete MainUIFormDTO including all related collections.
-        /// Handles insert/update logic, many-to-many relationships, and ordered one-to-many collections.
+        /// Saves a Team in three steps, and returns the complete MainUIFormDTO including all
+        /// related collections. Authorization runs first, so a refusal never answers a caller who may not
+        /// save. Then Normalize (Team and each ordered item, in memory), Validate (the generated
+        /// validators, then ValidateTeamAsync; a refusal throws a 422 with each error under its
+        /// JSON Pointer), and Write (OnBeforeSave, the rows, OnAfterSave).
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity data and related selections</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
@@ -256,13 +259,51 @@ namespace TestApp.Business.Services
         /// <returns>TeamMainUIFormDTO with saved data and updated collections</returns>
         public virtual async Task<TeamMainUIFormDTO> SaveTeamAndReturnMainUIFormDTO(TeamSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
         {
-            new TeamSaveBodyDTOValidationRules().ValidateAndThrow(saveBodyDTO);
+            await AuthorizeTeamSave(saveBodyDTO, authorizeUpdate, authorizeInsert);
+            await CheckTeamSaveBodyAsync(saveBodyDTO);
+            return await WriteTeamAndReturnMainUIFormDTO(saveBodyDTO);
+        }
 
+        /// <summary>
+        /// A dry run of SaveTeamAndReturnMainUIFormDTO: it authorizes, normalizes and validates
+        /// exactly as the save does, then stops. It opens no transaction and runs no write hook. A refusal
+        /// throws the same 422 the save would throw.
+        /// </summary>
+        public virtual async Task DryRunSaveTeamAsync(TeamSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            await AuthorizeTeamSave(saveBodyDTO, authorizeUpdate, authorizeInsert);
+            await CheckTeamSaveBodyAsync(saveBodyDTO);
+        }
+
+        /// <summary>
+        /// The Normalize and Validate steps of a save, with no write: Normalize, the generated validators,
+        /// then ValidateTeamAsync. Validate runs only on a body the generated validators pass.
+        /// Throws a SpiderlyValidationException (a 422) with each refusal under its JSON Pointer into
+        /// <paramref name="saveBodyDTO"/>.
+        /// </summary>
+        public virtual async Task CheckTeamSaveBodyAsync(TeamSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeTeamSaveBody(saveBodyDTO);
+
+            FieldErrors fieldErrors = new FieldErrors();
+            AddTeamGeneratedFieldErrors(saveBodyDTO, "", "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+
+            await AddTeamValidateFieldErrorsAsync(saveBodyDTO, "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+        }
+
+        /// <summary>
+        /// The Write step of a save, with no Normalize and no Validate: call it only after authorization,
+        /// with a body that CheckTeamSaveBodyAsync passed.
+        /// </summary>
+        public virtual async Task<TeamMainUIFormDTO> WriteTeamAndReturnMainUIFormDTO(TeamSaveBodyDTO saveBodyDTO)
+        {
             return await _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveTeamAndReturnMainUIFormDTO(saveBodyDTO);
 
-                var savedDTO = await SaveTeamAndReturnDTO(saveBodyDTO.TeamDTO!, authorizeUpdate, authorizeInsert);
+                var savedDTO = await SaveTeamAndReturnDTO(saveBodyDTO.TeamDTO!, false, false);
 
 
 
@@ -283,12 +324,93 @@ namespace TestApp.Business.Services
             });
         }
 
+        private async Task AuthorizeTeamSave(TeamSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            // A body with no TeamDTO reads nothing: the generated validators refuse it.
+            var dto = saveBodyDTO.TeamDTO;
+            if (dto == null)
+                return;
+
+            if (dto.Id > 0)
+            {
+                if (authorizeUpdate)
+                {
+                    await _deps.AuthorizationService.AuthorizeTeamUpdateAndThrow(dto);
+                }
+            }
+            else
+            {
+                if (authorizeInsert)
+                {
+                    await _deps.AuthorizationService.AuthorizeTeamInsertAndThrow(dto);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Runs NormalizeTeam on the body, then stamps each ordered item's order and parent key
+        /// and normalizes the item, so Validate sees the values the write stores.
+        /// </summary>
+        public void NormalizeTeamSaveBody(TeamSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeTeam(saveBodyDTO);
+
+        }
+
+        /// <summary>
+        /// Adds the refusals of the generated validators of the body at <paramref name="pointer"/>, and of
+        /// each of its ordered items. <paramref name="parentForeignKeyName"/> names the key that a parent
+        /// stamps at its write, so its refusal is not added; it is empty for a body saved on its own.
+        /// </summary>
+        public void AddTeamGeneratedFieldErrors(TeamSaveBodyDTO saveBodyDTO, string pointer, string parentForeignKeyName, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, new TeamSaveBodyDTOValidationRules().Validate(saveBodyDTO));
+
+            if (saveBodyDTO.TeamDTO != null)
+            {
+                FluentValidation.Results.ValidationResult dtoResult = new TeamDTOValidationRules().Validate(saveBodyDTO.TeamDTO);
+                if (parentForeignKeyName.Length > 0)
+                    dtoResult.Errors.RemoveAll(x => x.PropertyName == parentForeignKeyName);
+                fieldErrors.Add(JsonPointer.Child(pointer, nameof(TeamSaveBodyDTO.TeamDTO)), dtoResult);
+            }
+
+        }
+
+        /// <summary>
+        /// Adds the refusals of ValidateTeamAsync for the body at <paramref name="pointer"/>, and
+        /// of each ordered item's Validate.
+        /// </summary>
+        public async Task AddTeamValidateFieldErrorsAsync(TeamSaveBodyDTO saveBodyDTO, string pointer, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, await ValidateTeamAsync(saveBodyDTO));
+
+        }
+
+        /// <summary>
+        /// The Normalize step of a Team save: override it to change the body in memory, for
+        /// example to trim or upper-case a value, before it is validated and written. It runs in a save and
+        /// in a dry run. It must not read or write the database or the network.
+        /// </summary>
+        /// <param name="saveBodyDTO">The SaveBodyDTO to normalize in place</param>
+        protected virtual void NormalizeTeam(TeamSaveBodyDTO saveBodyDTO) { }
+
+        /// <summary>
+        /// The Validate step of a Team save: override it to refuse a body, for example a value
+        /// that another row holds. It runs in a save and in a dry run, after Normalize and after the
+        /// generated validators pass. It may read the database and the network, and it never writes.
+        /// Return each refusal under a JSON Pointer into <paramref name="saveBodyDTO"/> (JsonPointer),
+        /// for example <c>/teamDTO/name</c>; the save answers them as a 422.
+        /// </summary>
+        /// <param name="saveBodyDTO">The normalized SaveBodyDTO</param>
+        protected virtual Task<FieldErrors> ValidateTeamAsync(TeamSaveBodyDTO saveBodyDTO) => Task.FromResult(new FieldErrors());
+
 
 
 
         /// <summary>
-        /// Lifecycle hook called before saving Team with MainUIFormDTO.
-        /// Override this method to add custom validation or modify the SaveBodyDTO.
+        /// Lifecycle hook called before saving Team with MainUIFormDTO. It is part of the write:
+        /// put a refusal in ValidateTeamAsync, and a change of the body in
+        /// NormalizeTeam, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity and related data</param>
@@ -390,16 +512,17 @@ namespace TestApp.Business.Services
         }
 
         /// <summary>
-        /// Lifecycle hook called before the TeamDTO is mapped to the entity.
-        /// Override this method to add custom validation or modify the DTO before mapping.
+        /// Lifecycle hook called before the TeamDTO is mapped to the entity. It is part of the
+        /// write: put a refusal in ValidateTeamAsync, and a change of the body in
+        /// NormalizeTeam, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="teamDTO">The DTO about to be mapped</param>
         protected virtual Task OnBeforeTeamIsMapped(TeamDTO teamDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before updating an existing Team entity.
-        /// Override this method to add custom business logic during updates.
+        /// Lifecycle hook called before updating an existing Team entity. It is part of the
+        /// write: put a refusal in ValidateTeamAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="team">The existing entity being updated</param>
@@ -407,8 +530,8 @@ namespace TestApp.Business.Services
         protected virtual Task OnBeforeTeamUpdate(Team team, TeamDTO teamDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before inserting a new Team entity.
-        /// Override this method to add custom business logic during inserts.
+        /// Lifecycle hook called before inserting a new Team entity. It is part of the
+        /// write: put a refusal in ValidateTeamAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="team">The new entity being inserted</param>

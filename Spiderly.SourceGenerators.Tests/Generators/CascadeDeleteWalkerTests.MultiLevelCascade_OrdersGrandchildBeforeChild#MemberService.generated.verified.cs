@@ -247,8 +247,11 @@ namespace TestApp.Business.Services
         #region Save
 
         /// <summary>
-        /// Saves a Member entity and returns the complete MainUIFormDTO including all related collections.
-        /// Handles insert/update logic, many-to-many relationships, and ordered one-to-many collections.
+        /// Saves a Member in three steps, and returns the complete MainUIFormDTO including all
+        /// related collections. Authorization runs first, so a refusal never answers a caller who may not
+        /// save. Then Normalize (Member and each ordered item, in memory), Validate (the generated
+        /// validators, then ValidateMemberAsync; a refusal throws a 422 with each error under its
+        /// JSON Pointer), and Write (OnBeforeSave, the rows, OnAfterSave).
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity data and related selections</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
@@ -256,13 +259,51 @@ namespace TestApp.Business.Services
         /// <returns>MemberMainUIFormDTO with saved data and updated collections</returns>
         public virtual async Task<MemberMainUIFormDTO> SaveMemberAndReturnMainUIFormDTO(MemberSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
         {
-            new MemberSaveBodyDTOValidationRules().ValidateAndThrow(saveBodyDTO);
+            await AuthorizeMemberSave(saveBodyDTO, authorizeUpdate, authorizeInsert);
+            await CheckMemberSaveBodyAsync(saveBodyDTO);
+            return await WriteMemberAndReturnMainUIFormDTO(saveBodyDTO);
+        }
 
+        /// <summary>
+        /// A dry run of SaveMemberAndReturnMainUIFormDTO: it authorizes, normalizes and validates
+        /// exactly as the save does, then stops. It opens no transaction and runs no write hook. A refusal
+        /// throws the same 422 the save would throw.
+        /// </summary>
+        public virtual async Task DryRunSaveMemberAsync(MemberSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            await AuthorizeMemberSave(saveBodyDTO, authorizeUpdate, authorizeInsert);
+            await CheckMemberSaveBodyAsync(saveBodyDTO);
+        }
+
+        /// <summary>
+        /// The Normalize and Validate steps of a save, with no write: Normalize, the generated validators,
+        /// then ValidateMemberAsync. Validate runs only on a body the generated validators pass.
+        /// Throws a SpiderlyValidationException (a 422) with each refusal under its JSON Pointer into
+        /// <paramref name="saveBodyDTO"/>.
+        /// </summary>
+        public virtual async Task CheckMemberSaveBodyAsync(MemberSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeMemberSaveBody(saveBodyDTO);
+
+            FieldErrors fieldErrors = new FieldErrors();
+            AddMemberGeneratedFieldErrors(saveBodyDTO, "", "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+
+            await AddMemberValidateFieldErrorsAsync(saveBodyDTO, "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+        }
+
+        /// <summary>
+        /// The Write step of a save, with no Normalize and no Validate: call it only after authorization,
+        /// with a body that CheckMemberSaveBodyAsync passed.
+        /// </summary>
+        public virtual async Task<MemberMainUIFormDTO> WriteMemberAndReturnMainUIFormDTO(MemberSaveBodyDTO saveBodyDTO)
+        {
             return await _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveMemberAndReturnMainUIFormDTO(saveBodyDTO);
 
-                var savedDTO = await SaveMemberAndReturnDTO(saveBodyDTO.MemberDTO!, authorizeUpdate, authorizeInsert);
+                var savedDTO = await SaveMemberAndReturnDTO(saveBodyDTO.MemberDTO!, false, false);
 
 
 
@@ -283,12 +324,93 @@ namespace TestApp.Business.Services
             });
         }
 
+        private async Task AuthorizeMemberSave(MemberSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            // A body with no MemberDTO reads nothing: the generated validators refuse it.
+            var dto = saveBodyDTO.MemberDTO;
+            if (dto == null)
+                return;
+
+            if (dto.Id > 0)
+            {
+                if (authorizeUpdate)
+                {
+                    await _deps.AuthorizationService.AuthorizeMemberUpdateAndThrow(dto);
+                }
+            }
+            else
+            {
+                if (authorizeInsert)
+                {
+                    await _deps.AuthorizationService.AuthorizeMemberInsertAndThrow(dto);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Runs NormalizeMember on the body, then stamps each ordered item's order and parent key
+        /// and normalizes the item, so Validate sees the values the write stores.
+        /// </summary>
+        public void NormalizeMemberSaveBody(MemberSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeMember(saveBodyDTO);
+
+        }
+
+        /// <summary>
+        /// Adds the refusals of the generated validators of the body at <paramref name="pointer"/>, and of
+        /// each of its ordered items. <paramref name="parentForeignKeyName"/> names the key that a parent
+        /// stamps at its write, so its refusal is not added; it is empty for a body saved on its own.
+        /// </summary>
+        public void AddMemberGeneratedFieldErrors(MemberSaveBodyDTO saveBodyDTO, string pointer, string parentForeignKeyName, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, new MemberSaveBodyDTOValidationRules().Validate(saveBodyDTO));
+
+            if (saveBodyDTO.MemberDTO != null)
+            {
+                FluentValidation.Results.ValidationResult dtoResult = new MemberDTOValidationRules().Validate(saveBodyDTO.MemberDTO);
+                if (parentForeignKeyName.Length > 0)
+                    dtoResult.Errors.RemoveAll(x => x.PropertyName == parentForeignKeyName);
+                fieldErrors.Add(JsonPointer.Child(pointer, nameof(MemberSaveBodyDTO.MemberDTO)), dtoResult);
+            }
+
+        }
+
+        /// <summary>
+        /// Adds the refusals of ValidateMemberAsync for the body at <paramref name="pointer"/>, and
+        /// of each ordered item's Validate.
+        /// </summary>
+        public async Task AddMemberValidateFieldErrorsAsync(MemberSaveBodyDTO saveBodyDTO, string pointer, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, await ValidateMemberAsync(saveBodyDTO));
+
+        }
+
+        /// <summary>
+        /// The Normalize step of a Member save: override it to change the body in memory, for
+        /// example to trim or upper-case a value, before it is validated and written. It runs in a save and
+        /// in a dry run. It must not read or write the database or the network.
+        /// </summary>
+        /// <param name="saveBodyDTO">The SaveBodyDTO to normalize in place</param>
+        protected virtual void NormalizeMember(MemberSaveBodyDTO saveBodyDTO) { }
+
+        /// <summary>
+        /// The Validate step of a Member save: override it to refuse a body, for example a value
+        /// that another row holds. It runs in a save and in a dry run, after Normalize and after the
+        /// generated validators pass. It may read the database and the network, and it never writes.
+        /// Return each refusal under a JSON Pointer into <paramref name="saveBodyDTO"/> (JsonPointer),
+        /// for example <c>/memberDTO/name</c>; the save answers them as a 422.
+        /// </summary>
+        /// <param name="saveBodyDTO">The normalized SaveBodyDTO</param>
+        protected virtual Task<FieldErrors> ValidateMemberAsync(MemberSaveBodyDTO saveBodyDTO) => Task.FromResult(new FieldErrors());
+
 
 
 
         /// <summary>
-        /// Lifecycle hook called before saving Member with MainUIFormDTO.
-        /// Override this method to add custom validation or modify the SaveBodyDTO.
+        /// Lifecycle hook called before saving Member with MainUIFormDTO. It is part of the write:
+        /// put a refusal in ValidateMemberAsync, and a change of the body in
+        /// NormalizeMember, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity and related data</param>
@@ -390,16 +512,17 @@ namespace TestApp.Business.Services
         }
 
         /// <summary>
-        /// Lifecycle hook called before the MemberDTO is mapped to the entity.
-        /// Override this method to add custom validation or modify the DTO before mapping.
+        /// Lifecycle hook called before the MemberDTO is mapped to the entity. It is part of the
+        /// write: put a refusal in ValidateMemberAsync, and a change of the body in
+        /// NormalizeMember, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="memberDTO">The DTO about to be mapped</param>
         protected virtual Task OnBeforeMemberIsMapped(MemberDTO memberDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before updating an existing Member entity.
-        /// Override this method to add custom business logic during updates.
+        /// Lifecycle hook called before updating an existing Member entity. It is part of the
+        /// write: put a refusal in ValidateMemberAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="member">The existing entity being updated</param>
@@ -407,8 +530,8 @@ namespace TestApp.Business.Services
         protected virtual Task OnBeforeMemberUpdate(Member member, MemberDTO memberDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before inserting a new Member entity.
-        /// Override this method to add custom business logic during inserts.
+        /// Lifecycle hook called before inserting a new Member entity. It is part of the
+        /// write: put a refusal in ValidateMemberAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="member">The new entity being inserted</param>

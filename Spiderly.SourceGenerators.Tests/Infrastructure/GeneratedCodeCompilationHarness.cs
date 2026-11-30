@@ -76,7 +76,7 @@ internal static class GeneratedCodeCompilationHarness
     /// gets none of that for free, so without this the harness reports a wall of CS0246 on framework types
     /// and tells you nothing about the generators. This is the Microsoft.NET.Sdk set verbatim.
     /// </summary>
-    private const string ImplicitUsings = """
+    internal const string ImplicitUsings = """
         global using global::System;
         global using global::System.Collections.Generic;
         global using global::System.IO;

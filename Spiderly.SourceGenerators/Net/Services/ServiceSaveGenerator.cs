@@ -98,16 +98,17 @@ namespace Spiderly.SourceGenerators.Net
         }
 
         /// <summary>
-        /// Lifecycle hook called before the {{entity.Name}}DTO is mapped to the entity.
-        /// Override this method to add custom validation or modify the DTO before mapping.
+        /// Lifecycle hook called before the {{entity.Name}}DTO is mapped to the entity. It is part of the
+        /// write: put a refusal in Validate{{entity.Name}}Async, and a change of the body in
+        /// Normalize{{entity.Name}}, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="{{entity.Name.FirstCharToLower()}}DTO">The DTO about to be mapped</param>
         protected virtual Task OnBefore{{entity.Name}}IsMapped({{entity.Name}}DTO {{entity.Name.FirstCharToLower()}}DTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before updating an existing {{entity.Name}} entity.
-        /// Override this method to add custom business logic during updates.
+        /// Lifecycle hook called before updating an existing {{entity.Name}} entity. It is part of the
+        /// write: put a refusal in Validate{{entity.Name}}Async, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="{{entity.Name.FirstCharToLower()}}">The existing entity being updated</param>
@@ -115,8 +116,8 @@ namespace Spiderly.SourceGenerators.Net
         protected virtual Task OnBefore{{entity.Name}}Update({{entity.Name}} {{entity.Name.FirstCharToLower()}}, {{entity.Name}}DTO {{entity.Name.FirstCharToLower()}}DTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before inserting a new {{entity.Name}} entity.
-        /// Override this method to add custom business logic during inserts.
+        /// Lifecycle hook called before inserting a new {{entity.Name}} entity. It is part of the
+        /// write: put a refusal in Validate{{entity.Name}}Async, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="{{entity.Name.FirstCharToLower()}}">The new entity being inserted</param>
@@ -129,8 +130,11 @@ namespace Spiderly.SourceGenerators.Net
         {
             return $$"""
         /// <summary>
-        /// Saves a {{entity.Name}} entity and returns the complete MainUIFormDTO including all related collections.
-        /// Handles insert/update logic, many-to-many relationships, and ordered one-to-many collections.
+        /// Saves a {{entity.Name}} in three steps, and returns the complete MainUIFormDTO including all
+        /// related collections. Authorization runs first, so a refusal never answers a caller who may not
+        /// save. Then Normalize ({{entity.Name}} and each ordered item, in memory), Validate (the generated
+        /// validators, then Validate{{entity.Name}}Async; a refusal throws a 422 with each error under its
+        /// JSON Pointer), and Write (OnBeforeSave, the rows, OnAfterSave).
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity data and related selections</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
@@ -138,13 +142,51 @@ namespace Spiderly.SourceGenerators.Net
         /// <returns>{{entity.Name}}MainUIFormDTO with saved data and updated collections</returns>
         public virtual async Task<{{entity.Name}}MainUIFormDTO> Save{{entity.Name}}AndReturnMainUIFormDTO({{entity.Name}}SaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
         {
-            new {{entity.Name}}SaveBodyDTOValidationRules().ValidateAndThrow(saveBodyDTO);
+            await Authorize{{entity.Name}}Save(saveBodyDTO, authorizeUpdate, authorizeInsert);
+            await Check{{entity.Name}}SaveBodyAsync(saveBodyDTO);
+            return await Write{{entity.Name}}AndReturnMainUIFormDTO(saveBodyDTO);
+        }
 
+        /// <summary>
+        /// A dry run of Save{{entity.Name}}AndReturnMainUIFormDTO: it authorizes, normalizes and validates
+        /// exactly as the save does, then stops. It opens no transaction and runs no write hook. A refusal
+        /// throws the same 422 the save would throw.
+        /// </summary>
+        public virtual async Task DryRunSave{{entity.Name}}Async({{entity.Name}}SaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            await Authorize{{entity.Name}}Save(saveBodyDTO, authorizeUpdate, authorizeInsert);
+            await Check{{entity.Name}}SaveBodyAsync(saveBodyDTO);
+        }
+
+        /// <summary>
+        /// The Normalize and Validate steps of a save, with no write: Normalize, the generated validators,
+        /// then Validate{{entity.Name}}Async. Validate runs only on a body the generated validators pass.
+        /// Throws a SpiderlyValidationException (a 422) with each refusal under its JSON Pointer into
+        /// <paramref name="saveBodyDTO"/>.
+        /// </summary>
+        public virtual async Task Check{{entity.Name}}SaveBodyAsync({{entity.Name}}SaveBodyDTO saveBodyDTO)
+        {
+            Normalize{{entity.Name}}SaveBody(saveBodyDTO);
+
+            FieldErrors fieldErrors = new FieldErrors();
+            Add{{entity.Name}}GeneratedFieldErrors(saveBodyDTO, "", "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+
+            await Add{{entity.Name}}ValidateFieldErrorsAsync(saveBodyDTO, "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+        }
+
+        /// <summary>
+        /// The Write step of a save, with no Normalize and no Validate: call it only after authorization,
+        /// with a body that Check{{entity.Name}}SaveBodyAsync passed.
+        /// </summary>
+        public virtual async Task<{{entity.Name}}MainUIFormDTO> Write{{entity.Name}}AndReturnMainUIFormDTO({{entity.Name}}SaveBodyDTO saveBodyDTO)
+        {
             return await _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSave{{entity.Name}}AndReturnMainUIFormDTO(saveBodyDTO);
 
-                var savedDTO = await Save{{entity.Name}}AndReturnDTO(saveBodyDTO.{{entity.Name}}DTO!, authorizeUpdate, authorizeInsert);
+                var savedDTO = await Save{{entity.Name}}AndReturnDTO(saveBodyDTO.{{entity.Name}}DTO!, false, false);
 
 {{string.Join("\n", GetOrderedOneToManyUpdateVariables(entity))}}
 {{string.Join("\n", GetManyToManyMultiControlTypesUpdateMethods(entity, allEntities))}}
@@ -165,12 +207,93 @@ namespace Spiderly.SourceGenerators.Net
             });
         }
 
+        private async Task Authorize{{entity.Name}}Save({{entity.Name}}SaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            // A body with no {{entity.Name}}DTO reads nothing: the generated validators refuse it.
+            var dto = saveBodyDTO.{{entity.Name}}DTO;
+            if (dto == null)
+                return;
+
+            if (dto.Id > 0)
+            {
+                if (authorizeUpdate)
+                {
+                    {{ServicesGenerator.GetAuthorizeEntityMethodCall(entity.Name, CrudCodes.Update, "dto")}}
+                }
+            }
+            else
+            {
+                if (authorizeInsert)
+                {
+                    {{ServicesGenerator.GetAuthorizeEntityMethodCall(entity.Name, CrudCodes.Insert, "dto")}}
+                }
+            }
+        }
+
+        /// <summary>
+        /// Runs Normalize{{entity.Name}} on the body, then stamps each ordered item's order and parent key
+        /// and normalizes the item, so Validate sees the values the write stores.
+        /// </summary>
+        public void Normalize{{entity.Name}}SaveBody({{entity.Name}}SaveBodyDTO saveBodyDTO)
+        {
+            Normalize{{entity.Name}}(saveBodyDTO);
+{{string.Join("\n", GetOrderedOneToManyNormalizeCalls(entity, allEntities))}}
+        }
+
+        /// <summary>
+        /// Adds the refusals of the generated validators of the body at <paramref name="pointer"/>, and of
+        /// each of its ordered items. <paramref name="parentForeignKeyName"/> names the key that a parent
+        /// stamps at its write, so its refusal is not added; it is empty for a body saved on its own.
+        /// </summary>
+        public void Add{{entity.Name}}GeneratedFieldErrors({{entity.Name}}SaveBodyDTO saveBodyDTO, string pointer, string parentForeignKeyName, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, new {{entity.Name}}SaveBodyDTOValidationRules().Validate(saveBodyDTO));
+
+            if (saveBodyDTO.{{entity.Name}}DTO != null)
+            {
+                FluentValidation.Results.ValidationResult dtoResult = new {{entity.Name}}DTOValidationRules().Validate(saveBodyDTO.{{entity.Name}}DTO);
+                if (parentForeignKeyName.Length > 0)
+                    dtoResult.Errors.RemoveAll(x => x.PropertyName == parentForeignKeyName);
+                fieldErrors.Add(JsonPointer.Child(pointer, nameof({{entity.Name}}SaveBodyDTO.{{entity.Name}}DTO)), dtoResult);
+            }
+{{string.Join("\n", GetOrderedOneToManyGeneratedFieldErrorsCalls(entity, allEntities))}}
+        }
+
+        /// <summary>
+        /// Adds the refusals of Validate{{entity.Name}}Async for the body at <paramref name="pointer"/>, and
+        /// of each ordered item's Validate.
+        /// </summary>
+        public async Task Add{{entity.Name}}ValidateFieldErrorsAsync({{entity.Name}}SaveBodyDTO saveBodyDTO, string pointer, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, await Validate{{entity.Name}}Async(saveBodyDTO));
+{{string.Join("\n", GetOrderedOneToManyValidateFieldErrorsCalls(entity, allEntities))}}
+        }
+
+        /// <summary>
+        /// The Normalize step of a {{entity.Name}} save: override it to change the body in memory, for
+        /// example to trim or upper-case a value, before it is validated and written. It runs in a save and
+        /// in a dry run. It must not read or write the database or the network.
+        /// </summary>
+        /// <param name="saveBodyDTO">The SaveBodyDTO to normalize in place</param>
+        protected virtual void Normalize{{entity.Name}}({{entity.Name}}SaveBodyDTO saveBodyDTO) { }
+
+        /// <summary>
+        /// The Validate step of a {{entity.Name}} save: override it to refuse a body, for example a value
+        /// that another row holds. It runs in a save and in a dry run, after Normalize and after the
+        /// generated validators pass. It may read the database and the network, and it never writes.
+        /// Return each refusal under a JSON Pointer into <paramref name="saveBodyDTO"/> (JsonPointer),
+        /// for example <c>/{{entity.Name.FirstCharToLower()}}DTO/name</c>; the save answers them as a 422.
+        /// </summary>
+        /// <param name="saveBodyDTO">The normalized SaveBodyDTO</param>
+        protected virtual Task<FieldErrors> Validate{{entity.Name}}Async({{entity.Name}}SaveBodyDTO saveBodyDTO) => Task.FromResult(new FieldErrors());
+
 {{string.Join("\n", GetOrderedOneToManyUpdateMethods(entity, allEntities))}}
 {{string.Join("\n", GetSimpleManyToManyTableLazyLoadGetAllQueryHook(entity, allEntities))}}
 
         /// <summary>
-        /// Lifecycle hook called before saving {{entity.Name}} with MainUIFormDTO.
-        /// Override this method to add custom validation or modify the SaveBodyDTO.
+        /// Lifecycle hook called before saving {{entity.Name}} with MainUIFormDTO. It is part of the write:
+        /// put a refusal in Validate{{entity.Name}}Async, and a change of the body in
+        /// Normalize{{entity.Name}}, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity and related data</param>
@@ -189,6 +312,78 @@ namespace Spiderly.SourceGenerators.Net
 
         #region Ordered One To Many
 
+        private static string GetParentForeignKeyName(SpiderlyClass entity, SpiderlyProperty property, SpiderlyClass extractedEntity) =>
+            $"{extractedEntity.GetManyToOnePropertyWithManyAttribute(entity.Name, property.Name)?.Name}Id";
+
+        private static List<string> GetOrderedOneToManyNormalizeCalls(SpiderlyClass entity, List<SpiderlyClass> allEntities)
+        {
+            List<string> result = new();
+
+            foreach (SpiderlyProperty property in entity.GetOrderedOneToManyProperties())
+            {
+                SpiderlyClass extractedEntity = Helpers.GetEntityByPropertyType(property, allEntities);
+
+                result.Add($$"""
+
+            var {{property.Name.FirstCharToLower()}}Service = _deps.ServiceProvider.GetRequiredService<{{extractedEntity.Name}}ServiceGenerated>();
+            for (int i = 0; i < saveBodyDTO.Ordered{{property.Name}}SaveBodyDTO.Count; i++)
+            {
+                var itemDTO = saveBodyDTO.Ordered{{property.Name}}SaveBodyDTO[i].{{extractedEntity.Name}}DTO;
+                if (itemDTO != null)
+                {
+                    itemDTO.OrderNumber = i + 1;
+                    if (saveBodyDTO.{{entity.Name}}DTO != null)
+                        itemDTO.{{GetParentForeignKeyName(entity, property, extractedEntity)}} = saveBodyDTO.{{entity.Name}}DTO.Id;
+                }
+
+                {{property.Name.FirstCharToLower()}}Service.Normalize{{extractedEntity.Name}}SaveBody(saveBodyDTO.Ordered{{property.Name}}SaveBodyDTO[i]);
+            }
+""");
+            }
+
+            return result;
+        }
+
+        private static List<string> GetOrderedOneToManyGeneratedFieldErrorsCalls(SpiderlyClass entity, List<SpiderlyClass> allEntities)
+        {
+            List<string> result = new();
+
+            foreach (SpiderlyProperty property in entity.GetOrderedOneToManyProperties())
+            {
+                SpiderlyClass extractedEntity = Helpers.GetEntityByPropertyType(property, allEntities);
+
+                result.Add($$"""
+
+            var {{property.Name.FirstCharToLower()}}Service = _deps.ServiceProvider.GetRequiredService<{{extractedEntity.Name}}ServiceGenerated>();
+            string {{property.Name.FirstCharToLower()}}Pointer = JsonPointer.Child(pointer, nameof({{entity.Name}}SaveBodyDTO.Ordered{{property.Name}}SaveBodyDTO));
+            for (int i = 0; i < saveBodyDTO.Ordered{{property.Name}}SaveBodyDTO.Count; i++)
+                {{property.Name.FirstCharToLower()}}Service.Add{{extractedEntity.Name}}GeneratedFieldErrors(saveBodyDTO.Ordered{{property.Name}}SaveBodyDTO[i], JsonPointer.Child({{property.Name.FirstCharToLower()}}Pointer, i), "{{GetParentForeignKeyName(entity, property, extractedEntity)}}", fieldErrors);
+""");
+            }
+
+            return result;
+        }
+
+        private static List<string> GetOrderedOneToManyValidateFieldErrorsCalls(SpiderlyClass entity, List<SpiderlyClass> allEntities)
+        {
+            List<string> result = new();
+
+            foreach (SpiderlyProperty property in entity.GetOrderedOneToManyProperties())
+            {
+                SpiderlyClass extractedEntity = Helpers.GetEntityByPropertyType(property, allEntities);
+
+                result.Add($$"""
+
+            var {{property.Name.FirstCharToLower()}}Service = _deps.ServiceProvider.GetRequiredService<{{extractedEntity.Name}}ServiceGenerated>();
+            string {{property.Name.FirstCharToLower()}}Pointer = JsonPointer.Child(pointer, nameof({{entity.Name}}SaveBodyDTO.Ordered{{property.Name}}SaveBodyDTO));
+            for (int i = 0; i < saveBodyDTO.Ordered{{property.Name}}SaveBodyDTO.Count; i++)
+                await {{property.Name.FirstCharToLower()}}Service.Add{{extractedEntity.Name}}ValidateFieldErrorsAsync(saveBodyDTO.Ordered{{property.Name}}SaveBodyDTO[i], JsonPointer.Child({{property.Name.FirstCharToLower()}}Pointer, i), fieldErrors);
+""");
+            }
+
+            return result;
+        }
+
         private static List<string> GetOrderedOneToManyUpdateVariables(SpiderlyClass entity)
         {
             List<string> result = new();
@@ -196,7 +391,7 @@ namespace Spiderly.SourceGenerators.Net
             foreach (SpiderlyProperty property in entity.GetOrderedOneToManyProperties())
             {
                 result.Add($$"""
-                var savedOrdered{{property.Name}}MainUIFormDTO = await UpdateOrdered{{property.Name}}For{{entity.Name}}(savedDTO.Id, saveBodyDTO.Ordered{{property.Name}}SaveBodyDTO);
+                var savedOrdered{{property.Name}}MainUIFormDTO = await WriteOrdered{{property.Name}}For{{entity.Name}}(savedDTO.Id, saveBodyDTO.Ordered{{property.Name}}SaveBodyDTO);
 """);
             }
 
@@ -224,29 +419,58 @@ namespace Spiderly.SourceGenerators.Net
             foreach (SpiderlyProperty property in entity.GetOrderedOneToManyProperties())
             {
                 SpiderlyClass extractedEntity = Helpers.GetEntityByPropertyType(property, allEntities);
+                string parentForeignKeyName = GetParentForeignKeyName(entity, property, extractedEntity);
 
                 result.Add($$"""
         /// <summary>
-        /// Updates ordered child entities for a one-to-many relationship.
-        /// Deletes items not in the list, then saves each kept item through the child's own
-        /// Save{{extractedEntity.Name}}AndReturnMainUIFormDTO — so the child's related collections and
-        /// save hooks behave identically whether it is saved standalone or inline through its parent —
-        /// stamping OrderNumber from the list position.
+        /// Updates ordered child entities for a one-to-many relationship, in the three steps of a save:
+        /// it stamps each item's order and parent key, normalizes and validates every item (a refusal
+        /// throws a 422 keyed by the item's index, for example <c>/2/{{extractedEntity.Name.FirstCharToLower()}}DTO/name</c>),
+        /// then writes them with WriteOrdered{{property.Name}}For{{entity.Name}}.
         /// </summary>
         /// <param name="id">The ID of the parent {{entity.Name}} entity</param>
         /// <param name="orderedItemsDTO">List of SaveBodyDTOs in the desired order</param>
         /// <returns>List of saved {{extractedEntity.Name}}MainUIFormDTO in order</returns>
         public async virtual Task<List<{{extractedEntity.Name}}MainUIFormDTO>> UpdateOrdered{{property.Name}}For{{entity.Name}}({{entity.GetIdType(allEntities)}} id, List<{{extractedEntity.Name}}SaveBodyDTO> orderedItemsDTO)
         {
-            // A public entry point validates its own input, exactly as Save{{extractedEntity.Name}} does on its
-            // first line. This method is public virtual and reachable without the parent's SaveBodyDTO
-            // validation ever running, and its nested {{extractedEntity.Name}}DTO is dereferenced immediately
-            // below — so without this a payload omitting one is an ArgumentNullException 500 instead of a 422
-            // carrying fieldErrors. The .NotEmpty() rule on that nested DTO is what the `!` below rests on.
-            {{extractedEntity.Name}}SaveBodyDTOValidationRules orderedItemValidationRules = new {{extractedEntity.Name}}SaveBodyDTOValidationRules();
-            foreach ({{extractedEntity.Name}}SaveBodyDTO orderedItemDTO in orderedItemsDTO)
-                orderedItemValidationRules.ValidateAndThrow(orderedItemDTO);
+            var childService = _deps.ServiceProvider.GetRequiredService<{{extractedEntity.Name}}ServiceGenerated>();
 
+            for (int i = 0; i < orderedItemsDTO.Count; i++)
+            {
+                var itemDTO = orderedItemsDTO[i].{{extractedEntity.Name}}DTO;
+                if (itemDTO != null)
+                {
+                    itemDTO.OrderNumber = i + 1;
+                    itemDTO.{{parentForeignKeyName}} = id;
+                }
+
+                childService.Normalize{{extractedEntity.Name}}SaveBody(orderedItemsDTO[i]);
+            }
+
+            FieldErrors fieldErrors = new FieldErrors();
+            for (int i = 0; i < orderedItemsDTO.Count; i++)
+                childService.Add{{extractedEntity.Name}}GeneratedFieldErrors(orderedItemsDTO[i], JsonPointer.Child("", i), "{{parentForeignKeyName}}", fieldErrors);
+            fieldErrors.ThrowIfAny();
+
+            for (int i = 0; i < orderedItemsDTO.Count; i++)
+                await childService.Add{{extractedEntity.Name}}ValidateFieldErrorsAsync(orderedItemsDTO[i], JsonPointer.Child("", i), fieldErrors);
+            fieldErrors.ThrowIfAny();
+
+            return await WriteOrdered{{property.Name}}For{{entity.Name}}(id, orderedItemsDTO);
+        }
+
+        /// <summary>
+        /// The Write step of the ordered {{property.Name}}: deletes items not in the list, then writes each
+        /// kept item through the child's own Write{{extractedEntity.Name}}AndReturnMainUIFormDTO — so the
+        /// child's related collections and save hooks behave identically whether it is saved standalone or
+        /// inline through its parent — stamping OrderNumber from the list position. Call it only with items
+        /// that were normalized and validated.
+        /// </summary>
+        /// <param name="id">The ID of the parent {{entity.Name}} entity</param>
+        /// <param name="orderedItemsDTO">List of SaveBodyDTOs in the desired order</param>
+        /// <returns>List of saved {{extractedEntity.Name}}MainUIFormDTO in order</returns>
+        public async virtual Task<List<{{extractedEntity.Name}}MainUIFormDTO>> WriteOrdered{{property.Name}}For{{entity.Name}}({{entity.GetIdType(allEntities)}} id, List<{{extractedEntity.Name}}SaveBodyDTO> orderedItemsDTO)
+        {
             var orderedItemIds = orderedItemsDTO.Select(x => x.{{extractedEntity.Name}}DTO!.Id).ToList();
 
             return await _deps.Context.WithTransactionAsync(async () =>
@@ -261,12 +485,12 @@ namespace Spiderly.SourceGenerators.Net
                     var saveBodyDTO = orderedItemsDTO[i];
                     var DTO = saveBodyDTO.{{extractedEntity.Name}}DTO!;
 
-                    DTO.{{extractedEntity.GetManyToOnePropertyWithManyAttribute(entity.Name, property.Name)?.Name}}Id = id;
+                    DTO.{{parentForeignKeyName}} = id;
                     DTO.OrderNumber = i + 1;
 
                     // The delegation is load-bearing (see this method's summary) — don't swap back to the
                     // scalars-only Save{{extractedEntity.Name}}AndReturnDTO.
-                    savedOrderedItemsDTO.Add(await childService.Save{{extractedEntity.Name}}AndReturnMainUIFormDTO(saveBodyDTO, false, false));
+                    savedOrderedItemsDTO.Add(await childService.Write{{extractedEntity.Name}}AndReturnMainUIFormDTO(saveBodyDTO));
                 }
 
                 return savedOrderedItemsDTO;
@@ -279,6 +503,7 @@ namespace Spiderly.SourceGenerators.Net
         }
 
         #endregion
+
 
         #region Many To Many
 
@@ -652,8 +877,8 @@ namespace Spiderly.SourceGenerators.Net
         public virtual Task<string> GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}({{entityIdType}} id) => Task.FromResult(string.Empty);
 
         /// <summary>
-        /// Lifecycle hook called before blob upload is authorized.
-        /// Override this to add custom validation logic before authorization.
+        /// Lifecycle hook called before blob upload is authorized. It sees only the file: a refusal of the
+        /// {{entity.Name}} it belongs to goes in Validate{{entity.Name}}Async, which the save runs.
         /// </summary>
         /// <param name="file">The file being uploaded</param>
         /// <param name="id">The entity ID</param>

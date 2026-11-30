@@ -217,8 +217,11 @@ namespace TestApp.Business.Services
         #region Save
 
         /// <summary>
-        /// Saves a Board entity and returns the complete MainUIFormDTO including all related collections.
-        /// Handles insert/update logic, many-to-many relationships, and ordered one-to-many collections.
+        /// Saves a Board in three steps, and returns the complete MainUIFormDTO including all
+        /// related collections. Authorization runs first, so a refusal never answers a caller who may not
+        /// save. Then Normalize (Board and each ordered item, in memory), Validate (the generated
+        /// validators, then ValidateBoardAsync; a refusal throws a 422 with each error under its
+        /// JSON Pointer), and Write (OnBeforeSave, the rows, OnAfterSave).
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity data and related selections</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
@@ -226,15 +229,53 @@ namespace TestApp.Business.Services
         /// <returns>BoardMainUIFormDTO with saved data and updated collections</returns>
         public virtual async Task<BoardMainUIFormDTO> SaveBoardAndReturnMainUIFormDTO(BoardSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
         {
-            new BoardSaveBodyDTOValidationRules().ValidateAndThrow(saveBodyDTO);
+            await AuthorizeBoardSave(saveBodyDTO, authorizeUpdate, authorizeInsert);
+            await CheckBoardSaveBodyAsync(saveBodyDTO);
+            return await WriteBoardAndReturnMainUIFormDTO(saveBodyDTO);
+        }
 
+        /// <summary>
+        /// A dry run of SaveBoardAndReturnMainUIFormDTO: it authorizes, normalizes and validates
+        /// exactly as the save does, then stops. It opens no transaction and runs no write hook. A refusal
+        /// throws the same 422 the save would throw.
+        /// </summary>
+        public virtual async Task DryRunSaveBoardAsync(BoardSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            await AuthorizeBoardSave(saveBodyDTO, authorizeUpdate, authorizeInsert);
+            await CheckBoardSaveBodyAsync(saveBodyDTO);
+        }
+
+        /// <summary>
+        /// The Normalize and Validate steps of a save, with no write: Normalize, the generated validators,
+        /// then ValidateBoardAsync. Validate runs only on a body the generated validators pass.
+        /// Throws a SpiderlyValidationException (a 422) with each refusal under its JSON Pointer into
+        /// <paramref name="saveBodyDTO"/>.
+        /// </summary>
+        public virtual async Task CheckBoardSaveBodyAsync(BoardSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeBoardSaveBody(saveBodyDTO);
+
+            FieldErrors fieldErrors = new FieldErrors();
+            AddBoardGeneratedFieldErrors(saveBodyDTO, "", "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+
+            await AddBoardValidateFieldErrorsAsync(saveBodyDTO, "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+        }
+
+        /// <summary>
+        /// The Write step of a save, with no Normalize and no Validate: call it only after authorization,
+        /// with a body that CheckBoardSaveBodyAsync passed.
+        /// </summary>
+        public virtual async Task<BoardMainUIFormDTO> WriteBoardAndReturnMainUIFormDTO(BoardSaveBodyDTO saveBodyDTO)
+        {
             return await _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveBoardAndReturnMainUIFormDTO(saveBodyDTO);
 
-                var savedDTO = await SaveBoardAndReturnDTO(saveBodyDTO.BoardDTO!, authorizeUpdate, authorizeInsert);
+                var savedDTO = await SaveBoardAndReturnDTO(saveBodyDTO.BoardDTO!, false, false);
 
-                var savedOrderedLanesMainUIFormDTO = await UpdateOrderedLanesForBoard(savedDTO.Id, saveBodyDTO.OrderedLanesSaveBodyDTO);
+                var savedOrderedLanesMainUIFormDTO = await WriteOrderedLanesForBoard(savedDTO.Id, saveBodyDTO.OrderedLanesSaveBodyDTO);
 
 
 
@@ -253,27 +294,156 @@ namespace TestApp.Business.Services
             });
         }
 
+        private async Task AuthorizeBoardSave(BoardSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            // A body with no BoardDTO reads nothing: the generated validators refuse it.
+            var dto = saveBodyDTO.BoardDTO;
+            if (dto == null)
+                return;
+
+            if (dto.Id > 0)
+            {
+                if (authorizeUpdate)
+                {
+                    await _deps.AuthorizationService.AuthorizeBoardUpdateAndThrow(dto);
+                }
+            }
+            else
+            {
+                if (authorizeInsert)
+                {
+                    await _deps.AuthorizationService.AuthorizeBoardInsertAndThrow(dto);
+                }
+            }
+        }
+
         /// <summary>
-        /// Updates ordered child entities for a one-to-many relationship.
-        /// Deletes items not in the list, then saves each kept item through the child's own
-        /// SaveBoardLaneAndReturnMainUIFormDTO — so the child's related collections and
-        /// save hooks behave identically whether it is saved standalone or inline through its parent —
-        /// stamping OrderNumber from the list position.
+        /// Runs NormalizeBoard on the body, then stamps each ordered item's order and parent key
+        /// and normalizes the item, so Validate sees the values the write stores.
+        /// </summary>
+        public void NormalizeBoardSaveBody(BoardSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeBoard(saveBodyDTO);
+
+            var lanesService = _deps.ServiceProvider.GetRequiredService<BoardLaneServiceGenerated>();
+            for (int i = 0; i < saveBodyDTO.OrderedLanesSaveBodyDTO.Count; i++)
+            {
+                var itemDTO = saveBodyDTO.OrderedLanesSaveBodyDTO[i].BoardLaneDTO;
+                if (itemDTO != null)
+                {
+                    itemDTO.OrderNumber = i + 1;
+                    if (saveBodyDTO.BoardDTO != null)
+                        itemDTO.BoardId = saveBodyDTO.BoardDTO.Id;
+                }
+
+                lanesService.NormalizeBoardLaneSaveBody(saveBodyDTO.OrderedLanesSaveBodyDTO[i]);
+            }
+        }
+
+        /// <summary>
+        /// Adds the refusals of the generated validators of the body at <paramref name="pointer"/>, and of
+        /// each of its ordered items. <paramref name="parentForeignKeyName"/> names the key that a parent
+        /// stamps at its write, so its refusal is not added; it is empty for a body saved on its own.
+        /// </summary>
+        public void AddBoardGeneratedFieldErrors(BoardSaveBodyDTO saveBodyDTO, string pointer, string parentForeignKeyName, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, new BoardSaveBodyDTOValidationRules().Validate(saveBodyDTO));
+
+            if (saveBodyDTO.BoardDTO != null)
+            {
+                FluentValidation.Results.ValidationResult dtoResult = new BoardDTOValidationRules().Validate(saveBodyDTO.BoardDTO);
+                if (parentForeignKeyName.Length > 0)
+                    dtoResult.Errors.RemoveAll(x => x.PropertyName == parentForeignKeyName);
+                fieldErrors.Add(JsonPointer.Child(pointer, nameof(BoardSaveBodyDTO.BoardDTO)), dtoResult);
+            }
+
+            var lanesService = _deps.ServiceProvider.GetRequiredService<BoardLaneServiceGenerated>();
+            string lanesPointer = JsonPointer.Child(pointer, nameof(BoardSaveBodyDTO.OrderedLanesSaveBodyDTO));
+            for (int i = 0; i < saveBodyDTO.OrderedLanesSaveBodyDTO.Count; i++)
+                lanesService.AddBoardLaneGeneratedFieldErrors(saveBodyDTO.OrderedLanesSaveBodyDTO[i], JsonPointer.Child(lanesPointer, i), "BoardId", fieldErrors);
+        }
+
+        /// <summary>
+        /// Adds the refusals of ValidateBoardAsync for the body at <paramref name="pointer"/>, and
+        /// of each ordered item's Validate.
+        /// </summary>
+        public async Task AddBoardValidateFieldErrorsAsync(BoardSaveBodyDTO saveBodyDTO, string pointer, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, await ValidateBoardAsync(saveBodyDTO));
+
+            var lanesService = _deps.ServiceProvider.GetRequiredService<BoardLaneServiceGenerated>();
+            string lanesPointer = JsonPointer.Child(pointer, nameof(BoardSaveBodyDTO.OrderedLanesSaveBodyDTO));
+            for (int i = 0; i < saveBodyDTO.OrderedLanesSaveBodyDTO.Count; i++)
+                await lanesService.AddBoardLaneValidateFieldErrorsAsync(saveBodyDTO.OrderedLanesSaveBodyDTO[i], JsonPointer.Child(lanesPointer, i), fieldErrors);
+        }
+
+        /// <summary>
+        /// The Normalize step of a Board save: override it to change the body in memory, for
+        /// example to trim or upper-case a value, before it is validated and written. It runs in a save and
+        /// in a dry run. It must not read or write the database or the network.
+        /// </summary>
+        /// <param name="saveBodyDTO">The SaveBodyDTO to normalize in place</param>
+        protected virtual void NormalizeBoard(BoardSaveBodyDTO saveBodyDTO) { }
+
+        /// <summary>
+        /// The Validate step of a Board save: override it to refuse a body, for example a value
+        /// that another row holds. It runs in a save and in a dry run, after Normalize and after the
+        /// generated validators pass. It may read the database and the network, and it never writes.
+        /// Return each refusal under a JSON Pointer into <paramref name="saveBodyDTO"/> (JsonPointer),
+        /// for example <c>/boardDTO/name</c>; the save answers them as a 422.
+        /// </summary>
+        /// <param name="saveBodyDTO">The normalized SaveBodyDTO</param>
+        protected virtual Task<FieldErrors> ValidateBoardAsync(BoardSaveBodyDTO saveBodyDTO) => Task.FromResult(new FieldErrors());
+
+        /// <summary>
+        /// Updates ordered child entities for a one-to-many relationship, in the three steps of a save:
+        /// it stamps each item's order and parent key, normalizes and validates every item (a refusal
+        /// throws a 422 keyed by the item's index, for example <c>/2/boardLaneDTO/name</c>),
+        /// then writes them with WriteOrderedLanesForBoard.
         /// </summary>
         /// <param name="id">The ID of the parent Board entity</param>
         /// <param name="orderedItemsDTO">List of SaveBodyDTOs in the desired order</param>
         /// <returns>List of saved BoardLaneMainUIFormDTO in order</returns>
         public async virtual Task<List<BoardLaneMainUIFormDTO>> UpdateOrderedLanesForBoard(long id, List<BoardLaneSaveBodyDTO> orderedItemsDTO)
         {
-            // A public entry point validates its own input, exactly as SaveBoardLane does on its
-            // first line. This method is public virtual and reachable without the parent's SaveBodyDTO
-            // validation ever running, and its nested BoardLaneDTO is dereferenced immediately
-            // below — so without this a payload omitting one is an ArgumentNullException 500 instead of a 422
-            // carrying fieldErrors. The .NotEmpty() rule on that nested DTO is what the `!` below rests on.
-            BoardLaneSaveBodyDTOValidationRules orderedItemValidationRules = new BoardLaneSaveBodyDTOValidationRules();
-            foreach (BoardLaneSaveBodyDTO orderedItemDTO in orderedItemsDTO)
-                orderedItemValidationRules.ValidateAndThrow(orderedItemDTO);
+            var childService = _deps.ServiceProvider.GetRequiredService<BoardLaneServiceGenerated>();
 
+            for (int i = 0; i < orderedItemsDTO.Count; i++)
+            {
+                var itemDTO = orderedItemsDTO[i].BoardLaneDTO;
+                if (itemDTO != null)
+                {
+                    itemDTO.OrderNumber = i + 1;
+                    itemDTO.BoardId = id;
+                }
+
+                childService.NormalizeBoardLaneSaveBody(orderedItemsDTO[i]);
+            }
+
+            FieldErrors fieldErrors = new FieldErrors();
+            for (int i = 0; i < orderedItemsDTO.Count; i++)
+                childService.AddBoardLaneGeneratedFieldErrors(orderedItemsDTO[i], JsonPointer.Child("", i), "BoardId", fieldErrors);
+            fieldErrors.ThrowIfAny();
+
+            for (int i = 0; i < orderedItemsDTO.Count; i++)
+                await childService.AddBoardLaneValidateFieldErrorsAsync(orderedItemsDTO[i], JsonPointer.Child("", i), fieldErrors);
+            fieldErrors.ThrowIfAny();
+
+            return await WriteOrderedLanesForBoard(id, orderedItemsDTO);
+        }
+
+        /// <summary>
+        /// The Write step of the ordered Lanes: deletes items not in the list, then writes each
+        /// kept item through the child's own WriteBoardLaneAndReturnMainUIFormDTO — so the
+        /// child's related collections and save hooks behave identically whether it is saved standalone or
+        /// inline through its parent — stamping OrderNumber from the list position. Call it only with items
+        /// that were normalized and validated.
+        /// </summary>
+        /// <param name="id">The ID of the parent Board entity</param>
+        /// <param name="orderedItemsDTO">List of SaveBodyDTOs in the desired order</param>
+        /// <returns>List of saved BoardLaneMainUIFormDTO in order</returns>
+        public async virtual Task<List<BoardLaneMainUIFormDTO>> WriteOrderedLanesForBoard(long id, List<BoardLaneSaveBodyDTO> orderedItemsDTO)
+        {
             var orderedItemIds = orderedItemsDTO.Select(x => x.BoardLaneDTO!.Id).ToList();
 
             return await _deps.Context.WithTransactionAsync(async () =>
@@ -293,7 +463,7 @@ namespace TestApp.Business.Services
 
                     // The delegation is load-bearing (see this method's summary) — don't swap back to the
                     // scalars-only SaveBoardLaneAndReturnDTO.
-                    savedOrderedItemsDTO.Add(await childService.SaveBoardLaneAndReturnMainUIFormDTO(saveBodyDTO, false, false));
+                    savedOrderedItemsDTO.Add(await childService.WriteBoardLaneAndReturnMainUIFormDTO(saveBodyDTO));
                 }
 
                 return savedOrderedItemsDTO;
@@ -302,8 +472,9 @@ namespace TestApp.Business.Services
 
 
         /// <summary>
-        /// Lifecycle hook called before saving Board with MainUIFormDTO.
-        /// Override this method to add custom validation or modify the SaveBodyDTO.
+        /// Lifecycle hook called before saving Board with MainUIFormDTO. It is part of the write:
+        /// put a refusal in ValidateBoardAsync, and a change of the body in
+        /// NormalizeBoard, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity and related data</param>
@@ -397,16 +568,17 @@ namespace TestApp.Business.Services
         }
 
         /// <summary>
-        /// Lifecycle hook called before the BoardDTO is mapped to the entity.
-        /// Override this method to add custom validation or modify the DTO before mapping.
+        /// Lifecycle hook called before the BoardDTO is mapped to the entity. It is part of the
+        /// write: put a refusal in ValidateBoardAsync, and a change of the body in
+        /// NormalizeBoard, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="boardDTO">The DTO about to be mapped</param>
         protected virtual Task OnBeforeBoardIsMapped(BoardDTO boardDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before updating an existing Board entity.
-        /// Override this method to add custom business logic during updates.
+        /// Lifecycle hook called before updating an existing Board entity. It is part of the
+        /// write: put a refusal in ValidateBoardAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="board">The existing entity being updated</param>
@@ -414,8 +586,8 @@ namespace TestApp.Business.Services
         protected virtual Task OnBeforeBoardUpdate(Board board, BoardDTO boardDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before inserting a new Board entity.
-        /// Override this method to add custom business logic during inserts.
+        /// Lifecycle hook called before inserting a new Board entity. It is part of the
+        /// write: put a refusal in ValidateBoardAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="board">The new entity being inserted</param>

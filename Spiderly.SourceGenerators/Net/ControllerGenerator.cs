@@ -574,13 +574,24 @@ namespace {{basePartOfNamespace}}.Controllers
 
             return $$"""
         /// <summary>
-        /// Creates or updates a {{entity.Name}}.
+        /// Creates or updates a {{entity.Name}}. With <paramref name="dryRun"/>, it authorizes, normalizes and
+        /// validates the body as the save does, writes nothing, and answers 204 with no body: the form a save
+        /// returns is built from the saved rows. A refusal answers 422 validation_failed in both modes, each
+        /// error under a JSON Pointer into the body.
         /// </summary>
         [HttpPut]
         [AuthGuard]
-        public virtual async Task<{{entity.Name}}MainUIFormDTO> Save{{entity.Name}}({{entity.Name}}SaveBodyDTO saveBodyDTO)
+        public virtual async Task<ActionResult<{{entity.Name}}MainUIFormDTO>> Save{{entity.Name}}({{entity.Name}}SaveBodyDTO saveBodyDTO, [FromQuery] bool dryRun = false)
         {
-            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Save{{entity.Name}}AndReturnMainUIFormDTO(saveBodyDTO, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}});
+            var service = _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>();
+
+            if (dryRun)
+            {
+                await service.DryRunSave{{entity.Name}}Async(saveBodyDTO, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}});
+                return NoContent();
+            }
+
+            return await service.Save{{entity.Name}}AndReturnMainUIFormDTO(saveBodyDTO, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}});
         }
 """;
         }

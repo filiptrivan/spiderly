@@ -69,10 +69,11 @@ namespace Spiderly.Shared.Exceptions
                 {
                     Message = _localizer["ValidationFailed"],
                     ErrorCode = ApiErrorCodes.ValidationFailed,
+                    // Each key is a JSON Pointer (FieldErrors). A FluentValidation property path is turned into one.
                     FieldErrors = ex is SpiderlyValidationException sve
                         ? sve.Errors
                         : ((ValidationException)ex).Errors
-                            .GroupBy(f => f.PropertyName)
+                            .GroupBy(f => JsonPointer.FromPropertyPath(f.PropertyName))
                             .ToDictionary(g => g.Key, g => g.Select(f => f.ErrorMessage).ToArray()),
                 };
                 logException = false;

@@ -34,6 +34,9 @@ Create the entity in the Business project's `Entities/`. Adapt the namespace and
 [SpiderlyEntity]
 public class ApiKey : BusinessObject<long>, IApiKey
 {
+    // [ReadOnly]: server-owned. No inbound rule and no DTO→entity mapping, so a client can't set it, the
+    // generated validators (which run before every write hook) don't refuse it, and an update keeps the stored value.
+    [ReadOnly]
     [UIDoNotGenerate]
     [Required]
     [StringLength(64, MinimumLength = 1)]
@@ -47,9 +50,11 @@ public class ApiKey : BusinessObject<long>, IApiKey
     // Creator — the principal (any kind) that minted this key. Audit metadata, auto-stamped at creation.
     // A soft reference (no FK): the creator can be any principal kind (User, ApiKey, ...), so it's stored
     // as principal id + kind rather than a typed navigation.
+    [ReadOnly]
     [UIDoNotGenerate]
     public long CreatedById { get; set; }
 
+    [ReadOnly]
     [UIDoNotGenerate]
     [Required]
     [StringLength(50, MinimumLength = 1)]
@@ -110,23 +115,18 @@ public class ApiKeyService : ApiKeyServiceGenerated
         _authorizationService = authorizationService;
     }
 
-    protected override async Task OnBeforeSaveApiKeyAndReturnMainUIFormDTO(ApiKeySaveBodyDTO saveBodyDTO)
+    // A write hook: it runs only in a real save, never in a dry run, so a dry run mints no key.
+    // The [ReadOnly] fields are set on the entity; an update keeps their stored values.
+    protected override Task OnBeforeApiKeyInsert(ApiKey apiKey, ApiKeyDTO apiKeyDTO)
     {
-        if (saveBodyDTO.ApiKeyDTO.Id <= 0)
-        {
-            string plainTextKey = ApiKeyHelper.GenerateRandomKey();
-            saveBodyDTO.ApiKeyDTO.KeyHash = ApiKeyHelper.ComputeSha256Hash(plainTextKey);
-            _generatedPlainTextKey = plainTextKey;
-            // Principal id, not user id: a key can be minted by another key, and GetCurrentUserId()
-            // refuses a machine principal (its id is not a user id).
-            saveBodyDTO.ApiKeyDTO.CreatedById = _authenticationService.GetCurrentPrincipalId().Value;
-            saveBodyDTO.ApiKeyDTO.CreatedByPrincipalKind = _authenticationService.GetCurrentPrincipalKind();
-        }
-        else
-        {
-            saveBodyDTO.ApiKeyDTO.KeyHash = await _deps.Context.DbSet<ApiKey>()
-                .AsNoTracking().Where(x => x.Id == saveBodyDTO.ApiKeyDTO.Id).Select(x => x.KeyHash).FirstAsync();
-        }
+        string plainTextKey = ApiKeyHelper.GenerateRandomKey();
+        apiKey.KeyHash = ApiKeyHelper.ComputeSha256Hash(plainTextKey);
+        _generatedPlainTextKey = plainTextKey;
+        // Principal id, not user id: a key can be minted by another key, and GetCurrentUserId()
+        // refuses a machine principal (its id is not a user id).
+        apiKey.CreatedById = _authenticationService.GetCurrentPrincipalId().Value;
+        apiKey.CreatedByPrincipalKind = _authenticationService.GetCurrentPrincipalKind();
+        return Task.CompletedTask;
     }
 
     protected override async Task OnAfterSaveApiKeyAndReturnMainUIFormDTO(ApiKeySaveBodyDTO saveBodyDTO, ApiKeyMainUIFormDTO mainUIFormDTO)

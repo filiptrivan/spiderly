@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
+using FluentValidation;
+using FluentValidation.Results;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.FileProviders;
@@ -81,6 +83,19 @@ public class SpiderlyExceptionHandlerTests
 
         Assert.Equal(StatusCodes.Status500InternalServerError, status);
         Assert.False(body.RootElement.TryGetProperty("traceId", out _));
+    }
+
+    [Fact]
+    public async Task A_FluentValidation_failure_answers_422_keyed_by_a_JSON_Pointer()
+    {
+        ValidationException exception = new([new ValidationFailure("OrderedItemsSaveBodyDTO[2].ItemDTO.Code", "Too long.")]);
+
+        (int status, JsonDocument body) = await HandleAsync(exception);
+
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, status);
+        Assert.Equal(
+            "Too long.",
+            body.RootElement.GetProperty("fieldErrors").GetProperty("/orderedItemsSaveBodyDTO/2/itemDTO/code")[0].GetString());
     }
 
     private sealed class ProductionEnvironment : IWebHostEnvironment

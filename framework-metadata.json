@@ -59,7 +59,7 @@
         {
           "name": "ValidationFailed",
           "value": "validation_failed",
-          "summary": "One or more request fields failed server-side validation. Returned with HTTP 400; the per-field messages are carried in ApiErrorDTO.FieldErrors."
+          "summary": "One or more request fields failed server-side validation. Returned with HTTP 422; the per-field messages are carried in ApiErrorDTO.FieldErrors, each under a JSON Pointer into the request body."
         }
       ]
     },

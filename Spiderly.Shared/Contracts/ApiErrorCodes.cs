@@ -15,8 +15,9 @@ namespace Spiderly.Shared.Contracts
         public const string InvalidToken = "invalid_token";
 
         /// <summary>
-        /// One or more request fields failed server-side validation. Returned with HTTP 400;
-        /// the per-field messages are carried in <c>ApiErrorDTO.FieldErrors</c>.
+        /// One or more request fields failed server-side validation. Returned with HTTP 422;
+        /// the per-field messages are carried in <c>ApiErrorDTO.FieldErrors</c>, each under a JSON
+        /// Pointer into the request body.
         /// </summary>
         public const string ValidationFailed = "validation_failed";
 
