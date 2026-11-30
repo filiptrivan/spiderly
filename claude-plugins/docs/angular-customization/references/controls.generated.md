@@ -3,7 +3,7 @@
 
 # Form control components
 
-Every control also accepts the shared `BaseControl` inputs: `control`, `controlValid`, `disabled`, `label`, `placeholder`, `showLabel`, `showRequired`, `showTooltip`, `tooltipIcon`, `tooltipText`.
+Every control also accepts the shared `BaseControl` inputs: `controlValid`, `disabled`, `label`, `placeholder`, `showLabel`, `showRequired`, `showTooltip`, `tooltipIcon`, `tooltipText`.
 
 | Selector | Component | Control-specific inputs |
 | --- | --- | --- |

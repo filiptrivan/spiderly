@@ -8,6 +8,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { Observable, from, of, throwError } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { ApiErrorCodes } from '../errors/api-error-codes';
+import { FieldErrorsRefusal } from '../errors/field-errors-refusal';
 import { AuthServiceBase } from '../services/auth.service.base';
 import { SpiderlyMessageService } from '../services/spiderly-message.service';
 import { SKIP_ERROR_MESSAGE } from './http-context-tokens';
@@ -23,7 +24,12 @@ export const unauthorizedInterceptor: HttpInterceptorFn = (req, next) => {
   const translocoService = inject(TranslocoService);
   const authService = inject(AuthServiceBase);
 
-  const reactToError = (err: HttpErrorResponse, request: HttpRequest<any>, errorResponse: any): void => {
+  const reactToError = (
+    err: HttpErrorResponse,
+    request: HttpRequest<any>,
+    errorResponse: any,
+    refusal: FieldErrorsRefusal | null,
+  ): void => {
     // Unconditional, production included, and the only log for a failed request (the global
     // ErrorHandler skips HTTP errors): the toast the user gets is deliberately vague, so this is
     // where a developer reads which request failed and how. See SpiderlyErrorHandler for why
@@ -79,6 +85,12 @@ export const unauthorizedInterceptor: HttpInterceptorFn = (req, next) => {
         withReference(translocoService.translate('spiderly.NotFoundDetails')),
         translocoService.translate('spiderly.NotFoundTitle'),
       );
+    } else if (refusal != null) {
+      // The sender of the request shows at its field each error that it claims (FieldErrorsRefusal),
+      // and the toast shows the rest. A 422 field error is expected, so it carries no reference.
+      refusal.unclaimedMessages().forEach((message) => messageService.errorMessage(message));
+    } else if (err.status === 422 && errorResponse?.message) {
+      messageService.errorMessage(withReference(errorResponse.message));
     } else {
       messageService.errorMessage(
         withReference(translocoService.translate('spiderly.UnexpectedErrorDetails')),
@@ -91,8 +103,19 @@ export const unauthorizedInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((err: HttpErrorResponse) =>
       readErrorBody(err, req).pipe(
         switchMap((errorResponse) => {
-          reactToError(err, req, errorResponse);
-          return throwError(() => err);
+          const refusal = readRefusal(err, errorResponse);
+          if (refusal == null) {
+            reactToError(err, req, errorResponse, null);
+            return throwError(() => err);
+          }
+          FieldErrorsRefusal.attach(err, refusal);
+          // The toast waits until the sender's error callback has claimed the errors it shows at
+          // their fields. rxjs hands an error down the chain synchronously, so the claims are in
+          // when subscriber.error returns.
+          return new Observable<never>((subscriber) => {
+            subscriber.error(err);
+            reactToError(err, req, errorResponse, refusal);
+          });
         }),
       ),
     ),
@@ -119,6 +142,21 @@ const readErrorBody = (err: HttpErrorResponse, request: HttpRequest<any>): Obser
     return of(parseJsonOrNull(err.error));
   }
   return of(err.error);
+};
+
+/** The field errors of a 422 `validation_failed` answer, or null when the answer holds none. */
+const readRefusal = (err: HttpErrorResponse, errorResponse: any): FieldErrorsRefusal | null => {
+  const fieldErrors = errorResponse?.fieldErrors;
+  if (
+    err.status !== 422 ||
+    errorResponse?.errorCode !== ApiErrorCodes.ValidationFailed ||
+    fieldErrors == null ||
+    typeof fieldErrors !== 'object' ||
+    Object.keys(fieldErrors).length === 0
+  ) {
+    return null;
+  }
+  return new FieldErrorsRefusal(fieldErrors);
 };
 
 const parseJsonOrNull = (text: string): any => {

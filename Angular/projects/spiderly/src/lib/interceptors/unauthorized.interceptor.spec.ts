@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 
+import { FieldErrorsRefusal } from '../errors/field-errors-refusal';
 import { AuthServiceBase } from '../services/auth.service.base';
 import { SpiderlyMessageService } from '../services/spiderly-message.service';
 import { unauthorizedInterceptor } from './unauthorized.interceptor';
@@ -98,5 +99,69 @@ describe('unauthorizedInterceptor', () => {
 
     expect(err).toBeInstanceOf(HttpErrorResponse);
     expect(messageService.warningMessage).toHaveBeenCalledWith('Spelled out spiderly.ErrorReference', 'spiderly.Warning');
+  });
+
+  describe('a 422 with field errors', () => {
+    const refused = (fieldErrors: Record<string, string[]>) =>
+      backend.expectOne('/api/Zoo/Save').flush(
+        { statusCode: 422, message: 'Validation failed', errorCode: 'validation_failed', fieldErrors },
+        { status: 422, statusText: 'Unprocessable Entity' },
+      );
+
+    it('shows no toast when the sender claims every error, and hands the errors to the sender', () => {
+      let handed: FieldErrorsRefusal | null = null;
+      http.put('/api/Zoo/Save', {}).subscribe({
+        error: (err) => {
+          handed = FieldErrorsRefusal.of(err);
+          handed?.pointers.forEach((pointer) => handed!.claim(pointer));
+        },
+      });
+
+      refused({ '/zooDTO/name': ['The name is taken.'] });
+
+      expect(handed!.messagesAt('/zooDTO/name')).toEqual(['The name is taken.']);
+      expect(messageService.errorMessage).not.toHaveBeenCalled();
+      expect(messageService.warningMessage).not.toHaveBeenCalled();
+    });
+
+    it('toasts each error that the sender does not claim, with its own message', () => {
+      http.put('/api/Zoo/Save', {}).subscribe({
+        error: (err) => {
+          const refusal = FieldErrorsRefusal.of(err)!;
+          refusal.claim('/zooDTO/name');
+          refusal.label('/zooDTO/description', 'Description');
+        },
+      });
+
+      refused({
+        '/zooDTO/name': ['The name is taken.'],
+        '/zooDTO/description': ['The picture has no readable size.'],
+        '': ['The zoo holds no animal.'],
+      });
+
+      expect(messageService.errorMessage.calls.allArgs()).toEqual([
+        ['Description: The picture has no readable size.'],
+        ['The zoo holds no animal.'],
+      ]);
+    });
+
+    it('toasts every error when no sender claims one', async () => {
+      const failed = new Promise((resolve) => http.put('/api/Zoo/Save', {}).subscribe({ error: resolve }));
+
+      refused({ '/zooDTO/name': ['The name is taken.'] });
+
+      expect(FieldErrorsRefusal.of(await failed)).not.toBeNull();
+      expect(messageService.errorMessage).toHaveBeenCalledOnceWith('The name is taken.');
+    });
+
+    it('toasts the answer message of a 422 with no field errors, never the generic one', async () => {
+      const failed = failing('/api/x');
+      backend
+        .expectOne('/api/x')
+        .flush({ message: 'Validation failed', errorCode: 'validation_failed' }, { status: 422, statusText: 'Unprocessable Entity' });
+
+      expect(FieldErrorsRefusal.of(await failed)).toBeNull();
+      expect(messageService.errorMessage).toHaveBeenCalledOnceWith('Validation failed');
+    });
   });
 });

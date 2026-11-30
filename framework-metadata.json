@@ -663,7 +663,6 @@
   ],
   "controls": {
     "baseInputs": [
-      "control",
       "controlValid",
       "disabled",
       "label",
