@@ -57,25 +57,53 @@ Override virtual methods in your entity service class to customize entity operat
 
 ### Save Operation Hooks
 
-- `OnBeforeSave{Entity}AndReturnMainUIFormDTO()` - Validate or modify before save
+- `Normalize{Entity}()` - Change the save body in memory (trim, upper-case, a server-owned value) before it is validated
+- `Validate{Entity}Async()` - Refuse the save body: return each error under its field. It may read the database and the network, and never writes
+- `OnBeforeSave{Entity}AndReturnMainUIFormDTO()` - Write logic at the start of the save transaction
 - `OnAfterSave{Entity}AndReturnMainUIFormDTO()` - Execute post-save business logic
 
 #### Save Flow Execution Order
 
-The generated save method runs these steps in order:
+A save runs in three steps: Normalize, Validate and Write. Authorization runs first:
 
 ```
-1. SaveBody validation (SaveBodyDTOValidationRules — usually empty)
-2. OnBeforeSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO)
-3. DTO validation ({Entity}DTOValidationRules — NotEmpty, Length, etc.)
-4. OnBefore{Entity}IsMapped(DTO)
-5. OnBefore{Entity}Insert(entity, DTO)  — or —  OnBefore{Entity}Update(entity, DTO)
-6. SaveChangesAsync
-7. Update M2M + ordered O2M collections
-8. OnAfterSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO, MainUIFormDTO)
+0. Authorization (insert or update)
+1. Normalize{Entity}(SaveBodyDTO), then each ordered child's
+2. Generated validators (SaveBodyDTO, {Entity}DTO, each complex M2M row's, each ordered child's)
+3. Validate{Entity}Async(SaveBodyDTO), then each ordered child's — only when step 2 passed
+   (a refusal answers 422 validation_failed; nothing below runs)
+4. OnBeforeSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO)
+5. OnBefore{Entity}IsMapped(DTO)
+6. OnBefore{Entity}Insert(entity, DTO)  — or —  OnBefore{Entity}Update(entity, DTO)
+7. SaveChangesAsync
+8. Update M2M + ordered O2M collections
+9. OnAfterSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO, MainUIFormDTO)
 ```
 
-Step 2 runs **before** step 3 — this means `OnBeforeSave` can set server-generated fields (e.g., `[UIDoNotGenerate]` + `[Required]` properties like hashes or computed values) before DTO validation runs. Step 8 runs **after** everything is persisted (including M2M updates), making it the right place for side effects like sending notifications, indexing, or cache invalidation.
+Steps 4 to 9 are the write, in one transaction. Put a refusal in `Validate{Entity}Async` and not in a write hook, so a dry run shows it. The generated validators run before every write hook. So set a `[UIDoNotGenerate]` + `[Required]` field that your server fills (a hash, a computed value) in `Normalize{Entity}`. When such a value needs a database read, mark it `[ReadOnly]` and set it on the entity in `OnBefore{Entity}Insert`. Step 9 runs **after** everything is persisted (including M2M updates), making it the right place for side effects like sending notifications, indexing, or cache invalidation.
+
+```csharp
+protected override void NormalizeProduct(ProductSaveBodyDTO saveBodyDTO)
+{
+    saveBodyDTO.ProductDTO.Code = saveBodyDTO.ProductDTO.Code?.Trim().ToUpperInvariant();
+}
+
+protected override async Task<FieldErrors> ValidateProductAsync(ProductSaveBodyDTO saveBodyDTO)
+{
+    FieldErrors fieldErrors = new();
+
+    bool codeIsTaken = await _deps.Context.DbSet<Product>()
+        .AnyAsync(x => x.Code == saveBodyDTO.ProductDTO.Code && x.Id != saveBodyDTO.ProductDTO.Id);
+    if (codeIsTaken)
+        fieldErrors.Add("/productDTO/code", "Another product holds this code.");
+
+    return fieldErrors;
+}
+```
+
+#### Dry Run
+
+Every generated Save endpoint takes `?dryRun=true`. A dry run runs steps 0 to 3 and stops: it opens no transaction, runs no write hook and stores nothing. A body that passes answers `204 No Content`; a refusal answers the same `422` the save would. A client uses it to show what the server will refuse before it saves. On the service, the same call is `DryRunSave{Entity}Async`.
 
 ### Get Hooks
 

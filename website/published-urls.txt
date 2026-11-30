@@ -40,5 +40,6 @@
 /docs/translate-spiderly-app
 /docs/translation
 /docs/ui-customization
+/docs/upgrading-to-20
 /docs/validation
 /playground
