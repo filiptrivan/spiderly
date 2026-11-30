@@ -431,7 +431,7 @@ namespace Spiderly.Shared.Helpers
         /// </summary>
         /// <param name="originalImageStream">Original image stream</param>
         /// <param name="quality">Compression quality (1-100)</param>
-        /// <param name="newImageSize">New image size (optional)</param>
+        /// <param name="newImageSize">Bounds the image is resized to fit within, aspect ratio kept (optional)</param>
         /// <returns>Optimized image byte[]</returns>
         public static async Task<byte[]> OptimizeImage(
             Stream originalImageStream,

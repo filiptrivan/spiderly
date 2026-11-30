@@ -2,13 +2,15 @@ using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats;
 using SixLabors.ImageSharp.Formats.Webp;
 using SixLabors.ImageSharp.Processing;
+using Spiderly.Shared.Exceptions;
 
 namespace Spiderly.Shared.Images
 {
     /// <summary>
     /// The one way Spiderly and its apps read an image: bytes in; an image, its size and its format
-    /// out, or an <see cref="ImageRefusedException"/>. No caller sees the image library inside it
-    /// (SixLabors.ImageSharp today), so the decode rules live here once and the library can change.
+    /// out, or an <see cref="ImageRefusedException"/>. A loaded image is resized and encoded here
+    /// too. No caller sees the image library inside it (SixLabors.ImageSharp 3.1.12 on 2026-11-30),
+    /// so the decode rules live here once and the library can change.
     /// </summary>
     public static class ImageReader
     {
@@ -167,27 +169,5 @@ namespace Spiderly.Shared.Images
 
         /// <summary>Frees the decoded pixels.</summary>
         public void Dispose() => _image.Dispose();
-    }
-
-    /// <summary>
-    /// The <see cref="ImageReader"/> cannot read these bytes as an image.
-    /// </summary>
-    public sealed class ImageRefusedException : Exception
-    {
-        /// <summary>
-        /// Builds a refusal.
-        /// </summary>
-        /// <param name="format">The format the bytes' signature names, or null when it names none.</param>
-        /// <param name="innerException">The image library's own error.</param>
-        public ImageRefusedException(ImageFormat? format, Exception? innerException = null)
-            : base(format is null
-                ? "The bytes are no image format the image reader knows."
-                : $"The image reader cannot read this {format.MimeType} image.", innerException)
-        {
-            Format = format;
-        }
-
-        /// <summary>The format the bytes' signature names, or null when it names none.</summary>
-        public ImageFormat? Format { get; }
     }
 }

@@ -1,11 +1,12 @@
+using Spiderly.Shared.Exceptions;
 using Spiderly.Shared.Images;
 
 namespace Spiderly.Shared.Tests
 {
     /// <summary>
     /// Drives <see cref="ImageReader"/> through its public methods only, from committed fixture files
-    /// (<c>Fixtures/Images</c>, each 6 × 4 pixels), so the same tests pass unchanged when NetVips
-    /// replaces ImageSharp inside it.
+    /// (<c>Fixtures/Images</c>, each 6 × 4 pixels), so the same tests pass unchanged when another
+    /// library replaces ImageSharp inside it (NetVips is planned, 2026-11-30).
     /// </summary>
     public class ImageReaderTests
     {
@@ -82,6 +83,8 @@ namespace Spiderly.Shared.Tests
             Assert.Equal(ImageFormat.Png, refusal.Format);
         }
 
+        private const string ReaderPath = "Spiderly.Shared/Images/ImageReader.cs";
+
         /// <summary>
         /// Keeps the image library behind the reader: no shipped Spiderly C# file but the reader's own
         /// names an ImageSharp namespace. Test projects may, to build fixtures.
@@ -90,20 +93,34 @@ namespace Spiderly.Shared.Tests
         public void OnlyTheReaderNamesImageSharp()
         {
             string root = RepoFiles.FullPath("");
-            string reader = Path.GetFullPath(RepoFiles.FullPath("Spiderly.Shared/Images/ImageReader.cs"));
             string[] skipped = ["bin", "obj", "node_modules"];
 
-            List<string> scanned = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
-                .Where(path => !Path.GetRelativePath(root, path).Split(Path.DirectorySeparatorChar)
-                    .Any(part => skipped.Contains(part) || part.EndsWith("Tests", StringComparison.Ordinal)))
-                .ToList();
-            List<string> offenders = scanned
-                .Where(path => Path.GetFullPath(path) != reader && File.ReadAllText(path).Contains("SixLabors."))
-                .Select(path => Path.GetRelativePath(root, path))
-                .ToList();
+            Dictionary<string, string> shipped = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'))
+                .Where(path => !path.Split('/').Any(part => skipped.Contains(part) || part.EndsWith("Tests", StringComparison.Ordinal)))
+                .ToDictionary(path => path, path => File.ReadAllText(Path.Combine(root, path)));
 
-            Assert.Contains(scanned, path => Path.GetFullPath(path) == reader);
-            Assert.Empty(offenders);
+            Assert.Contains(ReaderPath, shipped.Keys);
+            Assert.Empty(NamingImageSharpOutsideTheReader(shipped));
         }
+
+        [Fact]
+        public void NegativeControl_a_file_naming_SixLabors_is_reported()
+        {
+            Dictionary<string, string> files = new()
+            {
+                [ReaderPath] = "using SixLabors.ImageSharp;",
+                ["Spiderly.Shared/Helpers/Helper.cs"] = "using SixLabors.ImageSharp.Processing;",
+                ["Spiderly.Shared/Helpers/Other.cs"] = "using System;",
+            };
+
+            Assert.Equal(["Spiderly.Shared/Helpers/Helper.cs"], NamingImageSharpOutsideTheReader(files));
+        }
+
+        /// <summary>The paths in <paramref name="files"/> (path to text), the reader's left out, whose text names <c>SixLabors.</c>.</summary>
+        private static List<string> NamingImageSharpOutsideTheReader(IReadOnlyDictionary<string, string> files) =>
+            files.Where(file => file.Key != ReaderPath && file.Value.Contains("SixLabors.", StringComparison.Ordinal))
+                .Select(file => file.Key)
+                .ToList();
     }
 }
