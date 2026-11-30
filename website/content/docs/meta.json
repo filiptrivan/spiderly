@@ -2,6 +2,7 @@
   "title": "Documentation",
   "pages": [
     "getting-started",
+    "upgrading-to-20",
     "database-providers",
     "architecture",
     "set-up-emailing",
