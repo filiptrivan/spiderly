@@ -230,9 +230,11 @@ All generated `Upload*For*` endpoints are decorated with `[EnableRateLimiting(Sp
 For raster image files (`image/*` except `image/svg+xml` — see `Helper.IsOptimizableImage`), the default `OnBefore{Property}BlobFor{Entity}IsUploaded` hook:
 
 1. **Validates dimensions** — if `[ImageWidth]` or `[ImageHeight]` are set, checks exact pixel dimensions
-2. **Optimizes** — converts to **WebP** format at **85% quality** using SixLabors.ImageSharp
+2. **Optimizes** — converts to **WebP** format at **85% quality**
 
-SVG is a vector text format ImageSharp cannot decode, so it skips both steps and uploads as-is; its safety is enforced by the structural validation in the upload flow above.
+Every image read goes through Spiderly's image reader, `Spiderly.Shared.Images.ImageReader`: bytes in; the image, its size and its format out, or an `ImageRefusedException`. Use it in your own code too, so no caller depends on the image library inside it.
+
+SVG is a vector text format the image reader cannot decode, so it skips both steps and uploads as-is; its safety is enforced by the structural validation in the upload flow above.
 
 ## File Processing Hooks
 
@@ -248,15 +250,17 @@ All hooks are `virtual` methods on the generated entity service class (e.g., `Pr
 
 ### Example: custom image optimization
 
-Override the optimization hook to resize images before storage:
+Override the optimization hook to resize images before storage. `newImageSize` is the bounds the image is scaled to fit within, aspect ratio kept:
 
 ```csharp
+using Spiderly.Shared.Images;
+
 public override async Task<byte[]> OptimizeImageForLogoOfBrand(
     Stream stream, IFormFile file, int id)
 {
     return await Helper.OptimizeImage(
         stream,
-        newImageSize: new Size(400, 400),
+        newImageSize: new ImageSize(400, 400),
         quality: 90
     );
 }
