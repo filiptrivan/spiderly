@@ -88,7 +88,12 @@ namespace Spiderly.Shared.Images
             }
             catch (ImageFormatException ex)
             {
-                throw Refusal(bytes, ex);
+                ImageRefusedException refusal = Refusal(bytes, ex);
+                if (refusal.Format is { } format && !DecodedFormats.Contains(format))
+                    throw new ImageRefusedException(format, $"The image reader does not decode {format.MimeType} images. "
+                        + $"It decodes only {string.Join(", ", DecodedFormats.Select(decoded => decoded.MimeType))}.", ex);
+
+                throw refusal;
             }
         }
 

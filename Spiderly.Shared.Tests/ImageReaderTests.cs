@@ -18,7 +18,7 @@ namespace Spiderly.Shared.Tests
             { "six-by-four.gif", "image/gif" },
         };
 
-        private static byte[] Fixture(string name) =>
+        internal static byte[] Fixture(string name) =>
             File.ReadAllBytes(RepoFiles.FullPath($"Spiderly.Shared.Tests/Fixtures/Images/{name}"));
 
         [Theory]
@@ -84,8 +84,9 @@ namespace Spiderly.Shared.Tests
         }
 
         /// <summary>
-        /// Formats ImageSharp knows but the reader does not decode (GHSA-v76p-62qx-wwq2). The fax one is a
-        /// hand-built tiled TIFF (tags 322 to 325) with CCITT Group 4 compression: the decoder the advisory names.
+        /// Formats ImageSharp knows but the reader does not decode (why: <c>ImageReader.DecodeConfiguration</c>).
+        /// The fax one is a hand-built tiled TIFF (tags 322 to 325) with CCITT Group 4 compression. With the
+        /// allowlist removed, ImageSharp decodes all three, so these tests fail.
         /// </summary>
         public static TheoryData<string, string> RefusedFixtures => new()
         {
@@ -96,17 +97,31 @@ namespace Spiderly.Shared.Tests
 
         [Theory]
         [MemberData(nameof(RefusedFixtures))]
-        public void Load_OfAFormatOutsideTheAllowlist_IsRefusedNamingItsFormat(string fixture, string mimeType)
+        public void Load_OfAFormatOutsideTheDecodedFormats_IsRefusedNamingItsFormat(string fixture, string mimeType)
         {
             ImageRefusedException refusal = Assert.Throws<ImageRefusedException>(() => ImageReader.Load(Fixture(fixture)));
 
             Assert.Equal(new ImageFormat(mimeType), refusal.Format);
-            Assert.Contains(mimeType, refusal.Message);
+            Assert.Equal(
+                $"The image reader does not decode {mimeType} images. It decodes only image/jpeg, image/png, image/webp, image/gif.",
+                refusal.Message);
+        }
+
+        /// <summary>A size read reads only the header, so its refusal of a cut-off TIFF says nothing of decoding.</summary>
+        [Fact]
+        public void Identify_OfACutOffTiff_IsRefusedAsUnreadable()
+        {
+            byte[] cutOff = Fixture("six-by-four.tiff")[..10];
+
+            ImageRefusedException refusal = Assert.Throws<ImageRefusedException>(() => ImageReader.Identify(cutOff));
+
+            Assert.Equal(new ImageFormat("image/tiff"), refusal.Format);
+            Assert.Equal("The image reader cannot read this image/tiff image.", refusal.Message);
         }
 
         [Theory]
         [MemberData(nameof(RefusedFixtures))]
-        public void Identify_OfAFormatOutsideTheAllowlist_StillGivesTheWidthHeightAndFormat(string fixture, string mimeType)
+        public void Identify_OfAFormatOutsideTheDecodedFormats_StillGivesTheWidthHeightAndFormat(string fixture, string mimeType)
         {
             ImageHeader header = ImageReader.Identify(Fixture(fixture));
 
@@ -121,33 +136,7 @@ namespace Spiderly.Shared.Tests
             Assert.Equal([ImageFormat.Jpeg, ImageFormat.Png, ImageFormat.Webp, ImageFormat.Gif], ImageReader.DecodedFormats);
         }
 
-        /// <summary>
-        /// The allowlist sits in the decode configuration: it registers only the four decoders, so no
-        /// other decoder can run, not even before a check.
-        /// </summary>
-        [Fact]
-        public void TheDecodeConfiguration_RegistersOnlyTheFourDecoders()
-        {
-            SixLabors.ImageSharp.Formats.ImageFormatManager formats = ImageReader.DecodeConfiguration.ImageFormatsManager;
-
-            Assert.Equal(
-                ["image/jpeg", "image/png", "image/webp", "image/gif"],
-                formats.ImageFormats.Select(format => format.DefaultMimeType));
-            Assert.All(formats.ImageFormats, format => Assert.NotNull(formats.GetDecoder(format)));
-        }
-
-        /// <summary>The fax fixture is what its name says, read from its header with no decode.</summary>
-        [Fact]
-        public void TheFaxFixture_IsCcittGroup4Compressed()
-        {
-            SixLabors.ImageSharp.ImageInfo info = SixLabors.ImageSharp.Image.Identify(Fixture("six-by-four-fax-tiled.tiff"));
-
-            Assert.Equal(
-                SixLabors.ImageSharp.Formats.Tiff.Constants.TiffCompression.CcittGroup4Fax,
-                SixLabors.ImageSharp.MetadataExtensions.GetTiffMetadata(info.FrameMetadataCollection[0]).Compression);
-        }
-
-        private const string ReaderPath ="Spiderly.Shared/Images/ImageReader.cs";
+        private const string ReaderPath = "Spiderly.Shared/Images/ImageReader.cs";
 
         /// <summary>
         /// Keeps the image library behind the reader: no shipped Spiderly C# file but the reader's own
