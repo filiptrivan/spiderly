@@ -1,0 +1,109 @@
+using Spiderly.Shared.Images;
+
+namespace Spiderly.Shared.Tests
+{
+    /// <summary>
+    /// Drives <see cref="ImageReader"/> through its public methods only, from committed fixture files
+    /// (<c>Fixtures/Images</c>, each 6 × 4 pixels), so the same tests pass unchanged when NetVips
+    /// replaces ImageSharp inside it.
+    /// </summary>
+    public class ImageReaderTests
+    {
+        public static TheoryData<string, string> Fixtures => new()
+        {
+            { "six-by-four.jpg", "image/jpeg" },
+            { "six-by-four.png", "image/png" },
+            { "six-by-four.webp", "image/webp" },
+            { "six-by-four.gif", "image/gif" },
+        };
+
+        private static byte[] Fixture(string name) =>
+            File.ReadAllBytes(RepoFiles.FullPath($"Spiderly.Shared.Tests/Fixtures/Images/{name}"));
+
+        [Theory]
+        [MemberData(nameof(Fixtures))]
+        public void Identify_GivesTheWidthHeightAndFormat(string fixture, string mimeType)
+        {
+            ImageHeader header = ImageReader.Identify(Fixture(fixture));
+
+            Assert.Equal(new ImageSize(6, 4), header.Size);
+            Assert.Equal(new ImageFormat(mimeType), header.Format);
+        }
+
+        [Theory]
+        [MemberData(nameof(Fixtures))]
+        public void DetectFormat_GivesTheFormat(string fixture, string mimeType)
+        {
+            Assert.Equal(new ImageFormat(mimeType), ImageReader.DetectFormat(Fixture(fixture)));
+        }
+
+        [Theory]
+        [MemberData(nameof(Fixtures))]
+        public async Task Load_ThenResizeToFit_GivesAnImageOfTheAskedSize(string fixture, string mimeType)
+        {
+            using LoadedImage image = ImageReader.Load(Fixture(fixture));
+            Assert.Equal(new ImageFormat(mimeType), image.Format);
+            Assert.Equal(new ImageSize(6, 4), image.Size);
+
+            image.ResizeToFit(new ImageSize(3, 2));
+            byte[] webp = await image.EncodeWebpAsync(quality: 85);
+
+            Assert.Equal(new ImageSize(3, 2), image.Size);
+            Assert.Equal(new ImageHeader(new ImageSize(3, 2), ImageFormat.Webp), ImageReader.Identify(webp));
+        }
+
+        [Fact]
+        public void ResizeToFit_KeepsTheAspectRatioWithinTheBounds()
+        {
+            using LoadedImage image = ImageReader.Load(Fixture("six-by-four.png"));
+
+            image.ResizeToFit(new ImageSize(3, 3));
+
+            Assert.Equal(new ImageSize(3, 2), image.Size);
+        }
+
+        [Fact]
+        public void BytesOfNoImageFormat_AreRefusedWithNoFormat()
+        {
+            byte[] text = "not an image"u8.ToArray();
+
+            Assert.Null(Assert.Throws<ImageRefusedException>(() => ImageReader.Identify(text)).Format);
+            Assert.Null(Assert.Throws<ImageRefusedException>(() => ImageReader.DetectFormat(text)).Format);
+            Assert.Null(Assert.Throws<ImageRefusedException>(() => ImageReader.Load(text)).Format);
+        }
+
+        [Fact]
+        public void ACutOffImage_IsRefusedNamingItsFormat()
+        {
+            byte[] cutOff = Fixture("six-by-four.png")[..20];
+
+            ImageRefusedException refusal = Assert.Throws<ImageRefusedException>(() => ImageReader.Load(cutOff));
+
+            Assert.Equal(ImageFormat.Png, refusal.Format);
+        }
+
+        /// <summary>
+        /// Keeps the image library behind the reader: no shipped Spiderly C# file but the reader's own
+        /// names an ImageSharp namespace. Test projects may, to build fixtures.
+        /// </summary>
+        [Fact]
+        public void OnlyTheReaderNamesImageSharp()
+        {
+            string root = RepoFiles.FullPath("");
+            string reader = Path.GetFullPath(RepoFiles.FullPath("Spiderly.Shared/Images/ImageReader.cs"));
+            string[] skipped = ["bin", "obj", "node_modules"];
+
+            List<string> scanned = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+                .Where(path => !Path.GetRelativePath(root, path).Split(Path.DirectorySeparatorChar)
+                    .Any(part => skipped.Contains(part) || part.EndsWith("Tests", StringComparison.Ordinal)))
+                .ToList();
+            List<string> offenders = scanned
+                .Where(path => Path.GetFullPath(path) != reader && File.ReadAllText(path).Contains("SixLabors."))
+                .Select(path => Path.GetRelativePath(root, path))
+                .ToList();
+
+            Assert.Contains(scanned, path => Path.GetFullPath(path) == reader);
+            Assert.Empty(offenders);
+        }
+    }
+}
