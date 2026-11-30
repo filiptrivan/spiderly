@@ -1,19 +1,18 @@
 diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
-index acf1d947..05fb3e49 100644
+index acf1d947..3227aed3 100644
 --- a/.github/workflows/ci.yml
 +++ b/.github/workflows/ci.yml
-@@ -2,7 +2,9 @@ name: CI
+@@ -2,7 +2,8 @@ name: CI
  
  on:
    push:
 -    branches: [main, v*]
-+    # renovate/**: this is a Renovate branch's one check. Renovate merges the branch into deps once
-+    # it passes, and opens a pull request when it fails (.github/renovate.json5).
++    # renovate/**: CI is a Renovate branch's one check (.github/renovate.json5).
 +    branches: [main, v*, 'renovate/**']
    pull_request:
      branches: [main]
    workflow_dispatch:
-@@ -12,7 +14,7 @@ concurrency:
+@@ -12,7 +13,7 @@ concurrency:
    cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
  
  env:
@@ -22,7 +21,7 @@ index acf1d947..05fb3e49 100644
    TEST_APP_NAME: "TestApp"
  
  jobs:
-@@ -185,7 +187,7 @@ jobs:
+@@ -185,7 +186,7 @@ jobs:
            echo "PostgreSQL setup complete"
  
        - name: Install EF Core tools
