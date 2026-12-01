@@ -17,16 +17,22 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 // Every new TypeAdapterConfig shares its default rules' strategy lists (measured on Mapster 7.4.0).
 // So NewStrictConfig strips flattening from each config the process makes after it. Each test
 // puts the lists back when it ends, so the default-config test does not depend on test order:
-// CI run 46539317622 ran it after a strict test, and it failed.
+// CI run 46539317622 ran it after a strict test, and it failed. Runtime harness tests run the generated
+// Mapper, which strips flattening and never puts it back, so this class starts from the default captured
+// by MapsterDefaultRules (before any such test in the collection runs) rather than from whatever is left.
+[Collection(MapsterGlobalRulesCollection.Name)]
 public class StrictMapsterConfigBehaviorTests : IDisposable
 {
     private readonly List<Action> _restoreSharedStrategies = new();
 
-    public StrictMapsterConfigBehaviorTests()
+    public StrictMapsterConfigBehaviorTests(MapsterDefaultRules defaults)
     {
-        foreach (TypeAdapterRule rule in new TypeAdapterConfig().Rules)
+        List<TypeAdapterRule> rules = new TypeAdapterConfig().Rules.ToList();
+        for (int i = 0; i < rules.Count; i++)
         {
-            var strategies = rule.Settings.ValueAccessingStrategies;
+            var strategies = rules[i].Settings.ValueAccessingStrategies;
+            strategies.Clear();
+            strategies.AddRange(defaults.Strategies[i]);
             var saved = strategies.ToList();
             _restoreSharedStrategies.Add(() =>
             {

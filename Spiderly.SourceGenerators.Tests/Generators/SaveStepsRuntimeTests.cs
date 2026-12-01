@@ -10,6 +10,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// Each test sends a body to the generated SaveShelf action and reads the answer, the rows and the hook log
 /// (<see cref="GeneratedSaveRuntimeHarness"/>).
 /// </summary>
+[Collection(MapsterGlobalRulesCollection.Name)]
 public class SaveStepsRuntimeTests
 {
     [Fact]

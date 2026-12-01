@@ -321,6 +321,8 @@ public class ExtensionsTests
     [InlineData("Hello", "hello")]
     [InlineData("hello", "hello")]
     [InlineData("A", "a")]
+    [InlineData("EMAIL", "email")]
+    [InlineData("HTMLParser", "htmlParser")]
     public void FirstCharToLower_NormalInput_ReturnsLowercased(string input, string expected)
     {
         Assert.Equal(expected, input.FirstCharToLower());

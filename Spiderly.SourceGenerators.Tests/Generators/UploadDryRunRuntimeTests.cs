@@ -15,6 +15,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// the multipart field's JSON Pointer, <c>/file</c>, in a dry run and in a real upload alike, so a
 /// preview shows what the upload will answer.
 /// </summary>
+[Collection(MapsterGlobalRulesCollection.Name)]
 public class UploadDryRunRuntimeTests
 {
     // A whole 1x1 PNG: a real upload decodes and optimizes it, and a dry run does the same. Its bytes

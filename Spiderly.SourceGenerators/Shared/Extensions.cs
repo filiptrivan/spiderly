@@ -39,7 +39,14 @@ namespace Spiderly.SourceGenerators.Shared
             {
                 case null: return null;
                 case "": return null;
-                default: return input.First().ToString().ToLowerInvariant() + input.Substring(1);
+                default:
+                    // Lowers the leading run of uppercase letters the way System.Text.Json's CamelCase
+                    // policy does (EMAIL -> email, HTMLParser -> htmlParser), since the backend binds
+                    // JSON property names case-sensitively and the generated frontend must match them.
+                    int end = 0;
+                    while (end < input.Length && char.IsUpper(input[end])) end++;
+                    if (end > 1 && end < input.Length && char.IsLower(input[end])) end--;
+                    return input.Substring(0, end).ToLowerInvariant() + input.Substring(end);
             }
         }
 

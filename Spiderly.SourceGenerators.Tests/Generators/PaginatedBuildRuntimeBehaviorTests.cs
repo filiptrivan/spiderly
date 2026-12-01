@@ -18,6 +18,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// behavior and is the dangerous one: an unknown filter key returned UNFILTERED results the caller
 /// would treat as filtered.
 /// </summary>
+[Collection(MapsterGlobalRulesCollection.Name)]
 public class PaginatedBuildRuntimeBehaviorTests
 {
     [Fact]

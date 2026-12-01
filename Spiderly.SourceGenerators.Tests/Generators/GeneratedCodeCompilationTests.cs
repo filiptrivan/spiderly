@@ -20,6 +20,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// situation being fixed, where a green local suite meant nothing.
 /// </para>
 /// </summary>
+[Collection(MapsterGlobalRulesCollection.Name)]
 public class GeneratedCodeCompilationTests
 {
     /// <summary>

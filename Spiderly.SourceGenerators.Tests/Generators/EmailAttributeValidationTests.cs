@@ -19,6 +19,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// <see cref="NoConsecutiveDotsValidator{T}"/>). The snapshot shows the emitted server rule; the runtime
 /// tests run the generated validator, so the rule is proven to refuse, not only to be written.
 /// </summary>
+[Collection(MapsterGlobalRulesCollection.Name)]
 public class EmailAttributeValidationTests
 {
     private const string EntityName = "EmailProbeContact";

@@ -28,8 +28,18 @@ namespace Spiderly.Shared.Extensions
             {
                 null => throw new ArgumentNullException(nameof(input)),
                 "" => throw new ArgumentException($"{nameof(input)} cannot be empty", nameof(input)),
-                _ => string.Concat(input[0].ToString().ToLowerInvariant(), input.AsSpan(1))
+                _ => LowerLeadingUpperCaseRun(input)
             };
+
+        // Same rule as the generator's copy: lowers the leading uppercase run like System.Text.Json's
+        // CamelCase policy (EMAIL -> email, HTMLParser -> htmlParser), so names match the JSON contract.
+        private static string LowerLeadingUpperCaseRun(string input)
+        {
+            int end = 0;
+            while (end < input.Length && char.IsUpper(input[end])) end++;
+            if (end > 1 && end < input.Length && char.IsLower(input[end])) end--;
+            return input.Substring(0, end).ToLowerInvariant() + input.Substring(end);
+        }
 
         public static string? ToCommaSeparatedString<T>(this List<T> input, IStringLocalizer? localizer = null)
         {
