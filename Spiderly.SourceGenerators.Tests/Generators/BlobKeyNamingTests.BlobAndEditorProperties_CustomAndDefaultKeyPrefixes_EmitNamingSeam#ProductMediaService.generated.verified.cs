@@ -257,8 +257,9 @@ namespace TestApp.Business.Services
         #region Save
 
         /// <summary>
-        /// Saves a ProductMedia entity and returns the complete MainUIFormDTO including all related collections.
-        /// Handles insert/update logic, many-to-many relationships, and ordered one-to-many collections.
+        /// Saves a ProductMedia and returns the MainUIFormDTO with all related collections. It authorizes
+        /// first. Then it runs NormalizeAndValidateProductMediaSaveBodyAsync, and then
+        /// WriteProductMediaAndReturnMainUIFormDTO.
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity data and related selections</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
@@ -266,13 +267,74 @@ namespace TestApp.Business.Services
         /// <returns>ProductMediaMainUIFormDTO with saved data and updated collections</returns>
         public virtual async Task<ProductMediaMainUIFormDTO> SaveProductMediaAndReturnMainUIFormDTO(ProductMediaSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
         {
-            new ProductMediaSaveBodyDTOValidationRules().ValidateAndThrow(saveBodyDTO);
+            // A body with no ProductMediaDTO reads nothing: the generated validators refuse it.
+            if (saveBodyDTO.ProductMediaDTO != null)
+                await AuthorizeProductMediaSaveAsync(saveBodyDTO.ProductMediaDTO, authorizeUpdate, authorizeInsert);
 
-            return await _deps.Context.WithTransactionAsync(async () =>
+            await NormalizeAndValidateProductMediaSaveBodyAsync(saveBodyDTO);
+
+            // A unique violation of the write answers as the validators do, checked again in a new scope.
+            return await UniqueViolation.WriteAsync(
+                () => WriteProductMediaAndReturnMainUIFormDTO(saveBodyDTO),
+                scoped => scoped.GetRequiredService<ProductMediaServiceGenerated>().NormalizeAndValidateProductMediaSaveBodyAsync(saveBodyDTO),
+                _deps.ServiceProvider,
+                _deps.Localizer);
+        }
+
+        /// <summary>
+        /// A dry run of SaveProductMediaAndReturnMainUIFormDTO. It authorizes, normalizes and validates as
+        /// the save does, and then it stops. It opens no transaction and runs no write hook. A refusal
+        /// throws the same 422 that the save throws.
+        /// </summary>
+        /// <example>
+        /// await productService.DryRunSaveProductAsync(saveBodyDTO, authorizeUpdate: true, authorizeInsert: true);
+        /// </example>
+        public virtual async Task DryRunSaveProductMediaAsync(ProductMediaSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            if (saveBodyDTO.ProductMediaDTO != null)
+                await AuthorizeProductMediaSaveAsync(saveBodyDTO.ProductMediaDTO, authorizeUpdate, authorizeInsert);
+
+            await NormalizeAndValidateProductMediaSaveBodyAsync(saveBodyDTO);
+        }
+
+        /// <summary>
+        /// The Normalize and Validate steps of a save. It writes nothing. Normalize runs first, then the
+        /// generated validators, then ValidateProductMediaAsync. Validate runs only on a body that the
+        /// generated validators pass. A refusal throws a SpiderlyValidationException (a 422). Each error
+        /// is under its JSON Pointer into <paramref name="saveBodyDTO"/>.
+        /// </summary>
+        /// <example>
+        /// A custom save endpoint runs the same steps: authorize, then
+        /// await NormalizeAndValidateProductSaveBodyAsync(saveBodyDTO), then its own write.
+        /// </example>
+        public virtual async Task NormalizeAndValidateProductMediaSaveBodyAsync(ProductMediaSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeProductMediaSaveBody(saveBodyDTO);
+
+            FieldErrors fieldErrors = new FieldErrors();
+            AddProductMediaGeneratedFieldErrors(saveBodyDTO, "", "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+
+            await AddProductMediaValidateFieldErrorsAsync(saveBodyDTO, "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+        }
+
+        /// <summary>
+        /// The Write step of a save. It runs no Normalize and no Validate. Call it only after
+        /// authorization, with a body that NormalizeAndValidateProductMediaSaveBodyAsync passed.
+        /// </summary>
+        /// <example>
+        /// await NormalizeAndValidateProductSaveBodyAsync(saveBodyDTO);
+        /// ProductMainUIFormDTO saved = await WriteProductAndReturnMainUIFormDTO(saveBodyDTO);
+        /// </example>
+        public virtual async Task<ProductMediaMainUIFormDTO> WriteProductMediaAndReturnMainUIFormDTO(ProductMediaSaveBodyDTO saveBodyDTO)
+        {
+            return await UniqueViolation.WriteBodyAsync(nameof(ProductMedia), () => _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveProductMediaAndReturnMainUIFormDTO(saveBodyDTO);
 
-                var savedDTO = await SaveProductMediaAndReturnDTO(saveBodyDTO.ProductMediaDTO!, authorizeUpdate, authorizeInsert);
+                // The caller authorized the save, so the row write does not authorize again.
+                var savedDTO = await SaveProductMediaAndReturnDTO(saveBodyDTO.ProductMediaDTO!, false, false);
 
 
 
@@ -290,15 +352,92 @@ namespace TestApp.Business.Services
                 await OnAfterSaveProductMediaAndReturnMainUIFormDTO(saveBodyDTO, result);
 
                 return result;
-            });
+            }));
         }
+
+        /// <summary>
+        /// Runs NormalizeProductMedia on the body. Then it stamps the order and the parent key of each
+        /// ordered item, and normalizes the item. So Validate sees the values that the write stores.
+        /// </summary>
+        public void NormalizeProductMediaSaveBody(ProductMediaSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeProductMedia(saveBodyDTO);
+
+        }
+
+        /// <summary>
+        /// Adds the refusals of the generated validators of the body at <paramref name="pointer"/>, of its
+        /// complex many-to-many rows, and of each of its ordered items. <paramref name="parentForeignKeyName"/>
+        /// names the key that a parent stamps at its write, so its refusal is not added. It is empty for a
+        /// body that is saved on its own.
+        /// </summary>
+        public void AddProductMediaGeneratedFieldErrors(ProductMediaSaveBodyDTO saveBodyDTO, string pointer, string parentForeignKeyName, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, new ProductMediaSaveBodyDTOValidationRules().Validate(saveBodyDTO));
+
+            if (saveBodyDTO.ProductMediaDTO != null)
+            {
+                FluentValidation.Results.ValidationResult dtoResult = new ProductMediaDTOValidationRules().Validate(saveBodyDTO.ProductMediaDTO);
+                if (parentForeignKeyName.Length > 0)
+                    dtoResult.Errors.RemoveAll(x => x.PropertyName == parentForeignKeyName);
+                fieldErrors.Add(JsonPointer.Child(pointer, nameof(ProductMediaSaveBodyDTO.ProductMediaDTO)), dtoResult);
+            }
+
+
+        }
+
+        /// <summary>
+        /// Adds the refusals of ValidateProductMediaAsync for the body at <paramref name="pointer"/>, and
+        /// of the Validate of each ordered item.
+        /// </summary>
+        public async Task AddProductMediaValidateFieldErrorsAsync(ProductMediaSaveBodyDTO saveBodyDTO, string pointer, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, await ValidateProductMediaAsync(saveBodyDTO));
+
+        }
+
+        /// <summary>
+        /// The Normalize step of a ProductMedia save. Override it to change the body in memory before it
+        /// is validated and written. It runs in a save and in a dry run. It must not read or write the
+        /// database or the network. A [Required] field that the server fills is set here.
+        /// </summary>
+        /// <example>
+        /// protected override void NormalizeProduct(ProductSaveBodyDTO saveBodyDTO)
+        /// {
+        ///     saveBodyDTO.ProductDTO.Code = saveBodyDTO.ProductDTO.Code?.Trim().ToUpperInvariant();
+        /// }
+        /// </example>
+        /// <param name="saveBodyDTO">The SaveBodyDTO to normalize in place</param>
+        protected virtual void NormalizeProductMedia(ProductMediaSaveBodyDTO saveBodyDTO) { }
+
+        /// <summary>
+        /// The Validate step of a ProductMedia save. Override it to refuse a body, for example a value
+        /// that another row holds. It runs in a save and in a dry run, after Normalize and after the
+        /// generated validators pass. It may read the database and the network, and it never writes.
+        /// Return each refusal under a JSON Pointer into <paramref name="saveBodyDTO"/>, for example
+        /// <c>/productMediaDTO/name</c>. The save answers them as a 422.
+        /// </summary>
+        /// <example>
+        /// protected override async Task&lt;FieldErrors&gt; ValidateProductAsync(ProductSaveBodyDTO saveBodyDTO)
+        /// {
+        ///     FieldErrors fieldErrors = new();
+        ///     bool codeIsTaken = await _deps.Context.DbSet&lt;Product&gt;()
+        ///         .AnyAsync(x => x.Code == saveBodyDTO.ProductDTO.Code &amp;&amp; x.Id != saveBodyDTO.ProductDTO.Id);
+        ///     if (codeIsTaken)
+        ///         fieldErrors.Add("/productDTO/code", "Another product holds this code.");
+        ///     return fieldErrors;
+        /// }
+        /// </example>
+        /// <param name="saveBodyDTO">The normalized SaveBodyDTO</param>
+        protected virtual Task<FieldErrors> ValidateProductMediaAsync(ProductMediaSaveBodyDTO saveBodyDTO) => Task.FromResult(new FieldErrors());
 
 
 
 
         /// <summary>
-        /// Lifecycle hook called before saving ProductMedia with MainUIFormDTO.
-        /// Override this method to add custom validation or modify the SaveBodyDTO.
+        /// Lifecycle hook called before saving ProductMedia with MainUIFormDTO. It is part of the write.
+        /// Put a refusal in ValidateProductMediaAsync and a change of the body in
+        /// NormalizeProductMedia, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity and related data</param>
@@ -364,13 +503,10 @@ namespace TestApp.Business.Services
                 await OnBeforeProductMediaIsMapped(dto);
                 DbSet<ProductMedia> dbSet = _deps.Context.DbSet<ProductMedia>();
 
+                await AuthorizeProductMediaSaveAsync(dto, authorizeUpdate, authorizeInsert);
+
                 if (dto.Id > 0)
                 {
-                    if (authorizeUpdate)
-                    {
-                        await _deps.AuthorizationService.AuthorizeProductMediaUpdateAndThrow(dto);
-                    }
-
                     poco = await GetInstanceAsync<ProductMedia, long>(dto.Id, dto.Version);
                     await OnBeforeProductMediaUpdate(poco, dto);
                     dto.Adapt(poco, Mapper.ProductMediaDTOToEntityConfig());
@@ -378,11 +514,6 @@ namespace TestApp.Business.Services
                 }
                 else
                 {
-                    if (authorizeInsert)
-                    {
-                        await _deps.AuthorizationService.AuthorizeProductMediaInsertAndThrow(dto);
-                    }
-
                     poco = dto.Adapt<ProductMedia>(Mapper.ProductMediaDTOToEntityConfig());
                     await OnBeforeProductMediaInsert(poco, dto);
                     await dbSet.AddAsync(poco);
@@ -436,17 +567,36 @@ namespace TestApp.Business.Services
             return poco;
         }
 
+        private async Task AuthorizeProductMediaSaveAsync(ProductMediaDTO dto, bool authorizeUpdate, bool authorizeInsert)
+        {
+            if (dto.Id > 0)
+            {
+                if (authorizeUpdate)
+                {
+                    await _deps.AuthorizationService.AuthorizeProductMediaUpdateAndThrow(dto);
+                }
+            }
+            else
+            {
+                if (authorizeInsert)
+                {
+                    await _deps.AuthorizationService.AuthorizeProductMediaInsertAndThrow(dto);
+                }
+            }
+        }
+
         /// <summary>
-        /// Lifecycle hook called before the ProductMediaDTO is mapped to the entity.
-        /// Override this method to add custom validation or modify the DTO before mapping.
+        /// Lifecycle hook called before the ProductMediaDTO is mapped to the entity. It is part of the
+        /// write. Put a refusal in ValidateProductMediaAsync and a change of the body in
+        /// NormalizeProductMedia, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="productMediaDTO">The DTO about to be mapped</param>
         protected virtual Task OnBeforeProductMediaIsMapped(ProductMediaDTO productMediaDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before updating an existing ProductMedia entity.
-        /// Override this method to add custom business logic during updates.
+        /// Lifecycle hook called before updating an existing ProductMedia entity. It is part of the
+        /// write. Put a refusal in ValidateProductMediaAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="productMedia">The existing entity being updated</param>
@@ -454,8 +604,8 @@ namespace TestApp.Business.Services
         protected virtual Task OnBeforeProductMediaUpdate(ProductMedia productMedia, ProductMediaDTO productMediaDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before inserting a new ProductMedia entity.
-        /// Override this method to add custom business logic during inserts.
+        /// Lifecycle hook called before inserting a new ProductMedia entity. It is part of the
+        /// write. Put a refusal in ValidateProductMediaAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="productMedia">The new entity being inserted</param>
@@ -469,8 +619,9 @@ namespace TestApp.Business.Services
         /// <param name="file">The file to upload</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
         /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <returns>The filename in storage</returns>
-        public virtual async Task<string> UploadUrlForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert)
+        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageForUrlOfProductMedia</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
+        /// <returns>The filename in storage, or an empty string for a dry run</returns>
+        public virtual async Task<string> UploadUrlForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
             long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
 
@@ -485,18 +636,23 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeUrlForProductMediaInsertAndThrow();
             }
 
-            Helper.ValidateFileSize(file.Length, 20000000, _deps.Localizer);
-
-            using (Stream signatureStream = file.OpenReadStream())
-            {
-                await Helper.ValidateFileSignature(signatureStream, file.ContentType, new[] { "image/*" }, _deps.Localizer);
-            }
+            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
-            string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForUrlOfProductMedia(id) : string.Empty;
 
             using (Stream stream = file.OpenReadStream())
             {
+                if (dryRun)
+                {
+                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
+                    if (Helper.IsOptimizableImage(file.ContentType))
+                        await ValidateImageForUrlOfProductMedia(stream, file, id);
+
+                    return string.Empty;
+                }
+
                 byte[] byteArray = await OnBeforeUrlBlobForProductMediaIsUploaded(stream, file, id);
+
+                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForUrlOfProductMedia(id) : string.Empty;
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
@@ -527,8 +683,8 @@ namespace TestApp.Business.Services
         public virtual Task<string> GetBlobDescriptiveNameForUrlOfProductMedia(long id) => Task.FromResult(string.Empty);
 
         /// <summary>
-        /// Lifecycle hook called before blob upload is authorized.
-        /// Override this to add custom validation logic before authorization.
+        /// Lifecycle hook called before blob upload is authorized. It sees only the file: a refusal of the
+        /// ProductMedia it belongs to goes in ValidateProductMediaAsync, which the save runs.
         /// </summary>
         /// <param name="file">The file being uploaded</param>
         /// <param name="id">The entity ID</param>
@@ -544,7 +700,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeUrlBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through ImageSharp, it passes through raw
+            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForUrlOfProductMedia(stream, file, id);
                 stream.Position = 0;
@@ -585,8 +741,9 @@ namespace TestApp.Business.Services
         /// <param name="file">The file to upload</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
         /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <returns>The filename in storage</returns>
-        public virtual async Task<string> UploadThumbnailUrlForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert)
+        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageForThumbnailUrlOfProductMedia</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
+        /// <returns>The filename in storage, or an empty string for a dry run</returns>
+        public virtual async Task<string> UploadThumbnailUrlForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
             long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
 
@@ -601,18 +758,23 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeThumbnailUrlForProductMediaInsertAndThrow();
             }
 
-            Helper.ValidateFileSize(file.Length, 20000000, _deps.Localizer);
-
-            using (Stream signatureStream = file.OpenReadStream())
-            {
-                await Helper.ValidateFileSignature(signatureStream, file.ContentType, new[] { "image/*" }, _deps.Localizer);
-            }
+            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
-            string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForThumbnailUrlOfProductMedia(id) : string.Empty;
 
             using (Stream stream = file.OpenReadStream())
             {
+                if (dryRun)
+                {
+                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
+                    if (Helper.IsOptimizableImage(file.ContentType))
+                        await ValidateImageForThumbnailUrlOfProductMedia(stream, file, id);
+
+                    return string.Empty;
+                }
+
                 byte[] byteArray = await OnBeforeThumbnailUrlBlobForProductMediaIsUploaded(stream, file, id);
+
+                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForThumbnailUrlOfProductMedia(id) : string.Empty;
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
@@ -643,8 +805,8 @@ namespace TestApp.Business.Services
         public virtual Task<string> GetBlobDescriptiveNameForThumbnailUrlOfProductMedia(long id) => Task.FromResult(string.Empty);
 
         /// <summary>
-        /// Lifecycle hook called before blob upload is authorized.
-        /// Override this to add custom validation logic before authorization.
+        /// Lifecycle hook called before blob upload is authorized. It sees only the file: a refusal of the
+        /// ProductMedia it belongs to goes in ValidateProductMediaAsync, which the save runs.
         /// </summary>
         /// <param name="file">The file being uploaded</param>
         /// <param name="id">The entity ID</param>
@@ -660,7 +822,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeThumbnailUrlBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through ImageSharp, it passes through raw
+            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForThumbnailUrlOfProductMedia(stream, file, id);
                 stream.Position = 0;
@@ -701,8 +863,9 @@ namespace TestApp.Business.Services
         /// <param name="file">The file to upload</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
         /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <returns>The filename in storage</returns>
-        public virtual async Task<string> UploadHtmlDescriptionForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert)
+        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageForHtmlDescriptionOfProductMedia</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
+        /// <returns>The filename in storage, or an empty string for a dry run</returns>
+        public virtual async Task<string> UploadHtmlDescriptionForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
             long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
 
@@ -717,18 +880,23 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeHtmlDescriptionForProductMediaInsertAndThrow();
             }
 
-            Helper.ValidateFileSize(file.Length, 20000000, _deps.Localizer);
-
-            using (Stream signatureStream = file.OpenReadStream())
-            {
-                await Helper.ValidateFileSignature(signatureStream, file.ContentType, new[] { "image/*" }, _deps.Localizer);
-            }
+            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
-            string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(id) : string.Empty;
 
             using (Stream stream = file.OpenReadStream())
             {
+                if (dryRun)
+                {
+                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
+                    if (Helper.IsOptimizableImage(file.ContentType))
+                        await ValidateImageForHtmlDescriptionOfProductMedia(stream, file, id);
+
+                    return string.Empty;
+                }
+
                 byte[] byteArray = await OnBeforeHtmlDescriptionBlobForProductMediaIsUploaded(stream, file, id);
+
+                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(id) : string.Empty;
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
@@ -759,8 +927,8 @@ namespace TestApp.Business.Services
         public virtual Task<string> GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(long id) => Task.FromResult(string.Empty);
 
         /// <summary>
-        /// Lifecycle hook called before blob upload is authorized.
-        /// Override this to add custom validation logic before authorization.
+        /// Lifecycle hook called before blob upload is authorized. It sees only the file: a refusal of the
+        /// ProductMedia it belongs to goes in ValidateProductMediaAsync, which the save runs.
         /// </summary>
         /// <param name="file">The file being uploaded</param>
         /// <param name="id">The entity ID</param>
@@ -776,7 +944,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeHtmlDescriptionBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through ImageSharp, it passes through raw
+            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForHtmlDescriptionOfProductMedia(stream, file, id);
                 stream.Position = 0;
@@ -810,7 +978,11 @@ namespace TestApp.Business.Services
             return await Helper.OptimizeImage(stream);
         }
 
-        public virtual async Task<EditorImageUploadResultDTO> UploadHtmlDescriptionImageForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert)
+        /// <summary>
+        /// Uploads an image of the HtmlDescription editor of ProductMedia, optimized, and answers its URL and size.
+        /// </summary>
+        /// <param name="dryRun">When true, the upload authorizes, checks the file and measures the image, then stops: it stores no file and answers an empty URL</param>
+        public virtual async Task<EditorImageUploadResultDTO> UploadHtmlDescriptionImageForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
             long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
 
@@ -823,16 +995,10 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeHtmlDescriptionImageForProductMediaInsertAndThrow();
             }
 
-            Helper.ValidateFileSize(file.Length, 20000000, _deps.Localizer);
-
-            using (Stream signatureStream = file.OpenReadStream())
-            {
-                await Helper.ValidateFileSignature(signatureStream, file.ContentType, new[] { "image/*" }, _deps.Localizer);
-            }
-            string imageUrl;
+            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            string imageUrl = string.Empty;
             int imageWidth;
             int imageHeight;
-            string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(id) : string.Empty;
 
             using (Stream stream = file.OpenReadStream())
             {
@@ -844,17 +1010,22 @@ namespace TestApp.Business.Services
                 }
                 else
                 {
-                    // SVG: no ImageSharp decode — upload as-is; intrinsic size best-effort (0,0 when unknown)
+                    // SVG: no image decode — upload as-is; intrinsic size best-effort (0,0 when unknown)
                     (imageWidth, imageHeight) = Helper.GetSvgDimensions(stream);
                     byteArray = await Helper.ReadAllBytesAsync(stream);
                 }
 
-                // Rasters were just transcoded to WebP — the key's extension + Content-Type follow the bytes.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
-
-                using (Stream updatedStream = new MemoryStream(byteArray))
+                if (!dryRun)
                 {
-                    imageUrl = await _s3PublicStorageService.UploadFileAsync(uploadFileName, "products-description", id.ToString(), updatedStream, descriptiveName);
+                    string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(id) : string.Empty;
+
+                    // Rasters were just transcoded to WebP — the key's extension + Content-Type follow the bytes.
+                    string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
+
+                    using (Stream updatedStream = new MemoryStream(byteArray))
+                    {
+                        imageUrl = await _s3PublicStorageService.UploadFileAsync(uploadFileName, "products-description", id.ToString(), updatedStream, descriptiveName);
+                    }
                 }
             }
 

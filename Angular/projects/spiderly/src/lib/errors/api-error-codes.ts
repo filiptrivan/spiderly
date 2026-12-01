@@ -5,7 +5,6 @@
 export const ApiErrorCodes = {
   InvalidToken: 'invalid_token',
   ValidationFailed: 'validation_failed',
-  UniqueViolation: 'unique_violation',
   ForeignKeyViolation: 'foreign_key_violation',
   ConcurrencyConflict: 'concurrency_conflict',
   EmailNotVerified: 'email_not_verified',

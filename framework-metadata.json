@@ -42,11 +42,6 @@
           "summary": "The JWT bearer token is missing, malformed, or expired. Returned with HTTP 401 (also surfaced in the WWW-Authenticate header); the client should refresh the token or re-authenticate."
         },
         {
-          "name": "UniqueViolation",
-          "value": "unique_violation",
-          "summary": "A database unique constraint (or unique index) was violated — e.g. saving a duplicate value for a column that must be unique."
-        },
-        {
           "name": "UnknownFilterField",
           "value": "unknown_filter_field",
           "summary": "A pagination request filtered on a key with no generated filter case. Returned with HTTP 400; the message names the key and lists the filterable fields. Thrown via PaginationErrors."
@@ -59,7 +54,7 @@
         {
           "name": "ValidationFailed",
           "value": "validation_failed",
-          "summary": "One or more request fields failed server-side validation. Returned with HTTP 400; the per-field messages are carried in ApiErrorDTO.FieldErrors."
+          "summary": "One or more request fields failed server-side validation. Returned with HTTP 422; the per-field messages are carried in ApiErrorDTO.FieldErrors, each under a JSON Pointer into the request body. A unique violation answers this code too."
         }
       ]
     },
@@ -272,7 +267,7 @@
     {
       "name": "AcceptedFileTypes",
       "target": "Property",
-      "summary": "Specifies the accepted file types for a blob property. Mandatory on every blob property (build error SPIDERLY014 when missing) alongside any StorageAttribute subclass (e.g. [S3PublicStorage]). Entry semantics: — MIME entries (\"image/png\") are enforced server-side (declared type whitelist + content inspection) and passed to the UI file picker. — Type wildcards (\"image/*\") match any declared type with that prefix. — Extension entries (\".pdf\" — leading dot, no '/') only widen the UI file picker; the server validates the MIME entries, so always pair an extension with its MIME type. — \"image/svg+xml\" is validated structurally (XML with an <svg> root, active content rejected) since SVG has no magic bytes, and is uploaded as-is (no ImageSharp optimization)."
+      "summary": "Specifies the accepted file types for a blob property. Mandatory on every blob property (build error SPIDERLY014 when missing) alongside any StorageAttribute subclass (e.g. [S3PublicStorage]). Entry semantics: — MIME entries (\"image/png\") are enforced server-side (declared type whitelist + content inspection) and passed to the UI file picker. — Type wildcards (\"image/*\") match any declared type with that prefix. — Extension entries (\".pdf\" — leading dot, no '/') only widen the UI file picker; the server validates the MIME entries, so always pair an extension with its MIME type. — \"image/svg+xml\" is validated structurally (XML with an <svg> root, active content rejected) since SVG has no magic bytes, and is uploaded as-is (no image optimization)."
     },
     {
       "name": "AuthGuard",
@@ -300,6 +295,11 @@
       "summary": "Specifies a custom controller name for an entity, overriding the default naming convention. This attribute allows grouping multiple related entities under a single controller. Default behavior without 'Controller' attribute: Controllers are named as '{EntityName}Controller'"
     },
     {
+      "name": "DerivedFrom",
+      "target": "Property",
+      "summary": "Names the source field of a derived column: a column that the DbContext, a write hook or the database fills from another property, and that the DTO does not hold. When a save breaks a unique index on the derived column, the 422 field error points at the source field, which the client sent (UniqueViolation)."
+    },
+    {
       "name": "DiskStorage",
       "target": "Property",
       "summary": "Routes upload/delete operations for the decorated string property through DiskStorageService, storing files under the local filesystem. Intended for local development; not recommended for production deployments where the host filesystem is ephemeral or shared across replicas."
@@ -317,7 +317,7 @@
     {
       "name": "Email",
       "target": "Property",
-      "summary": "Validates that a string property value is a valid email address. This attribute provides both server-side and client-side validation."
+      "summary": "Validates that a string property value is a valid email address. This attribute provides both server-side and client-side validation. An address with two dots in a row (a..b@example.com) is refused, since MailAddress throws on it from .NET 10."
     },
     {
       "name": "ExcludeFromDTO",

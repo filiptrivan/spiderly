@@ -8,7 +8,7 @@ namespace Spiderly.CLI.Services
         {
             bool allPassed = true;
 
-            if (!await CheckTool("dotnet --version", ".NET SDK", minimumMajorVersion: 9, "https://dotnet.microsoft.com/en-us/download/dotnet/9.0", isRequired: true))
+            if (!await CheckTool("dotnet --version", ".NET SDK", minimumMajorVersion: 10, "https://dotnet.microsoft.com/en-us/download/dotnet/10.0", isRequired: true))
                 allPassed = false;
 
             if (!await CheckTool("node --version", "Node.js", minimumMajorVersion: 18, "https://nodejs.org/en/download/", isRequired: true))

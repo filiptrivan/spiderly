@@ -139,8 +139,11 @@ test.describe('Product CRUD Operations', () => {
       },
     });
 
-    expect(response.status()).toBe(400);
-    expect((await response.json()).message).toBe('File size must not exceed 2 MB.');
+    // A refused file is a 422 validation_failed, its message under the multipart field's pointer.
+    expect(response.status()).toBe(422);
+    const body = await response.json();
+    expect(body.errorCode).toBe('validation_failed');
+    expect(body.fieldErrors['/file']).toEqual(['File size must not exceed 2 MB.']);
   });
 
   test('should accept a 32 MiB video within the configured 50 MiB limit', async ({ request }) => {

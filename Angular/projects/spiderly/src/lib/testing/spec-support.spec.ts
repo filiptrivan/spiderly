@@ -61,9 +61,11 @@ export function expectPendingVeil(mask: HTMLElement | null): void {
     .toBeTruthy();
 
   const styles = getComputedStyle(mask!);
-  expect(styles.alignItems)
+  // Chrome 158 reads the mixin's `flex-start` back as 'flow-start' (CI run 46539317622); Chrome 157
+  // read 'flex-start'. Both are top-anchored.
+  expect(['flex-start', 'flow-start'])
     .withContext('top-anchored, not centred over a table taller than the viewport')
-    .toBe('flex-start');
+    .toContain(styles.alignItems);
   expect(styles.paddingTop).withContext('padding-top').toBe('96px');
   expect(styles.backgroundColor)
     .withContext("PrimeNG's modal-strength scrim replaced")

@@ -56,7 +56,7 @@ internal static class GeneratorTestHarness
             .RunGenerators(compilation);
     }
 
-    private sealed class GlobalOptionsProvider : AnalyzerConfigOptionsProvider
+    internal sealed class GlobalOptionsProvider : AnalyzerConfigOptionsProvider
     {
         private readonly AnalyzerConfigOptions _globalOptions;
 

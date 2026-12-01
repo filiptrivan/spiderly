@@ -23,43 +23,68 @@ The generated service receives `EntityServiceDependencies` (bundles `IApplicatio
 
 ### Save Flow (execution order)
 
+A save runs in three steps: **Normalize**, **Validate**, **Write**. Authorization runs first.
+
 ```
-1. SaveBody validation (SaveBodyDTOValidationRules — usually empty)
-2. OnBeforeSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO)
-3. DTO validation ({Entity}DTOValidationRules — NotEmpty, Length, etc.)
-4. OnBefore{Entity}IsMapped(DTO)
-5. OnBefore{Entity}Insert(entity, DTO)  — or —  OnBefore{Entity}Update(entity, DTO)
-6. SaveChangesAsync
-7. Update M2M + ordered O2M collections
-8. OnAfterSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO, MainUIFormDTO)
+0. Authorization (insert or update, unless [DoNotAuthorize])
+-- Normalize (in memory) --
+1. Normalize{Entity}(SaveBodyDTO), then each ordered child's Normalize (its OrderNumber and parent key stamped first)
+-- Validate (reads only) --
+2. Generated validators: SaveBodyDTOValidationRules, {Entity}DTOValidationRules (NotEmpty, Length, etc.), each complex M2M row's, each ordered child's
+3. Validate{Entity}Async(SaveBodyDTO), then each ordered child's — only when step 2 passed
+   (any refusal so far → 422 validation_failed, each error under its JSON Pointer; nothing below runs)
+-- Write (one transaction) --
+4. OnBeforeSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO)
+5. OnBefore{Entity}IsMapped(DTO)
+6. OnBefore{Entity}Insert(entity, DTO)  — or —  OnBefore{Entity}Update(entity, DTO)
+7. SaveChangesAsync
+8. Update M2M + ordered O2M collections
+9. OnAfterSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO, MainUIFormDTO)
 ```
 
-Step 2 runs **before** step 3 — this means `OnBeforeSave` can set server-generated fields (e.g., `[UIDoNotGenerate]` + `[Required]` properties like hashes or computed values) before DTO validation runs.
+**A dry run** (`PUT .../Save{Entity}?dryRun=true`, or `DryRunSave{Entity}Async` on the service) runs steps 0–3 and stops: no transaction, no write hook, nothing stored. A body that passes answers **204** with no body (the form a save returns is built from the saved rows); a refusal answers the same 422 the save would.
 
-This same pipeline also runs **per child** when children are saved inline through a parent's `[UIOrderedOneToMany]` list — the parent's step 7 delegates each kept child to the child's own MainUIForm save, so a child entity's hooks (including steps 2 and 8) fire regardless of which page saved it. The child save runs with authorization off (`authorizeUpdate`/`authorizeInsert` = false): the parent's save carries the authorization decision.
+Where each kind of code goes:
 
-On the **update path**, the entity load before step 5b goes through `GetInstanceAsync(id, dto.Version)` — it throws a localized `ConcurrencyException` (HTTP 409) when the client's `Version` is stale, and the whole flow runs in a transaction. Generated saves are therefore protected by optimistic concurrency out of the box; don't add manual race-condition guards to hooks for plain concurrent edits. Mechanism and limits: `entity-design` skill, *Base Classes* (`BusinessObject` `Version`).
+- **Normalize{Entity}** — change the body in memory: trim, upper-case, fill a server-owned field (a hash, a computed value, the acting principal). It runs before the generated validators, so a `[UIDoNotGenerate]` + `[Required]` field the server fills goes here. It must not read or write the database or the network.
+- **Validate{Entity}Async** — refuse the body. It may read the database and the network, and it never writes. Return a `FieldErrors`, each message under a JSON Pointer into the SaveBodyDTO (`JsonPointer.Child(...)`), e.g. `/productDTO/sku` or `/orderedVariantsSaveBodyDTO/2/variantDTO/sku`.
+- **OnBefore… / OnAfter…** — writes only (side effects, related rows). A refusal thrown here never shows in a dry run.
+
+**A unique violation** at step 7 or 8 (a holder committed after step 3, or an index no Validate rule covers) rolls the save back and never retries it. Spiderly runs steps 1–3 again in a new scope (`UniqueViolation.WriteAsync`): when they refuse, the client gets their 422, the same as a plain clash. When they pass, it maps the violated index through the EF model and answers 422 with `UniqueValueTaken` under each field of the index, with no query; an ordered child's pointer names its index. Put `[DerivedFrom(nameof(Source))]` on a column the write or the database fills from another property, so the error points at the field the body holds. An index the model does not hold answers a generic 422 under the empty pointer. A foreign-key violation keeps its 409.
+
+A server-owned field that needs a database read to fill (e.g. keep the stored hash on update) is not a DTO field to validate: mark it `[ReadOnly]` or set it on the entity in `OnBefore{Entity}Update`.
+
+This same pipeline also runs **per child** when children are saved inline through a parent's `[UIOrderedOneToMany]` list. The parent normalizes and validates every child with itself (a child's errors sit under `/ordered{Children}SaveBodyDTO/{index}/...`), and its step 8 writes each kept child through the child's own `Write{Child}AndReturnMainUIFormDTO`, so a child entity's write hooks (steps 4 and 9) fire regardless of which page saved it. The parent's save carries the authorization decision.
+
+On the **update path**, the entity load before step 6b goes through `GetInstanceAsync(id, dto.Version)` — it throws a localized `ConcurrencyException` (HTTP 409) when the client's `Version` is stale, and the whole flow runs in a transaction. Generated saves are therefore protected by optimistic concurrency out of the box; don't add manual race-condition guards to hooks for plain concurrent edits. Mechanism and limits: `entity-design` skill, *Base Classes* (`BusinessObject` `Version`).
 
 **Signatures:**
 
 ```csharp
-// Step 2 — modify DTO before DTO validation
+// Step 1 — change the body in memory, before every validator
+protected virtual void Normalize{Entity}({Entity}SaveBodyDTO saveBodyDTO) { }
+
+// Step 3 — refuse the body; may read, never writes
+protected virtual Task<FieldErrors> Validate{Entity}Async(
+    {Entity}SaveBodyDTO saveBodyDTO) => Task.FromResult(new FieldErrors());
+
+// Step 4 — first write hook, inside the transaction
 protected virtual async Task OnBeforeSave{Entity}AndReturnMainUIFormDTO(
     {Entity}SaveBodyDTO saveBodyDTO) { }
 
-// Step 4 — just before DTO→Entity mapping
+// Step 5 — just before DTO→Entity mapping
 protected virtual async Task OnBefore{Entity}IsMapped(
     {Entity}DTO dto) { }
 
-// Step 5a — after mapping, before insert
+// Step 6a — after mapping, before insert
 protected virtual async Task OnBefore{Entity}Insert(
     {Entity} entity, {Entity}DTO dto) { }
 
-// Step 5b — after loading from DB, before update
+// Step 6b — after loading from DB, before update
 protected virtual async Task OnBefore{Entity}Update(
     {Entity} entity, {Entity}DTO dto) { }
 
-// Step 8 — after everything is saved
+// Step 9 — after everything is saved
 protected virtual async Task OnAfterSave{Entity}AndReturnMainUIFormDTO(
     {Entity}SaveBodyDTO saveBodyDTO,
     {Entity}MainUIFormDTO mainUIFormDTO) { }
@@ -155,7 +180,8 @@ await _context.WithTransactionAsync(async () =>
 
 | Type | HTTP Status | When to Use |
 |---|---|---|
-| `BusinessException(message)` | 400 | Validation the user can trigger through normal UI usage |
+| `FieldErrors` returned from `Validate{Entity}Async` | 422 | A refusal of a field of a save: shown at its field, and in a dry run |
+| `BusinessException(message)` | 400 | A refusal that is not about one field of a save body |
 | `SecurityViolationException()` | 403 | Impossible conditions, tampering, unauthorized access |
 
 ```csharp

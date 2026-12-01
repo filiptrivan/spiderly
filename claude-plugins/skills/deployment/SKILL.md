@@ -135,13 +135,13 @@ Both subdomains share a single Cloudflare origin cert with both names as SANs (s
 `Backend/Dockerfile` (multi-stage SDK build → aspnet runtime):
 
 ```dockerfile
-FROM mcr.microsoft.com/dotnet/sdk:9.0.102 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
 WORKDIR /src
 COPY ["<YourApp>.WebAPI/<YourApp>.WebAPI.csproj", "<YourApp>.WebAPI/"]
 # ... copy other csprojs, restore, copy source, publish ...
 RUN dotnet publish "<YourApp>.WebAPI/<YourApp>.WebAPI.csproj" -c Release -o /app/publish /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0.1
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 COPY --from=publish /app/publish .
@@ -150,7 +150,7 @@ EXPOSE 8080
 ENTRYPOINT ["dotnet", "<YourApp>.WebAPI.dll"]
 ```
 
-**Pin patch versions** (`9.0.102` SDK, `9.0.1` runtime) — `:9.0` floats and breaks reproducible builds.
+**Pin patch versions** (`10.0.404` SDK, `10.0.15` runtime) — `:10.0` floats and breaks reproducible builds.
 
 **Run as non-root.** The aspnet image ships an `app` user (UID 1654). Add `USER app` after `COPY` for defense-in-depth — limits the blast radius of a container escape and matches the platform's sandbox model.
 

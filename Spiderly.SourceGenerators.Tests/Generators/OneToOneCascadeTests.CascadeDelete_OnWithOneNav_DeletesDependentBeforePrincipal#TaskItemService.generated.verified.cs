@@ -216,8 +216,9 @@ namespace TestApp.Business.Services
         #region Save
 
         /// <summary>
-        /// Saves a TaskItem entity and returns the complete MainUIFormDTO including all related collections.
-        /// Handles insert/update logic, many-to-many relationships, and ordered one-to-many collections.
+        /// Saves a TaskItem and returns the MainUIFormDTO with all related collections. It authorizes
+        /// first. Then it runs NormalizeAndValidateTaskItemSaveBodyAsync, and then
+        /// WriteTaskItemAndReturnMainUIFormDTO.
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity data and related selections</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
@@ -225,13 +226,74 @@ namespace TestApp.Business.Services
         /// <returns>TaskItemMainUIFormDTO with saved data and updated collections</returns>
         public virtual async Task<TaskItemMainUIFormDTO> SaveTaskItemAndReturnMainUIFormDTO(TaskItemSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
         {
-            new TaskItemSaveBodyDTOValidationRules().ValidateAndThrow(saveBodyDTO);
+            // A body with no TaskItemDTO reads nothing: the generated validators refuse it.
+            if (saveBodyDTO.TaskItemDTO != null)
+                await AuthorizeTaskItemSaveAsync(saveBodyDTO.TaskItemDTO, authorizeUpdate, authorizeInsert);
 
-            return await _deps.Context.WithTransactionAsync(async () =>
+            await NormalizeAndValidateTaskItemSaveBodyAsync(saveBodyDTO);
+
+            // A unique violation of the write answers as the validators do, checked again in a new scope.
+            return await UniqueViolation.WriteAsync(
+                () => WriteTaskItemAndReturnMainUIFormDTO(saveBodyDTO),
+                scoped => scoped.GetRequiredService<TaskItemServiceGenerated>().NormalizeAndValidateTaskItemSaveBodyAsync(saveBodyDTO),
+                _deps.ServiceProvider,
+                _deps.Localizer);
+        }
+
+        /// <summary>
+        /// A dry run of SaveTaskItemAndReturnMainUIFormDTO. It authorizes, normalizes and validates as
+        /// the save does, and then it stops. It opens no transaction and runs no write hook. A refusal
+        /// throws the same 422 that the save throws.
+        /// </summary>
+        /// <example>
+        /// await productService.DryRunSaveProductAsync(saveBodyDTO, authorizeUpdate: true, authorizeInsert: true);
+        /// </example>
+        public virtual async Task DryRunSaveTaskItemAsync(TaskItemSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            if (saveBodyDTO.TaskItemDTO != null)
+                await AuthorizeTaskItemSaveAsync(saveBodyDTO.TaskItemDTO, authorizeUpdate, authorizeInsert);
+
+            await NormalizeAndValidateTaskItemSaveBodyAsync(saveBodyDTO);
+        }
+
+        /// <summary>
+        /// The Normalize and Validate steps of a save. It writes nothing. Normalize runs first, then the
+        /// generated validators, then ValidateTaskItemAsync. Validate runs only on a body that the
+        /// generated validators pass. A refusal throws a SpiderlyValidationException (a 422). Each error
+        /// is under its JSON Pointer into <paramref name="saveBodyDTO"/>.
+        /// </summary>
+        /// <example>
+        /// A custom save endpoint runs the same steps: authorize, then
+        /// await NormalizeAndValidateProductSaveBodyAsync(saveBodyDTO), then its own write.
+        /// </example>
+        public virtual async Task NormalizeAndValidateTaskItemSaveBodyAsync(TaskItemSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeTaskItemSaveBody(saveBodyDTO);
+
+            FieldErrors fieldErrors = new FieldErrors();
+            AddTaskItemGeneratedFieldErrors(saveBodyDTO, "", "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+
+            await AddTaskItemValidateFieldErrorsAsync(saveBodyDTO, "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+        }
+
+        /// <summary>
+        /// The Write step of a save. It runs no Normalize and no Validate. Call it only after
+        /// authorization, with a body that NormalizeAndValidateTaskItemSaveBodyAsync passed.
+        /// </summary>
+        /// <example>
+        /// await NormalizeAndValidateProductSaveBodyAsync(saveBodyDTO);
+        /// ProductMainUIFormDTO saved = await WriteProductAndReturnMainUIFormDTO(saveBodyDTO);
+        /// </example>
+        public virtual async Task<TaskItemMainUIFormDTO> WriteTaskItemAndReturnMainUIFormDTO(TaskItemSaveBodyDTO saveBodyDTO)
+        {
+            return await UniqueViolation.WriteBodyAsync(nameof(TaskItem), () => _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveTaskItemAndReturnMainUIFormDTO(saveBodyDTO);
 
-                var savedDTO = await SaveTaskItemAndReturnDTO(saveBodyDTO.TaskItemDTO!, authorizeUpdate, authorizeInsert);
+                // The caller authorized the save, so the row write does not authorize again.
+                var savedDTO = await SaveTaskItemAndReturnDTO(saveBodyDTO.TaskItemDTO!, false, false);
 
 
 
@@ -249,15 +311,92 @@ namespace TestApp.Business.Services
                 await OnAfterSaveTaskItemAndReturnMainUIFormDTO(saveBodyDTO, result);
 
                 return result;
-            });
+            }));
         }
+
+        /// <summary>
+        /// Runs NormalizeTaskItem on the body. Then it stamps the order and the parent key of each
+        /// ordered item, and normalizes the item. So Validate sees the values that the write stores.
+        /// </summary>
+        public void NormalizeTaskItemSaveBody(TaskItemSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeTaskItem(saveBodyDTO);
+
+        }
+
+        /// <summary>
+        /// Adds the refusals of the generated validators of the body at <paramref name="pointer"/>, of its
+        /// complex many-to-many rows, and of each of its ordered items. <paramref name="parentForeignKeyName"/>
+        /// names the key that a parent stamps at its write, so its refusal is not added. It is empty for a
+        /// body that is saved on its own.
+        /// </summary>
+        public void AddTaskItemGeneratedFieldErrors(TaskItemSaveBodyDTO saveBodyDTO, string pointer, string parentForeignKeyName, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, new TaskItemSaveBodyDTOValidationRules().Validate(saveBodyDTO));
+
+            if (saveBodyDTO.TaskItemDTO != null)
+            {
+                FluentValidation.Results.ValidationResult dtoResult = new TaskItemDTOValidationRules().Validate(saveBodyDTO.TaskItemDTO);
+                if (parentForeignKeyName.Length > 0)
+                    dtoResult.Errors.RemoveAll(x => x.PropertyName == parentForeignKeyName);
+                fieldErrors.Add(JsonPointer.Child(pointer, nameof(TaskItemSaveBodyDTO.TaskItemDTO)), dtoResult);
+            }
+
+
+        }
+
+        /// <summary>
+        /// Adds the refusals of ValidateTaskItemAsync for the body at <paramref name="pointer"/>, and
+        /// of the Validate of each ordered item.
+        /// </summary>
+        public async Task AddTaskItemValidateFieldErrorsAsync(TaskItemSaveBodyDTO saveBodyDTO, string pointer, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, await ValidateTaskItemAsync(saveBodyDTO));
+
+        }
+
+        /// <summary>
+        /// The Normalize step of a TaskItem save. Override it to change the body in memory before it
+        /// is validated and written. It runs in a save and in a dry run. It must not read or write the
+        /// database or the network. A [Required] field that the server fills is set here.
+        /// </summary>
+        /// <example>
+        /// protected override void NormalizeProduct(ProductSaveBodyDTO saveBodyDTO)
+        /// {
+        ///     saveBodyDTO.ProductDTO.Code = saveBodyDTO.ProductDTO.Code?.Trim().ToUpperInvariant();
+        /// }
+        /// </example>
+        /// <param name="saveBodyDTO">The SaveBodyDTO to normalize in place</param>
+        protected virtual void NormalizeTaskItem(TaskItemSaveBodyDTO saveBodyDTO) { }
+
+        /// <summary>
+        /// The Validate step of a TaskItem save. Override it to refuse a body, for example a value
+        /// that another row holds. It runs in a save and in a dry run, after Normalize and after the
+        /// generated validators pass. It may read the database and the network, and it never writes.
+        /// Return each refusal under a JSON Pointer into <paramref name="saveBodyDTO"/>, for example
+        /// <c>/taskItemDTO/name</c>. The save answers them as a 422.
+        /// </summary>
+        /// <example>
+        /// protected override async Task&lt;FieldErrors&gt; ValidateProductAsync(ProductSaveBodyDTO saveBodyDTO)
+        /// {
+        ///     FieldErrors fieldErrors = new();
+        ///     bool codeIsTaken = await _deps.Context.DbSet&lt;Product&gt;()
+        ///         .AnyAsync(x => x.Code == saveBodyDTO.ProductDTO.Code &amp;&amp; x.Id != saveBodyDTO.ProductDTO.Id);
+        ///     if (codeIsTaken)
+        ///         fieldErrors.Add("/productDTO/code", "Another product holds this code.");
+        ///     return fieldErrors;
+        /// }
+        /// </example>
+        /// <param name="saveBodyDTO">The normalized SaveBodyDTO</param>
+        protected virtual Task<FieldErrors> ValidateTaskItemAsync(TaskItemSaveBodyDTO saveBodyDTO) => Task.FromResult(new FieldErrors());
 
 
 
 
         /// <summary>
-        /// Lifecycle hook called before saving TaskItem with MainUIFormDTO.
-        /// Override this method to add custom validation or modify the SaveBodyDTO.
+        /// Lifecycle hook called before saving TaskItem with MainUIFormDTO. It is part of the write.
+        /// Put a refusal in ValidateTaskItemAsync and a change of the body in
+        /// NormalizeTaskItem, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity and related data</param>
@@ -312,13 +451,10 @@ namespace TestApp.Business.Services
                 await OnBeforeTaskItemIsMapped(dto);
                 DbSet<TaskItem> dbSet = _deps.Context.DbSet<TaskItem>();
 
+                await AuthorizeTaskItemSaveAsync(dto, authorizeUpdate, authorizeInsert);
+
                 if (dto.Id > 0)
                 {
-                    if (authorizeUpdate)
-                    {
-                        await _deps.AuthorizationService.AuthorizeTaskItemUpdateAndThrow(dto);
-                    }
-
                     poco = await GetInstanceAsync<TaskItem, long>(dto.Id, dto.Version);
                     await OnBeforeTaskItemUpdate(poco, dto);
                     dto.Adapt(poco, Mapper.TaskItemDTOToEntityConfig());
@@ -326,11 +462,6 @@ namespace TestApp.Business.Services
                 }
                 else
                 {
-                    if (authorizeInsert)
-                    {
-                        await _deps.AuthorizationService.AuthorizeTaskItemInsertAndThrow(dto);
-                    }
-
                     poco = dto.Adapt<TaskItem>(Mapper.TaskItemDTOToEntityConfig());
                     await OnBeforeTaskItemInsert(poco, dto);
                     await dbSet.AddAsync(poco);
@@ -350,17 +481,36 @@ namespace TestApp.Business.Services
             return poco;
         }
 
+        private async Task AuthorizeTaskItemSaveAsync(TaskItemDTO dto, bool authorizeUpdate, bool authorizeInsert)
+        {
+            if (dto.Id > 0)
+            {
+                if (authorizeUpdate)
+                {
+                    await _deps.AuthorizationService.AuthorizeTaskItemUpdateAndThrow(dto);
+                }
+            }
+            else
+            {
+                if (authorizeInsert)
+                {
+                    await _deps.AuthorizationService.AuthorizeTaskItemInsertAndThrow(dto);
+                }
+            }
+        }
+
         /// <summary>
-        /// Lifecycle hook called before the TaskItemDTO is mapped to the entity.
-        /// Override this method to add custom validation or modify the DTO before mapping.
+        /// Lifecycle hook called before the TaskItemDTO is mapped to the entity. It is part of the
+        /// write. Put a refusal in ValidateTaskItemAsync and a change of the body in
+        /// NormalizeTaskItem, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="taskItemDTO">The DTO about to be mapped</param>
         protected virtual Task OnBeforeTaskItemIsMapped(TaskItemDTO taskItemDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before updating an existing TaskItem entity.
-        /// Override this method to add custom business logic during updates.
+        /// Lifecycle hook called before updating an existing TaskItem entity. It is part of the
+        /// write. Put a refusal in ValidateTaskItemAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="taskItem">The existing entity being updated</param>
@@ -368,8 +518,8 @@ namespace TestApp.Business.Services
         protected virtual Task OnBeforeTaskItemUpdate(TaskItem taskItem, TaskItemDTO taskItemDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before inserting a new TaskItem entity.
-        /// Override this method to add custom business logic during inserts.
+        /// Lifecycle hook called before inserting a new TaskItem entity. It is part of the
+        /// write. Put a refusal in ValidateTaskItemAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="taskItem">The new entity being inserted</param>

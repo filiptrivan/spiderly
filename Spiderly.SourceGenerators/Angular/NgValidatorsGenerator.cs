@@ -333,7 +333,7 @@ export class ValidatorServiceGenerated extends ValidatorAbstractService {
         {
             string ruleName = "emailAddressRule";
             parts.RuleStatements.Add($$"""
-            const {{ruleName}} = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+            const {{ruleName}} = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && !value.includes('..');
 """);
             parts.RuleNames.Add(ruleName);
             parts.TranslationTags.Add(TranslationTags.EmailAddress);

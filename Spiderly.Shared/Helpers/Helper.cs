@@ -4,10 +4,8 @@ using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Primitives;
 using MimeDetective;
 using Newtonsoft.Json.Linq;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Webp;
-using SixLabors.ImageSharp.Processing;
 using Spiderly.Shared.Exceptions;
+using Spiderly.Shared.Images;
 using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Globalization;
@@ -433,11 +431,11 @@ namespace Spiderly.Shared.Helpers
         /// </summary>
         /// <param name="originalImageStream">Original image stream</param>
         /// <param name="quality">Compression quality (1-100)</param>
-        /// <param name="newImageSize">New image size (optional)</param>
+        /// <param name="newImageSize">Bounds the image is resized to fit within, aspect ratio kept (optional)</param>
         /// <returns>Optimized image byte[]</returns>
         public static async Task<byte[]> OptimizeImage(
             Stream originalImageStream,
-            Size? newImageSize = null,
+            ImageSize? newImageSize = null,
             int quality = 85
         )
         {
@@ -452,45 +450,23 @@ namespace Spiderly.Shared.Helpers
         /// layout shift.
         /// </summary>
         /// <param name="originalImageStream">Original image stream</param>
-        /// <param name="newImageSize">New image size (optional)</param>
+        /// <param name="newImageSize">Bounds the image is resized to fit within, aspect ratio kept (optional)</param>
         /// <param name="quality">Compression quality (1-100)</param>
         /// <returns>Optimized image bytes plus the post-resize width and height in pixels</returns>
         public static async Task<(byte[] Bytes, int Width, int Height)> OptimizeImageWithDimensions(
             Stream originalImageStream,
-            Size? newImageSize = null,
+            ImageSize? newImageSize = null,
             int quality = 85
         )
         {
-            using (Image image = await Image.LoadAsync(originalImageStream))
-            {
-                // Don't separate Image resizing and optimizing, we always want resizing first, then optimizing.
-                if (newImageSize != null)
-                {
-                    image.Mutate(ctx => ctx
-                        .Resize(new ResizeOptions
-                        {
-                            Mode = ResizeMode.Max, // Fit within the bounds of maxWidth and maxHeight
-                            Size = newImageSize.Value
-                        })
-                    );
-                }
+            using LoadedImage image = ImageReader.Load(await ReadFromPositionAsync(originalImageStream));
 
-                int width = image.Width;
-                int height = image.Height;
+            // Resize first, then encode: the encode compresses the final pixels.
+            if (newImageSize != null)
+                image.ResizeToFit(newImageSize.Value);
 
-                using (MemoryStream outputStream = new())
-                {
-                    WebpEncoder encoder = new WebpEncoder
-                    {
-                        Quality = quality,
-                        FileFormat = WebpFileFormatType.Lossy
-                    };
-
-                    await image.SaveAsWebpAsync(outputStream, encoder);
-
-                    return (outputStream.ToArray(), width, height);
-                }
-            }
+            ImageSize size = image.Size;
+            return (await image.EncodeWebpAsync(quality), size.Width, size.Height);
         }
 
         public static async Task ValidateImageDimensions(
@@ -500,9 +476,9 @@ namespace Spiderly.Shared.Helpers
             IStringLocalizer? localizer = null
         )
         {
-            ImageInfo imageInfo = await Image.IdentifyAsync(imageStream);
-            int actualWidth = imageInfo.Width;
-            int actualHeight = imageInfo.Height;
+            ImageSize size = ImageReader.Identify(await ReadFromPositionAsync(imageStream)).Size;
+            int actualWidth = size.Width;
+            int actualHeight = size.Height;
 
             if (width > 0 && actualWidth != width)
                 throw new BusinessException(localizer?["ImageWidthMustBeExact", width, actualWidth]
@@ -511,6 +487,79 @@ namespace Spiderly.Shared.Helpers
             if (height > 0 && actualHeight != height)
                 throw new BusinessException(localizer?["ImageHeightMustBeExact", height, actualHeight]
                     ?? $"Image height must be exactly {height}px (current: {actualHeight}px).");
+        }
+
+        /// <summary>
+        /// The bytes from <paramref name="stream"/>'s position to its end. Unlike
+        /// <see cref="ReadAllBytesAsync"/> it never seeks, so a non-seekable stream reads as the image
+        /// library read it before <see cref="ImageReader"/>.
+        /// </summary>
+        private static async Task<byte[]> ReadFromPositionAsync(Stream stream)
+        {
+            using MemoryStream memoryStream = new();
+            await stream.CopyToAsync(memoryStream);
+            return memoryStream.ToArray();
+        }
+
+        /// <summary>
+        /// The field error key of the file a generated upload receives: a JSON Pointer to its multipart
+        /// field, <c>file</c>, as RFC 9457 points a field error at its place in the request.
+        /// </summary>
+        public const string UploadedFileFieldPointer = "/file";
+
+        /// <summary>
+        /// Runs a generated upload's file attributes on the posted file: its size against
+        /// <paramref name="maxFileSize"/>, then its declared type against <paramref name="allowedMimeTypes"/> and
+        /// its content against the declared type (<see cref="ValidateFileSignature"/>). A refusal throws
+        /// <see cref="SpiderlyValidationException"/> with the message under <see cref="UploadedFileFieldPointer"/>,
+        /// an HTTP 422, so a dry run and a real upload refuse a file with one answer, at its field.
+        /// <see cref="ValidateFileSize"/> and <see cref="ValidateFileSignature"/> keep their
+        /// <see cref="BusinessException"/> for an app's own upload code.
+        /// </summary>
+        public static Task ValidateUploadedFile(
+            IFormFile file,
+            int maxFileSize,
+            IReadOnlyCollection<string> allowedMimeTypes,
+            IStringLocalizer? localizer = null)
+        {
+            return RefuseAtUploadedFile(async () =>
+            {
+                ValidateFileSize(file.Length, maxFileSize, localizer);
+
+                using (Stream content = file.OpenReadStream())
+                {
+                    await ValidateFileSignature(content, file.ContentType, allowedMimeTypes, localizer);
+                }
+            });
+        }
+
+        /// <summary>
+        /// Runs a generated upload's <c>[ImageWidth]</c> and <c>[ImageHeight]</c> on the posted image
+        /// (<see cref="ValidateImageDimensions"/>). A refusal is a 422 at <see cref="UploadedFileFieldPointer"/>,
+        /// as <see cref="ValidateUploadedFile"/>'s is.
+        /// </summary>
+        public static Task ValidateUploadedImageDimensions(
+            Stream imageStream,
+            int width = 0,
+            int height = 0,
+            IStringLocalizer? localizer = null)
+        {
+            return RefuseAtUploadedFile(() => ValidateImageDimensions(imageStream, width, height, localizer));
+        }
+
+        private static async Task RefuseAtUploadedFile(Func<Task> check)
+        {
+            try
+            {
+                await check();
+            }
+            catch (BusinessException ex)
+            {
+                throw new SpiderlyValidationException(new Dictionary<string, string[]>
+                {
+                    [UploadedFileFieldPointer] = [ex.Message],
+                });
+            }
         }
 
         public static void ValidateFileSize(long fileSize, int maxFileSize, IStringLocalizer? localizer = null)
@@ -522,7 +571,7 @@ namespace Spiderly.Shared.Helpers
 
         /// <summary>
         /// SVG is special-cased throughout upload validation: it's the one image type with no magic
-        /// bytes (validated structurally as XML instead) and the one ImageSharp cannot decode
+        /// bytes (validated structurally as XML instead) and the one the image reader cannot decode
         /// (skips optimization). See <see cref="Attributes.Entity.AcceptedFileTypesAttribute"/>.
         /// </summary>
         private const string SvgMimeType = "image/svg+xml";
@@ -541,8 +590,8 @@ namespace Spiderly.Shared.Helpers
 
         /// <summary>
         /// True for content types the generated <c>OnBefore*IsUploaded</c> hook may route through
-        /// ImageSharp validation/optimization — raster <c>image/*</c> types only. SVG is an image
-        /// content type but a vector text format ImageSharp cannot decode; it must pass through raw
+        /// image validation/optimization — raster <c>image/*</c> types only. SVG is an image
+        /// content type but a vector text format the image reader cannot decode; it must pass through raw
         /// (its safety is enforced by <see cref="ValidateFileSignature"/>'s XML content validation).
         /// </summary>
         public static bool IsOptimizableImage(string contentType)

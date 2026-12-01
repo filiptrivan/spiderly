@@ -245,8 +245,9 @@ namespace TestApp.Business.Services
         #region Save
 
         /// <summary>
-        /// Saves a Banner entity and returns the complete MainUIFormDTO including all related collections.
-        /// Handles insert/update logic, many-to-many relationships, and ordered one-to-many collections.
+        /// Saves a Banner and returns the MainUIFormDTO with all related collections. It authorizes
+        /// first. Then it runs NormalizeAndValidateBannerSaveBodyAsync, and then
+        /// WriteBannerAndReturnMainUIFormDTO.
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity data and related selections</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
@@ -254,13 +255,74 @@ namespace TestApp.Business.Services
         /// <returns>BannerMainUIFormDTO with saved data and updated collections</returns>
         public virtual async Task<BannerMainUIFormDTO> SaveBannerAndReturnMainUIFormDTO(BannerSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
         {
-            new BannerSaveBodyDTOValidationRules().ValidateAndThrow(saveBodyDTO);
+            // A body with no BannerDTO reads nothing: the generated validators refuse it.
+            if (saveBodyDTO.BannerDTO != null)
+                await AuthorizeBannerSaveAsync(saveBodyDTO.BannerDTO, authorizeUpdate, authorizeInsert);
 
-            return await _deps.Context.WithTransactionAsync(async () =>
+            await NormalizeAndValidateBannerSaveBodyAsync(saveBodyDTO);
+
+            // A unique violation of the write answers as the validators do, checked again in a new scope.
+            return await UniqueViolation.WriteAsync(
+                () => WriteBannerAndReturnMainUIFormDTO(saveBodyDTO),
+                scoped => scoped.GetRequiredService<BannerServiceGenerated>().NormalizeAndValidateBannerSaveBodyAsync(saveBodyDTO),
+                _deps.ServiceProvider,
+                _deps.Localizer);
+        }
+
+        /// <summary>
+        /// A dry run of SaveBannerAndReturnMainUIFormDTO. It authorizes, normalizes and validates as
+        /// the save does, and then it stops. It opens no transaction and runs no write hook. A refusal
+        /// throws the same 422 that the save throws.
+        /// </summary>
+        /// <example>
+        /// await productService.DryRunSaveProductAsync(saveBodyDTO, authorizeUpdate: true, authorizeInsert: true);
+        /// </example>
+        public virtual async Task DryRunSaveBannerAsync(BannerSaveBodyDTO saveBodyDTO, bool authorizeUpdate, bool authorizeInsert)
+        {
+            if (saveBodyDTO.BannerDTO != null)
+                await AuthorizeBannerSaveAsync(saveBodyDTO.BannerDTO, authorizeUpdate, authorizeInsert);
+
+            await NormalizeAndValidateBannerSaveBodyAsync(saveBodyDTO);
+        }
+
+        /// <summary>
+        /// The Normalize and Validate steps of a save. It writes nothing. Normalize runs first, then the
+        /// generated validators, then ValidateBannerAsync. Validate runs only on a body that the
+        /// generated validators pass. A refusal throws a SpiderlyValidationException (a 422). Each error
+        /// is under its JSON Pointer into <paramref name="saveBodyDTO"/>.
+        /// </summary>
+        /// <example>
+        /// A custom save endpoint runs the same steps: authorize, then
+        /// await NormalizeAndValidateProductSaveBodyAsync(saveBodyDTO), then its own write.
+        /// </example>
+        public virtual async Task NormalizeAndValidateBannerSaveBodyAsync(BannerSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeBannerSaveBody(saveBodyDTO);
+
+            FieldErrors fieldErrors = new FieldErrors();
+            AddBannerGeneratedFieldErrors(saveBodyDTO, "", "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+
+            await AddBannerValidateFieldErrorsAsync(saveBodyDTO, "", fieldErrors);
+            fieldErrors.ThrowIfAny();
+        }
+
+        /// <summary>
+        /// The Write step of a save. It runs no Normalize and no Validate. Call it only after
+        /// authorization, with a body that NormalizeAndValidateBannerSaveBodyAsync passed.
+        /// </summary>
+        /// <example>
+        /// await NormalizeAndValidateProductSaveBodyAsync(saveBodyDTO);
+        /// ProductMainUIFormDTO saved = await WriteProductAndReturnMainUIFormDTO(saveBodyDTO);
+        /// </example>
+        public virtual async Task<BannerMainUIFormDTO> WriteBannerAndReturnMainUIFormDTO(BannerSaveBodyDTO saveBodyDTO)
+        {
+            return await UniqueViolation.WriteBodyAsync(nameof(Banner), () => _deps.Context.WithTransactionAsync(async () =>
             {
                 await OnBeforeSaveBannerAndReturnMainUIFormDTO(saveBodyDTO);
 
-                var savedDTO = await SaveBannerAndReturnDTO(saveBodyDTO.BannerDTO!, authorizeUpdate, authorizeInsert);
+                // The caller authorized the save, so the row write does not authorize again.
+                var savedDTO = await SaveBannerAndReturnDTO(saveBodyDTO.BannerDTO!, false, false);
 
 
 
@@ -278,15 +340,92 @@ namespace TestApp.Business.Services
                 await OnAfterSaveBannerAndReturnMainUIFormDTO(saveBodyDTO, result);
 
                 return result;
-            });
+            }));
         }
+
+        /// <summary>
+        /// Runs NormalizeBanner on the body. Then it stamps the order and the parent key of each
+        /// ordered item, and normalizes the item. So Validate sees the values that the write stores.
+        /// </summary>
+        public void NormalizeBannerSaveBody(BannerSaveBodyDTO saveBodyDTO)
+        {
+            NormalizeBanner(saveBodyDTO);
+
+        }
+
+        /// <summary>
+        /// Adds the refusals of the generated validators of the body at <paramref name="pointer"/>, of its
+        /// complex many-to-many rows, and of each of its ordered items. <paramref name="parentForeignKeyName"/>
+        /// names the key that a parent stamps at its write, so its refusal is not added. It is empty for a
+        /// body that is saved on its own.
+        /// </summary>
+        public void AddBannerGeneratedFieldErrors(BannerSaveBodyDTO saveBodyDTO, string pointer, string parentForeignKeyName, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, new BannerSaveBodyDTOValidationRules().Validate(saveBodyDTO));
+
+            if (saveBodyDTO.BannerDTO != null)
+            {
+                FluentValidation.Results.ValidationResult dtoResult = new BannerDTOValidationRules().Validate(saveBodyDTO.BannerDTO);
+                if (parentForeignKeyName.Length > 0)
+                    dtoResult.Errors.RemoveAll(x => x.PropertyName == parentForeignKeyName);
+                fieldErrors.Add(JsonPointer.Child(pointer, nameof(BannerSaveBodyDTO.BannerDTO)), dtoResult);
+            }
+
+
+        }
+
+        /// <summary>
+        /// Adds the refusals of ValidateBannerAsync for the body at <paramref name="pointer"/>, and
+        /// of the Validate of each ordered item.
+        /// </summary>
+        public async Task AddBannerValidateFieldErrorsAsync(BannerSaveBodyDTO saveBodyDTO, string pointer, FieldErrors fieldErrors)
+        {
+            fieldErrors.Add(pointer, await ValidateBannerAsync(saveBodyDTO));
+
+        }
+
+        /// <summary>
+        /// The Normalize step of a Banner save. Override it to change the body in memory before it
+        /// is validated and written. It runs in a save and in a dry run. It must not read or write the
+        /// database or the network. A [Required] field that the server fills is set here.
+        /// </summary>
+        /// <example>
+        /// protected override void NormalizeProduct(ProductSaveBodyDTO saveBodyDTO)
+        /// {
+        ///     saveBodyDTO.ProductDTO.Code = saveBodyDTO.ProductDTO.Code?.Trim().ToUpperInvariant();
+        /// }
+        /// </example>
+        /// <param name="saveBodyDTO">The SaveBodyDTO to normalize in place</param>
+        protected virtual void NormalizeBanner(BannerSaveBodyDTO saveBodyDTO) { }
+
+        /// <summary>
+        /// The Validate step of a Banner save. Override it to refuse a body, for example a value
+        /// that another row holds. It runs in a save and in a dry run, after Normalize and after the
+        /// generated validators pass. It may read the database and the network, and it never writes.
+        /// Return each refusal under a JSON Pointer into <paramref name="saveBodyDTO"/>, for example
+        /// <c>/bannerDTO/name</c>. The save answers them as a 422.
+        /// </summary>
+        /// <example>
+        /// protected override async Task&lt;FieldErrors&gt; ValidateProductAsync(ProductSaveBodyDTO saveBodyDTO)
+        /// {
+        ///     FieldErrors fieldErrors = new();
+        ///     bool codeIsTaken = await _deps.Context.DbSet&lt;Product&gt;()
+        ///         .AnyAsync(x => x.Code == saveBodyDTO.ProductDTO.Code &amp;&amp; x.Id != saveBodyDTO.ProductDTO.Id);
+        ///     if (codeIsTaken)
+        ///         fieldErrors.Add("/productDTO/code", "Another product holds this code.");
+        ///     return fieldErrors;
+        /// }
+        /// </example>
+        /// <param name="saveBodyDTO">The normalized SaveBodyDTO</param>
+        protected virtual Task<FieldErrors> ValidateBannerAsync(BannerSaveBodyDTO saveBodyDTO) => Task.FromResult(new FieldErrors());
 
 
 
 
         /// <summary>
-        /// Lifecycle hook called before saving Banner with MainUIFormDTO.
-        /// Override this method to add custom validation or modify the SaveBodyDTO.
+        /// Lifecycle hook called before saving Banner with MainUIFormDTO. It is part of the write.
+        /// Put a refusal in ValidateBannerAsync and a change of the body in
+        /// NormalizeBanner, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="saveBodyDTO">The SaveBodyDTO containing entity and related data</param>
@@ -348,13 +487,10 @@ namespace TestApp.Business.Services
                 await OnBeforeBannerIsMapped(dto);
                 DbSet<Banner> dbSet = _deps.Context.DbSet<Banner>();
 
+                await AuthorizeBannerSaveAsync(dto, authorizeUpdate, authorizeInsert);
+
                 if (dto.Id > 0)
                 {
-                    if (authorizeUpdate)
-                    {
-                        await _deps.AuthorizationService.AuthorizeBannerUpdateAndThrow(dto);
-                    }
-
                     poco = await GetInstanceAsync<Banner, long>(dto.Id, dto.Version);
                     await OnBeforeBannerUpdate(poco, dto);
                     dto.Adapt(poco, Mapper.BannerDTOToEntityConfig());
@@ -362,11 +498,6 @@ namespace TestApp.Business.Services
                 }
                 else
                 {
-                    if (authorizeInsert)
-                    {
-                        await _deps.AuthorizationService.AuthorizeBannerInsertAndThrow(dto);
-                    }
-
                     poco = dto.Adapt<Banner>(Mapper.BannerDTOToEntityConfig());
                     await OnBeforeBannerInsert(poco, dto);
                     await dbSet.AddAsync(poco);
@@ -407,17 +538,36 @@ namespace TestApp.Business.Services
             return poco;
         }
 
+        private async Task AuthorizeBannerSaveAsync(BannerDTO dto, bool authorizeUpdate, bool authorizeInsert)
+        {
+            if (dto.Id > 0)
+            {
+                if (authorizeUpdate)
+                {
+                    await _deps.AuthorizationService.AuthorizeBannerUpdateAndThrow(dto);
+                }
+            }
+            else
+            {
+                if (authorizeInsert)
+                {
+                    await _deps.AuthorizationService.AuthorizeBannerInsertAndThrow(dto);
+                }
+            }
+        }
+
         /// <summary>
-        /// Lifecycle hook called before the BannerDTO is mapped to the entity.
-        /// Override this method to add custom validation or modify the DTO before mapping.
+        /// Lifecycle hook called before the BannerDTO is mapped to the entity. It is part of the
+        /// write. Put a refusal in ValidateBannerAsync and a change of the body in
+        /// NormalizeBanner, so a dry run sees both.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="bannerDTO">The DTO about to be mapped</param>
         protected virtual Task OnBeforeBannerIsMapped(BannerDTO bannerDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before updating an existing Banner entity.
-        /// Override this method to add custom business logic during updates.
+        /// Lifecycle hook called before updating an existing Banner entity. It is part of the
+        /// write. Put a refusal in ValidateBannerAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="banner">The existing entity being updated</param>
@@ -425,8 +575,8 @@ namespace TestApp.Business.Services
         protected virtual Task OnBeforeBannerUpdate(Banner banner, BannerDTO bannerDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before inserting a new Banner entity.
-        /// Override this method to add custom business logic during inserts.
+        /// Lifecycle hook called before inserting a new Banner entity. It is part of the
+        /// write. Put a refusal in ValidateBannerAsync, so a dry run sees it.
         /// This method runs inside a database transaction.
         /// </summary>
         /// <param name="banner">The new entity being inserted</param>
@@ -440,8 +590,9 @@ namespace TestApp.Business.Services
         /// <param name="file">The file to upload</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
         /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <returns>The filename in storage</returns>
-        public virtual async Task<string> UploadSnapshottedUrlForBanner(IFormFile file, bool authorizeUpdate, bool authorizeInsert)
+        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageForSnapshottedUrlOfBanner</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
+        /// <returns>The filename in storage, or an empty string for a dry run</returns>
+        public virtual async Task<string> UploadSnapshottedUrlForBanner(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
             long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
 
@@ -456,18 +607,23 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeSnapshottedUrlForBannerInsertAndThrow();
             }
 
-            Helper.ValidateFileSize(file.Length, 20000000, _deps.Localizer);
-
-            using (Stream signatureStream = file.OpenReadStream())
-            {
-                await Helper.ValidateFileSignature(signatureStream, file.ContentType, new[] { "image/*" }, _deps.Localizer);
-            }
+            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
-            string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForSnapshottedUrlOfBanner(id) : string.Empty;
 
             using (Stream stream = file.OpenReadStream())
             {
+                if (dryRun)
+                {
+                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
+                    if (Helper.IsOptimizableImage(file.ContentType))
+                        await ValidateImageForSnapshottedUrlOfBanner(stream, file, id);
+
+                    return string.Empty;
+                }
+
                 byte[] byteArray = await OnBeforeSnapshottedUrlBlobForBannerIsUploaded(stream, file, id);
+
+                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForSnapshottedUrlOfBanner(id) : string.Empty;
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
@@ -498,8 +654,8 @@ namespace TestApp.Business.Services
         public virtual Task<string> GetBlobDescriptiveNameForSnapshottedUrlOfBanner(long id) => Task.FromResult(string.Empty);
 
         /// <summary>
-        /// Lifecycle hook called before blob upload is authorized.
-        /// Override this to add custom validation logic before authorization.
+        /// Lifecycle hook called before blob upload is authorized. It sees only the file: a refusal of the
+        /// Banner it belongs to goes in ValidateBannerAsync, which the save runs.
         /// </summary>
         /// <param name="file">The file being uploaded</param>
         /// <param name="id">The entity ID</param>
@@ -515,7 +671,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeSnapshottedUrlBlobForBannerIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through ImageSharp, it passes through raw
+            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForSnapshottedUrlOfBanner(stream, file, id);
                 stream.Position = 0;
@@ -556,8 +712,9 @@ namespace TestApp.Business.Services
         /// <param name="file">The file to upload</param>
         /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
         /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <returns>The filename in storage</returns>
-        public virtual async Task<string> UploadLogoUrlForBanner(IFormFile file, bool authorizeUpdate, bool authorizeInsert)
+        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageForLogoUrlOfBanner</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
+        /// <returns>The filename in storage, or an empty string for a dry run</returns>
+        public virtual async Task<string> UploadLogoUrlForBanner(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
             long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
 
@@ -572,18 +729,23 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeLogoUrlForBannerInsertAndThrow();
             }
 
-            Helper.ValidateFileSize(file.Length, 20000000, _deps.Localizer);
-
-            using (Stream signatureStream = file.OpenReadStream())
-            {
-                await Helper.ValidateFileSignature(signatureStream, file.ContentType, new[] { "image/*" }, _deps.Localizer);
-            }
+            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
-            string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForLogoUrlOfBanner(id) : string.Empty;
 
             using (Stream stream = file.OpenReadStream())
             {
+                if (dryRun)
+                {
+                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
+                    if (Helper.IsOptimizableImage(file.ContentType))
+                        await ValidateImageForLogoUrlOfBanner(stream, file, id);
+
+                    return string.Empty;
+                }
+
                 byte[] byteArray = await OnBeforeLogoUrlBlobForBannerIsUploaded(stream, file, id);
+
+                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForLogoUrlOfBanner(id) : string.Empty;
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
@@ -614,8 +776,8 @@ namespace TestApp.Business.Services
         public virtual Task<string> GetBlobDescriptiveNameForLogoUrlOfBanner(long id) => Task.FromResult(string.Empty);
 
         /// <summary>
-        /// Lifecycle hook called before blob upload is authorized.
-        /// Override this to add custom validation logic before authorization.
+        /// Lifecycle hook called before blob upload is authorized. It sees only the file: a refusal of the
+        /// Banner it belongs to goes in ValidateBannerAsync, which the save runs.
         /// </summary>
         /// <param name="file">The file being uploaded</param>
         /// <param name="id">The entity ID</param>
@@ -631,7 +793,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeLogoUrlBlobForBannerIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through ImageSharp, it passes through raw
+            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForLogoUrlOfBanner(stream, file, id);
                 stream.Position = 0;

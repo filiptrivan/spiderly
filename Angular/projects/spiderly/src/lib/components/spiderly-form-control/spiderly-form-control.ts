@@ -31,6 +31,7 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
   public parentClassName: string;
   public type: string; // number, Date, string, Namebook[], number[]...
   private _spiderlyValidator: SpiderlyValidatorFn | null;
+  private readonly hosts = new Set<HTMLElement>();
 
   constructor(
     value: any,
@@ -45,6 +46,27 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
   override getRawValue(): T {
     // Doing this because .value gets only not disabled values
     return super.getRawValue() as T;
+  }
+
+  /** @internal A Spiderly control component (`BaseControl`) that renders this control registers its element. */
+  attachHost(host: HTMLElement): void {
+    this.hosts.add(host);
+  }
+
+  /** @internal */
+  detachHost(host: HTMLElement): void {
+    this.hosts.delete(host);
+  }
+
+  /**
+   * The element of the Spiderly control component that shows this control on the page, or null
+   * when none does. A component in a hidden tab or a closed panel has no layout box, so it does not count.
+   */
+  get hostOnScreen(): HTMLElement | null {
+    for (const host of this.hosts) {
+      if (host.getClientRects().length > 0) return host;
+    }
+    return null;
   }
 
   public override get validator(): SpiderlyValidatorFn | null {

@@ -121,6 +121,8 @@ namespace {{appName}}.Shared.FluentValidation
   "Title": "Title",
   "TwoDifferentIpAddressesRefreshException": "You can't use the application with two different IP addresses at the same time, please login again.",
   "UnauthorizedAccessExceptionMessage": "You don't have the necessary rights to perform the operation.",
+  "UniqueConstraintException": "A record with this value already exists.",
+  "UniqueValueTaken": "This value is already taken.",
   "UserDisplayName": "User",
   "UserId": "User",
   "UserList": "Users",
@@ -138,7 +140,7 @@ namespace {{appName}}.Shared.FluentValidation
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

@@ -39,7 +39,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DOTNET_VERSION: "9.0.x"
+  DOTNET_VERSION: "10.0.x"
   TEST_APP_NAME: "TestApp"
 
 jobs:

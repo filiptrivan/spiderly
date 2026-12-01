@@ -69,10 +69,12 @@ public class ProductService : ProductServiceGenerated
 {
     public ProductService(EntityServiceDependencies deps) : base(deps) { }
 
-    protected override async Task OnBeforeSaveProductAndReturnSaveBodyDTO(ProductSaveBodyDTO dto)
+    protected override Task<FieldErrors> ValidateProductAsync(ProductSaveBodyDTO saveBodyDTO)
     {
-        if (dto.Price < 0)
-            throw new BusinessException(_localizer["PriceCannotBeNegative"]);
+        FieldErrors fieldErrors = new();
+        if (saveBodyDTO.ProductDTO.Price < 0)
+            fieldErrors.Add("/productDTO/price", _localizer["PriceCannotBeNegative"]);
+        return Task.FromResult(fieldErrors);
     }
 }
 ```

@@ -1,0 +1,22 @@
+// Renovate keeps the .NET pins current. The shared preset holds the rules, and this file adds
+// Spiderly's managers. .github/workflows/renovate.yml runs it.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["github>filiptrivan/ci-workflows//renovate/dotnet.json5"],
+  // nuget: the SDK in global.json and Directory.Packages.props. custom.regex: the dotnet-ef pin below.
+  enabledManagers: ["nuget", "custom.regex"],
+  // The eval fixture is a frozen app, so an eval run gives the same result after an update.
+  ignorePaths: ["**/node_modules/**", "tools/agent-evals/fixtures/**"],
+  customManagers: [
+    {
+      // CI installs dotnet-ef with a version on its command line, which no manager reads.
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/ci\\.yml$/"],
+      matchStrings: ["dotnet tool install --global (?<depName>dotnet-ef) --version (?<currentValue>\\S+)"],
+      datasourceTemplate: "nuget",
+      // NuGet versioning reads a bare "9.0.1" as "9.0.1 or later", and so proposed no update (a dry
+      // run, 2026-11-30). The command installs exactly that version.
+      versioningTemplate: "semver",
+    },
+  ],
+}

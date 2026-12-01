@@ -69,7 +69,7 @@ Fill every section, one or two sentences each — prose only, no code snippet (t
 <what Spiderly could add: a new hook, attribute, generator option, ...>
 
 ### Context
-Spiderly version: <from the consumer's package.json / .csproj>. Project type: <e.g. .NET 9 + Angular 19>. (No proprietary code included.)
+Spiderly version: <from the consumer's package.json / .csproj>. Project type: <e.g. .NET 10 + Angular 19>. (No proprietary code included.)
 ```
 
 ## Sanitize — this is a public repo

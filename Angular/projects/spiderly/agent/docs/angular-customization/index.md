@@ -60,6 +60,10 @@ BaseFormComponent<TMainUIForm, TSaveBody>  (Spiderly library)
 6.   → onAfterSaveRequest()
 7.   → Success toast + reroute
 8.   → onAfterSave()
+   On a 422 validation_failed: baseFormService.showFieldErrors() puts each field error under the
+   Spiderly control component at its JSON Pointer, and focuses the first. The toast shows each
+   other error with its own message (FieldErrors). A custom save calls
+   showFieldErrors(formGroup, error) in its own error callback.
 ```
 
 ### Overridable Hooks

@@ -47,6 +47,10 @@ namespace Spiderly.Shared.Exceptions
         {
             httpContext.Response.ContentType = "application/json";
 
+            // A unique violation that no generated save turned into its validator's answer is the same 422.
+            if (ex is DbUpdateException uniqueEx && UniqueViolation.Is(uniqueEx))
+                ex = UniqueViolation.ToValidationException(uniqueEx, _localizer);
+
             string? exceptionString = _env.IsDevelopment() ? ex.ToString() : null;
             long? principalId = _principalAccessor.Current.PrincipalId;
 
@@ -69,10 +73,13 @@ namespace Spiderly.Shared.Exceptions
                 {
                     Message = _localizer["ValidationFailed"],
                     ErrorCode = ApiErrorCodes.ValidationFailed,
+                    // A FluentValidation key is a pointer into the object that was validated. For a generated
+                    // save that is the request body; for a direct ValidateAndThrow(dto) it is that DTO.
+                    // A key that a generated save builds through FieldErrors always points into the body.
                     FieldErrors = ex is SpiderlyValidationException sve
                         ? sve.Errors
                         : ((ValidationException)ex).Errors
-                            .GroupBy(f => f.PropertyName)
+                            .GroupBy(f => JsonPointer.FromPropertyPath(f.PropertyName))
                             .ToDictionary(g => g.Key, g => g.Select(f => f.ErrorMessage).ToArray()),
                 };
                 logException = false;
@@ -133,10 +140,9 @@ namespace Spiderly.Shared.Exceptions
             {
                 httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
                 // Exhaustive on the codes GetDbConstraintErrorCode returns — a future code falls to the
-                // generic message rather than being silently mislabeled as a unique-constraint violation.
+                // generic message rather than being silently mislabeled as a foreign-key violation.
                 string constraintMessageKey = constraintCode switch
                 {
-                    ApiErrorCodes.UniqueViolation => "UniqueConstraintException",
                     ApiErrorCodes.ForeignKeyViolation => "ForeignKeyConstraintException",
                     _ => "GlobalError",
                 };
@@ -151,8 +157,9 @@ namespace Spiderly.Shared.Exceptions
             {
                 httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
                 body = new ApiErrorDTO { Message = _localizer["GlobalError"] };
-                // Error-level log + the framework's exception diagnostic are the alerting surface — an error
-                // tracker (e.g. Sentry.AspNetCore) captures both without any Spiderly seam.
+                // This Error-level log is the alerting surface: an error tracker (e.g. Sentry.AspNetCore) captures
+                // it without any Spiderly seam. The framework's own exception log is not one: from ASP.NET Core 10,
+                // a handler that returns true suppresses it.
                 logException = true;
             }
 

@@ -14,7 +14,7 @@ namespace Spiderly.Shared.Attributes.Entity
     /// <br/>— Extension entries (<c>".pdf"</c> — leading dot, no '/') only widen the UI file picker;
     /// the server validates the MIME entries, so always pair an extension with its MIME type.
     /// <br/>— <c>"image/svg+xml"</c> is validated structurally (XML with an <c>&lt;svg&gt;</c> root,
-    /// active content rejected) since SVG has no magic bytes, and is uploaded as-is (no ImageSharp
+    /// active content rejected) since SVG has no magic bytes, and is uploaded as-is (no image
     /// optimization).
     /// <br/><br/>
     /// <b>Example:</b>
