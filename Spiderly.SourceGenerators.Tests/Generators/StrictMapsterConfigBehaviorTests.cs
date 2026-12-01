@@ -13,8 +13,35 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 //    .Map on an already-mapped member is a no-op) and .Ignore beats an earlier .Map.
 //
 // If a Mapster upgrade changes any of these, this file fails instead of the docs silently lying.
-public class StrictMapsterConfigBehaviorTests
+//
+// Every new TypeAdapterConfig shares its default rules' strategy lists (measured on Mapster 7.4.0).
+// So NewStrictConfig strips flattening from each config the process makes after it. Each test
+// puts the lists back when it ends, so the default-config test does not depend on test order:
+// CI run 46539317622 ran it after a strict test, and it failed.
+public class StrictMapsterConfigBehaviorTests : IDisposable
 {
+    private readonly List<Action> _restoreSharedStrategies = new();
+
+    public StrictMapsterConfigBehaviorTests()
+    {
+        foreach (TypeAdapterRule rule in new TypeAdapterConfig().Rules)
+        {
+            var strategies = rule.Settings.ValueAccessingStrategies;
+            var saved = strategies.ToList();
+            _restoreSharedStrategies.Add(() =>
+            {
+                strategies.Clear();
+                strategies.AddRange(saved);
+            });
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (Action restore in _restoreSharedStrategies)
+            restore();
+    }
+
     private class Nav
     {
         public bool IsBulky { get; set; }
