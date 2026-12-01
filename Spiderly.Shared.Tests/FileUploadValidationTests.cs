@@ -248,6 +248,35 @@ namespace Spiderly.Shared.Tests
                 Helper.ValidateImageDimensions(content, width: 5, height: 5));
         }
 
+        private const string ImageCannotBeReadText = "The image cannot be read. The file may be damaged or cut off.";
+
+        // Its magic bytes are good, so ValidateFileSignature passes it; the image reader refuses it.
+        private static byte[] CutOffPng() => ImageReaderTests.Fixture("six-by-four.png")[..20];
+
+        [Fact]
+        public async Task Cut_off_image_is_rejected_by_the_dimension_check_with_business_exception()
+        {
+            using MemoryStream content = new(CutOffPng());
+
+            BusinessException ex = await Assert.ThrowsAsync<BusinessException>(() =>
+                Helper.ValidateImageDimensions(content, width: 6));
+
+            Assert.Equal(ImageCannotBeReadText, ex.Message);
+            Assert.IsType<ImageRefusedException>(ex.InnerException);
+        }
+
+        [Fact]
+        public async Task Cut_off_image_is_rejected_by_the_optimization_with_business_exception()
+        {
+            using MemoryStream content = new(CutOffPng());
+
+            BusinessException ex = await Assert.ThrowsAsync<BusinessException>(() =>
+                Helper.OptimizeImageWithDimensions(content));
+
+            Assert.Equal(ImageCannotBeReadText, ex.Message);
+            Assert.IsType<ImageRefusedException>(ex.InnerException);
+        }
+
         //#endregion
 
         //#region A generated upload's refusal is a field error at /file
@@ -292,6 +321,17 @@ namespace Spiderly.Shared.Tests
                 Helper.ValidateUploadedImageDimensions(content, width: 5, height: 5));
 
             Assert.Equal(["/file"], ex.Errors.Keys);
+        }
+
+        [Fact]
+        public async Task Cut_off_uploaded_image_is_a_field_error_at_the_file_in_the_dimension_check()
+        {
+            using MemoryStream content = new(CutOffPng());
+
+            SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
+                Helper.ValidateUploadedImageDimensions(content, width: 6));
+
+            Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
         }
 
         //#endregion
