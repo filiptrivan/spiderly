@@ -2,6 +2,7 @@ using System;
 using Spiderly.Shared.Authorization;
 using FluentValidation;
 using Microsoft.Data.SqlClient;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
@@ -78,6 +79,10 @@ namespace Spiderly.Shared.Exceptions
                 return ApiErrorCodes.ForeignKeyViolation;
 
             if (exception.InnerException is SqlException { Number: sqlServerForeignKey })
+                return ApiErrorCodes.ForeignKeyViolation;
+
+            // SQLITE_CONSTRAINT_FOREIGNKEY (787), the SQLite counterpart of the codes above.
+            if (exception.InnerException is SqliteException { SqliteExtendedErrorCode: 787 })
                 return ApiErrorCodes.ForeignKeyViolation;
 
             return null;
