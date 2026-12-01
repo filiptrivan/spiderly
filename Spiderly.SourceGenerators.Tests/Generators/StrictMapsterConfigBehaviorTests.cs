@@ -1,3 +1,4 @@
+using System.Reflection;
 using Mapster;
 
 namespace Spiderly.SourceGenerators.Tests.Generators;
@@ -14,40 +15,16 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 //
 // If a Mapster upgrade changes any of these, this file fails instead of the docs silently lying.
 //
-// Every new TypeAdapterConfig shares its default rules' strategy lists (measured on Mapster 7.4.0).
-// So NewStrictConfig strips flattening from each config the process makes after it. Each test
-// puts the lists back when it ends, so the default-config test does not depend on test order:
-// CI run 46539317622 ran it after a strict test, and it failed. Runtime harness tests run the generated
-// Mapper, which strips flattening and never puts it back, so this class starts from the default captured
-// by MapsterDefaultRules (before any such test in the collection runs) rather than from whatever is left.
-[Collection(MapsterGlobalRulesCollection.Name)]
-public class StrictMapsterConfigBehaviorTests : IDisposable
+// Every new TypeAdapterConfig shares its template rules, and so their strategy lists, with
+// TypeAdapterConfig.RulesTemplate (measured on Mapster 7.4.0). So NewStrictConfig strips
+// flattening from each config the process makes after it, and it never puts it back. The
+// generated Mappers do the same strip: the runtime tests (SaveStepsRuntimeTests,
+// UniqueViolationRuntimeTests) run them in this process, in parallel with this class. CI runs
+// 46539317622 and 46557005828 ran the default-config test after such a strip, and it failed.
+// So the default-config test builds its config from a new copy of Mapster's own rule template,
+// which no strip has touched.
+public class StrictMapsterConfigBehaviorTests
 {
-    private readonly List<Action> _restoreSharedStrategies = new();
-
-    public StrictMapsterConfigBehaviorTests(MapsterDefaultRules defaults)
-    {
-        List<TypeAdapterRule> rules = new TypeAdapterConfig().Rules.ToList();
-        for (int i = 0; i < rules.Count; i++)
-        {
-            var strategies = rules[i].Settings.ValueAccessingStrategies;
-            strategies.Clear();
-            strategies.AddRange(defaults.Strategies[i]);
-            var saved = strategies.ToList();
-            _restoreSharedStrategies.Add(() =>
-            {
-                strategies.Clear();
-                strategies.AddRange(saved);
-            });
-        }
-    }
-
-    public void Dispose()
-    {
-        foreach (Action restore in _restoreSharedStrategies)
-            restore();
-    }
-
     private class Nav
     {
         public bool IsBulky { get; set; }
@@ -85,6 +62,22 @@ public class StrictMapsterConfigBehaviorTests : IDisposable
         return config;
     }
 
+    // A config whose template rules are Mapster's own defaults, built new by Mapster's private
+    // CreateRuleTemplate, so a strip on the shared RulesTemplate does not reach it.
+    private static TypeAdapterConfig NewConfigFromPristineTemplate()
+    {
+        MethodInfo createRuleTemplate = typeof(TypeAdapterConfig).GetMethod(
+            "CreateRuleTemplate", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException(
+                "Mapster no longer has TypeAdapterConfig.CreateRuleTemplate: find its new rule template.");
+        var pristineRules = (List<TypeAdapterRule>)createRuleTemplate.Invoke(null, null)!;
+
+        TypeAdapterConfig config = new();
+        config.Rules.RemoveAll(rule => TypeAdapterConfig.RulesTemplate.Contains(rule));
+        config.Rules.InsertRange(0, pristineRules);
+        return config;
+    }
+
     [Fact]
     public void StrictConfig_DoesNotFlatten_ButKeepsExactNameAndExplicitMaps()
     {
@@ -103,7 +96,7 @@ public class StrictMapsterConfigBehaviorTests : IDisposable
     [Fact]
     public void DefaultConfig_StillFlattens_SoStrippingStaysNecessary()
     {
-        TypeAdapterConfig config = new();
+        TypeAdapterConfig config = NewConfigFromPristineTemplate();
         config.NewConfig<Src, Dst>();
 
         Dst dst = new Src { Nav = new Nav { IsBulky = true } }.Adapt<Dst>(config);
