@@ -68,6 +68,7 @@ HTTP/1.1 422 Unprocessable Entity
 - Find each client that reads a 409 or `unique_violation` after a save. Make it read a 422 `validation_failed`, and take the message from `fieldErrors`.
 - Translate the new `UniqueValueTaken` message in each file of a language other than English. Until then, its English text shows ([Translation](/docs/translation)).
 - For a clear message, refuse the clash in `Validate{Entity}Async` (section 4). Then a clash in a race gets the same response as a plain clash.
+- Mark each unique column that the client never sends, for example a key that the write derives from another property, with `[DerivedFrom(nameof(Source))]`. Then its error points at the source field ([Exceptions](/docs/exceptions#a-unique-violation-answers-422)).
 
 ## 2. Field error keys are JSON Pointers
 

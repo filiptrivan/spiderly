@@ -95,7 +95,10 @@ protected override async Task<FieldErrors> ValidateProductAsync(ProductSaveBodyD
     bool codeIsTaken = await _deps.Context.DbSet<Product>()
         .AnyAsync(x => x.Code == saveBodyDTO.ProductDTO.Code && x.Id != saveBodyDTO.ProductDTO.Id);
     if (codeIsTaken)
-        fieldErrors.Add("/productDTO/code", "Another product holds this code.");
+    {
+        string productPointer = JsonPointer.Child("", nameof(ProductSaveBodyDTO.ProductDTO));
+        fieldErrors.Add(JsonPointer.Child(productPointer, nameof(ProductDTO.Code)), "Another product holds this code.");
+    }
 
     return fieldErrors;
 }
@@ -652,13 +655,17 @@ await _context.WithTransactionAsync(async () =>
 
 | Type | HTTP Status | When to Use |
 |---|---|---|
-| `BusinessException(message)` | 400 | Validation the user can trigger through normal UI usage |
+| `FieldErrors` from `Validate{Entity}Async` | 422 | A refusal of a save body: each error under the pointer of its field |
+| `SpiderlyValidationException` (`fieldErrors.ThrowIfAny()`) | 422 | A refusal of a field outside a generated save, for example in a custom action |
+| `BusinessException(message)` | 400 | A refusal that belongs to no field, for example a state change that is not allowed |
 | `SecurityViolationException()` | 403 | Impossible conditions, tampering, unauthorized access |
 
 ```csharp
-throw new BusinessException("Sale price must be less than regular price.");
+throw new BusinessException("A shipped order cannot be cancelled.");
 throw new SecurityViolationException(); // Logs detailed message server-side, returns generic error to client
 ```
+
+The [Exceptions](/docs/exceptions) page lists each status.
 
 ## Controlling the clock
 
