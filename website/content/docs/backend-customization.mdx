@@ -655,9 +655,9 @@ await _context.WithTransactionAsync(async () =>
 
 | Type | HTTP Status | When to Use |
 |---|---|---|
-| `FieldErrors` from `Validate{Entity}Async` | 422 | A refusal of a save body: each error under the pointer of its field |
-| `SpiderlyValidationException` (`fieldErrors.ThrowIfAny()`) | 422 | A refusal of a field outside a generated save, for example in a custom action |
-| `BusinessException(message)` | 400 | A refusal that belongs to no field, for example a state change that is not allowed |
+| `FieldErrors` from `Validate{Entity}Async` | 422 | Refuse a save body, with each error under the pointer of its field |
+| `SpiderlyValidationException` (`fieldErrors.ThrowIfAny()`) | 422 | Refuse a field outside a generated save, for example in a custom action |
+| `BusinessException(message)` | 400 | Refuse with one message that belongs to no field, for example a state change that is not allowed |
 | `SecurityViolationException()` | 403 | Impossible conditions, tampering, unauthorized access |
 
 ```csharp

@@ -46,7 +46,7 @@ throw new BusinessException("A shipped order cannot be cancelled.");
 
 Always returns `400 Bad Request`. Use a different exception type if you need a different status — that's the whole point of semantic exceptions.
 
-Do not throw it to refuse the body of a generated save, and do not throw it from a write hook such as `OnBeforeProductInsert`. Return the refusal from `Validate{Entity}Async` under the pointer of its field ([Save Operation Hooks](/docs/backend-customization#save-operation-hooks)). Then the admin shows it at the field, and a dry run shows it too.
+Do not throw it to refuse the body of a generated save. Do not throw it from a write hook such as `OnBeforeProductInsert`. Return each error from `Validate{Entity}Async` under the pointer of its field ([Save Operation Hooks](/docs/backend-customization#save-operation-hooks)). Then the admin shows it at the field, and a dry run shows it too.
 
 ## ExpiredVerificationException
 
@@ -93,7 +93,7 @@ The handler recognises the unique and foreign-key violations of Postgres, SQL Se
 | ---------- | -------------- | --------------------- | ----------------------------------------------- |
 | Postgres   | `23505`        | Unique violation      | 422 `validation_failed`, a field error          |
 | SQL Server | `2627`, `2601` | Unique violation      | 422 `validation_failed`, a field error          |
-| SQLite     | `2067`, `1555` | Unique violation      | 422 `validation_failed`, a field error          |
+| SQLite     | `2067`, `1555` | Unique or primary key | 422 `validation_failed`, a field error          |
 | Postgres   | `23503`        | Foreign-key violation | 409 `foreign_key_violation`, `ForeignKeyConstraintException` |
 | SQL Server | `547`          | Foreign-key violation | 409 `foreign_key_violation`, `ForeignKeyConstraintException` |
 
@@ -103,9 +103,9 @@ A unique violation answers as its validator does, as a 422 `validation_failed` w
 
 - When `Validate{Entity}Async` refuses the body, the response is that refusal. So a clash in a race gets the same answer as a plain clash.
 - When it does not refuse, Spiderly finds the violated index in the EF model. It puts the message `UniqueValueTaken` under the pointer of each field of the index, for example `/bookDTO/isbn`.
-- When the model does not hold the index, the message is the generic `UniqueConstraintException`, under the empty pointer `""` (the whole body).
+- Else the message is the generic `UniqueConstraintException`, under the empty pointer `""` (the whole body).
 
-A unique violation that no generated save caught, for example from your own `SaveChangesAsync`, also answers 422. Its message is the generic `UniqueConstraintException` under the empty pointer `""`.
+The generic message comes in three cases. The model does not hold the index. The failed row is of another entity than the body, for example a row that a write hook adds. Or no generated save caught the violation, for example your own `SaveChangesAsync`.
 
 A column that the client never sends has no field in the body. For example, the write fills it from another property. Mark it with `[DerivedFrom(nameof(Source))]`. Then a unique violation on it points at the source field, which the client sent:
 
@@ -122,7 +122,7 @@ public class Book : BusinessObject<long>
 
 ### A foreign-key violation answers 409
 
-A foreign-key violation answers `409 Conflict` with `errorCode: "foreign_key_violation"` and the localized `ForeignKeyConstraintException` message. Other `DbUpdateException` instances fall through to the generic 500 handler. `DbUpdateConcurrencyException` is handled separately: a 409 with the `ConcurrencyException` message.
+A foreign-key violation answers `409 Conflict` with `errorCode: "foreign_key_violation"` and the localized `ForeignKeyConstraintException` message. Other `DbUpdateException` instances fall through to the generic 500 handler. The handler answers a `DbUpdateConcurrencyException` with a 409 and the `ConcurrencyException` message.
 
 ## Unhandled Exceptions
 
@@ -158,7 +158,7 @@ webBuilder.UseSentry(options =>
 
 ## How errors surface in the admin UI
 
-The Angular admin handles failed requests globally — there is no per-call error wiring. An HTTP-error interceptor shows the right toast and **rethrows**, so calling code only ever runs its success path:
+The Angular admin handles failed requests globally — there is no per-call error wiring. An HTTP-error interceptor shows the right toast and **rethrows**, so calling code only ever runs its success path. A `422` is the one exception, below:
 
 | Response                      | What the user sees                                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -170,6 +170,6 @@ The Angular admin handles failed requests globally — there is no per-call erro
 | `422`                         | Each field error at its control on the form; an error with no control in the toast                   |
 | Anything else                 | Generic error toast                                                                                  |
 
-A `422` is the one status whose sender can show the message itself. The form shows each field error in red under its control, and the toast shows each error that no control shows. A form that saves through `BaseFormComponent.onSave` does this with no code. Other code reads the errors with `FieldErrors.of(error)` and calls `claim(pointer)` for each error that it shows. [Upgrading to 20.0](/docs/upgrading-to-20#3-the-admin-shows-a-field-error-at-its-control) tells the details.
+For a `422`, the interceptor waits for the error callback of the calling code. The form shows each field error in red under its control. Then the toast shows each error that no control shows. A form that saves through `BaseFormComponent.onSave` does this with no code. For other code, see [Upgrading to 20.0](/docs/upgrading-to-20#3-the-admin-shows-a-field-error-at-its-control).
 
-Uncaught errors that are not HTTP responses get a generic toast from the global Angular `ErrorHandler`. The practical rule: throw the right exception server-side and the UI story is done — add client-side `catchError` only to _react_ to a failure (e.g. reset local state), never to show the message, which has already been shown by the time your handler runs.
+Uncaught errors that are not HTTP responses get a generic toast from the global Angular `ErrorHandler`. The practical rule: throw the right exception server-side and the UI story is done — add client-side `catchError` only to _react_ to a failure (e.g. reset local state), never to show the message, which has already been shown by the time your handler runs. A `422` field error is shown by the form, not by your `catchError`.
