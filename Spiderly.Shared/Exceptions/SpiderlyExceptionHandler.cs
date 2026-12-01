@@ -13,6 +13,7 @@ using Spiderly.Shared.Authorization;
 using Spiderly.Shared.Contracts;
 using Spiderly.Shared.DTO;
 using Spiderly.Shared.Helpers;
+using Spiderly.Shared.Images;
 using Spiderly.Shared.Interfaces;
 using Spiderly.Shared.Services;
 
@@ -64,6 +65,18 @@ namespace Spiderly.Shared.Exceptions
             {
                 httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
                 body = new ApiErrorDTO { Message = businessEx.Message, ErrorCode = businessEx.ErrorCode };
+                logException = false;
+            }
+            else if (ex is ImageRefusedException imageRefusedEx)
+            {
+                // The upload is the client's: a corrupt image, or one of a format the reader does not decode.
+                httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+                body = new ApiErrorDTO
+                {
+                    Message = imageRefusedEx.Format is { } format && !ImageReader.DecodedFormats.Contains(format)
+                        ? _localizer["ImageFormatNotDecoded", format.MimeType]
+                        : _localizer["ImageUnreadable"],
+                };
                 logException = false;
             }
             else if (ex is SpiderlyValidationException || ex is ValidationException)

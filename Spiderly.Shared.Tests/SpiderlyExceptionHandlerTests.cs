@@ -77,6 +77,17 @@ public class SpiderlyExceptionHandlerTests
     }
 
     [Fact]
+    public async Task An_unreadable_image_upload_answers_a_localized_400_without_an_error_code()
+    {
+        (int status, JsonDocument body) = await HandleAsync(new ImageRefusedException(null));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, status);
+        Assert.Equal("ImageUnreadable", body.RootElement.GetProperty("message").GetString());
+        Assert.False(body.RootElement.TryGetProperty("errorCode", out _));
+        Assert.False(body.RootElement.TryGetProperty("traceId", out _));
+    }
+
+    [Fact]
     public async Task Unexpected_500_without_an_ambient_activity_omits_the_trace_id()
     {
         TestActivities.StopAmbient();

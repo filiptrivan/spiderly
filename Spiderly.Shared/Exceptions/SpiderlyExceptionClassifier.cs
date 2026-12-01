@@ -31,6 +31,7 @@ namespace Spiderly.Shared.Exceptions
         public static LogLevel GetLogLevel(Exception exception) => exception switch
         {
             BusinessException => LogLevel.Information,
+            ImageRefusedException => LogLevel.Information,
             SpiderlyValidationException => LogLevel.Information,
             ValidationException => LogLevel.Information,
             ExpiredVerificationException => LogLevel.Information,
