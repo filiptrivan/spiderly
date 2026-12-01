@@ -994,7 +994,7 @@ namespace Spiderly.SourceGenerators.Net
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageFor{{property.Name}}Of{{entity.Name}}(Stream stream, IFormFile file, {{entityIdType}} id)
         {
-            return await Helper.OptimizeImage(stream);
+            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 """
 );
@@ -1115,7 +1115,7 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
 
                 if (Helper.IsOptimizableImage(file.ContentType))
                 {
-                    (byteArray, imageWidth, imageHeight) = await Helper.OptimizeImageWithDimensions(stream);
+                    (byteArray, imageWidth, imageHeight) = await Helper.OptimizeUploadedImageWithDimensions(stream, _deps.Localizer);
                 }
                 else
                 {

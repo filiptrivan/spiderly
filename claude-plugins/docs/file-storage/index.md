@@ -229,13 +229,17 @@ public override async Task<byte[]> OptimizeImageForMainImageOfProduct(
 public static async Task<byte[]> OptimizeImage(
     Stream originalImageStream,
     ImageSize? newImageSize = null,  // null = keep original size
-    int quality = 85            // WebP quality
+    int quality = 85,           // WebP quality
+    IStringLocalizer? localizer = null
 )
 ```
 
 - Decodes JPEG, PNG, WebP or GIF through `ImageReader`, and converts to **WebP lossy** (an animated GIF or WebP stays animated)
 - Resizes to fit within the bounds, aspect ratio kept, not cropped (a smaller image is scaled up)
 - Default quality: 85
+- An image the reader cannot read (damaged, cut off, or in another format) throws `BusinessException` with the key `ImageCannotBeRead`.
+
+`Helper.OptimizeUploadedImage(stream, localizer)` and `Helper.OptimizeUploadedImageWithDimensions(stream, localizer)` are the generated uploads' default optimization. They turn that refusal into a 422 under `/file`.
 
 ### Helper.ValidateImageDimensions
 
@@ -243,11 +247,12 @@ public static async Task<byte[]> OptimizeImage(
 public static async Task ValidateImageDimensions(
     Stream imageStream,
     int width = 0,   // 0 = skip width check
-    int height = 0   // 0 = skip height check
+    int height = 0,  // 0 = skip height check
+    IStringLocalizer? localizer = null
 )
 ```
 
-Throws `BusinessException` (localized, shown to the user) if dimensions don't match exactly.
+Throws `BusinessException` (localized, shown to the user) if dimensions don't match exactly, or with the key `ImageCannotBeRead` if the image cannot be read. The generated default, `Helper.ValidateUploadedImageDimensions`, turns it into a 422 under `/file`.
 
 ## Cleanup methods
 

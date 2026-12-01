@@ -23,6 +23,12 @@ namespace Spiderly.Shared.Exceptions
 
         public BusinessException(string message) : base(message) { }
 
+        /// <summary>
+        /// A business error whose cause is another exception, kept as <see cref="Exception.InnerException"/>
+        /// for logs only: the person sees <paramref name="message"/>.
+        /// </summary>
+        public BusinessException(string message, Exception innerException) : base(message, innerException) { }
+
         public BusinessException(string message, string errorCode) : base(message)
         {
             ErrorCode = errorCode;
