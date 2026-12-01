@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Spiderly.Shared.Exceptions;
 using Spiderly.Shared.Helpers;
+using Spiderly.Shared.Images;
 using Xunit;
 
 namespace Spiderly.Shared.Tests
@@ -248,6 +249,35 @@ namespace Spiderly.Shared.Tests
                 Helper.ValidateImageDimensions(content, width: 5, height: 5));
         }
 
+        private const string ImageCannotBeReadText = "The image cannot be read. The file may be damaged or cut off.";
+
+        // Its magic bytes are good, so ValidateFileSignature passes it; the image reader refuses it.
+        private static byte[] CutOffPng() => ImageReaderTests.Fixture("six-by-four.png")[..20];
+
+        [Fact]
+        public async Task Cut_off_image_is_rejected_by_the_dimension_check_with_business_exception()
+        {
+            using MemoryStream content = new(CutOffPng());
+
+            BusinessException ex = await Assert.ThrowsAsync<BusinessException>(() =>
+                Helper.ValidateImageDimensions(content, width: 6));
+
+            Assert.Equal(ImageCannotBeReadText, ex.Message);
+            Assert.IsType<ImageRefusedException>(ex.InnerException);
+        }
+
+        [Fact]
+        public async Task Cut_off_image_is_rejected_by_the_optimization_with_business_exception()
+        {
+            using MemoryStream content = new(CutOffPng());
+
+            BusinessException ex = await Assert.ThrowsAsync<BusinessException>(() =>
+                Helper.OptimizeImageWithDimensions(content));
+
+            Assert.Equal(ImageCannotBeReadText, ex.Message);
+            Assert.IsType<ImageRefusedException>(ex.InnerException);
+        }
+
         //#endregion
 
         //#region A generated upload's refusal is a field error at /file
@@ -292,6 +322,50 @@ namespace Spiderly.Shared.Tests
                 Helper.ValidateUploadedImageDimensions(content, width: 5, height: 5));
 
             Assert.Equal(["/file"], ex.Errors.Keys);
+        }
+
+        [Fact]
+        public async Task Cut_off_uploaded_image_is_a_field_error_at_the_file_in_the_dimension_check()
+        {
+            using MemoryStream content = new(CutOffPng());
+
+            SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
+                Helper.ValidateUploadedImageDimensions(content, width: 6));
+
+            Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
+        }
+
+        [Fact]
+        public async Task Cut_off_uploaded_image_is_a_field_error_at_the_file_in_the_optimization()
+        {
+            using MemoryStream content = new(CutOffPng());
+
+            SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
+                Helper.OptimizeUploadedImage(content));
+
+            Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
+        }
+
+        [Fact]
+        public async Task Cut_off_editor_uploaded_image_is_a_field_error_at_the_file()
+        {
+            using MemoryStream content = new(CutOffPng());
+
+            SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
+                Helper.OptimizeUploadedImageWithDimensions(content));
+
+            Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
+        }
+
+        [Fact]
+        public async Task Uploaded_image_is_optimized_with_its_dimensions()
+        {
+            using MemoryStream content = new(ImageReaderTests.Fixture("six-by-four.png"));
+
+            (byte[] bytes, int width, int height) = await Helper.OptimizeUploadedImageWithDimensions(content);
+
+            Assert.Equal((6, 4), (width, height));
+            Assert.Equal(new ImageFormat("image/webp"), ImageReader.DetectFormat(bytes));
         }
 
         //#endregion
