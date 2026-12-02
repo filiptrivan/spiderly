@@ -60,8 +60,7 @@ namespace Spiderly.Shared.Notifications
             => AfterSendAsync((TNotification)notification, recipient, result, cancellationToken);
 
         /// <summary>
-        /// Runs after the channel sent this renderer's content, once for each message, with the provider's answer.
-        /// The default does nothing. An exception is logged and never resends the mail (<see cref="IEmailRenderer.AfterSendAsync"/>).
+        /// The typed <see cref="IEmailRenderer.AfterSendAsync"/>, which tells when it runs. The default does nothing.
         /// </summary>
         /// <example>
         /// <code>

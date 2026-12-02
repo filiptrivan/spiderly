@@ -53,17 +53,17 @@ namespace Spiderly.Shared.Notifications
             if (content == null)
                 return; // no renderer + not an IEmailNotification, or the renderer chose to skip
 
-            List<EmailSendResult> results = await SendContentAsync(content, recipient);
+            List<EmailSendResult> results = await SendContentAsync(content, recipient, resultsAreRead: renderer != null);
 
             if (renderer != null)
                 foreach (EmailSendResult result in results)
                     await AfterSendAsync(renderer, notification, recipient, result, cancellationToken);
         }
 
-        private async Task<List<EmailSendResult>> SendContentAsync(EmailContent content, INotificationRecipient? recipient)
+        private async Task<List<EmailSendResult>> SendContentAsync(EmailContent content, INotificationRecipient? recipient, bool resultsAreRead)
         {
             if (recipient == null)
-                return await SendToAdminsAsync(content);
+                return await SendToAdminsAsync(content, resultsAreRead);
 
             if (recipient is IEmailRecipient emailRecipient
                 && !string.IsNullOrWhiteSpace(emailRecipient.EmailAddress))
@@ -75,18 +75,18 @@ namespace Spiderly.Shared.Notifications
         }
 
         // Admin/static send (NotifyAdmins) → the configured admin recipient list.
-        private async Task<List<EmailSendResult>> SendToAdminsAsync(EmailContent content)
+        private async Task<List<EmailSendResult>> SendToAdminsAsync(EmailContent content, bool resultsAreRead)
         {
             List<string> adminRecipients = _options.AdminRecipients;
             if (adminRecipients == null || adminRecipients.Count == 0)
                 return [];
 
-            // The list send takes only a subject and a body and gives no id. Content with its own files or addresses
-            // goes out one message per admin, so each message keeps them and gets its id.
-            if (content.Attachments.Count == 0 && content.From == null && content.ReplyTo == null)
+            // The list send takes only a subject and a body and gives no result. Content with its own files or
+            // addresses, or a renderer that reads the results, takes one send per admin.
+            if (content.HoldsOnlySubjectAndBody && !resultsAreRead)
             {
                 await _emailingService.SendEmailAsync(adminRecipients, content.Subject, content.Body);
-                return adminRecipients.Select(address => new EmailSendResult(address, messageId: null)).ToList();
+                return [];
             }
 
             List<EmailSendResult> results = [];
@@ -99,7 +99,7 @@ namespace Spiderly.Shared.Notifications
         private Task<EmailSendResult> SendOneAsync(string address, EmailContent content)
             => _emailingService.SendEmailWithResultAsync(address, content.Subject, content.Body, content.Attachments, content.From, content.ReplyTo);
 
-        // The mail is out: a throw here would make the outbox deliver, and send, it again (IEmailRenderer.AfterSendAsync).
+        // Why an exception is logged and not thrown: IEmailRenderer.AfterSendAsync.
         private async Task AfterSendAsync(IEmailRenderer renderer, INotification notification, INotificationRecipient? recipient, EmailSendResult result, CancellationToken cancellationToken)
         {
             try
@@ -110,7 +110,7 @@ namespace Spiderly.Shared.Notifications
             {
                 _logger.LogError(
                     ex,
-                    "The after-send step of {Renderer} failed for the email to {Recipient} (provider message id {MessageId}); the email is sent and is not sent again.",
+                    "The after-send step of {Renderer} failed for the email to {Recipient} (provider message id {ProviderMessageId}); the email is sent and is not sent again.",
                     renderer.GetType().Name,
                     result.Recipient,
                     result.MessageId);

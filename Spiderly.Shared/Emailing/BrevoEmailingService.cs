@@ -146,8 +146,9 @@ namespace Spiderly.Shared.Emailing
             return new EmailSendResult(recipient, await ReadMessageIdAsync(response));
         }
 
-        // Brevo answers a transactional send with {"messageId":"<...>"}. The mail is already accepted here, so an
-        // answer without a readable id gives a null id rather than an error that would make a caller send it again.
+        // Brevo answers a transactional send with 201 and {"messageId":"<...>"} (Brevo API reference, POST /v3/smtp/email,
+        // read 2026-12-02). The mail is already accepted here, so an answer without a readable id gives a null id
+        // rather than an error that would make a caller send it again.
         private async Task<string?> ReadMessageIdAsync(HttpResponseMessage response)
         {
             try

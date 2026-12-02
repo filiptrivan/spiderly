@@ -62,7 +62,6 @@ namespace Spiderly.Shared.Emailing
         }
 
         /// <inheritdoc/>
-        /// <remarks>SMTP gives no message id, so the result's <see cref="EmailSendResult.MessageId"/> is always <c>null</c>.</remarks>
         public async Task<EmailSendResult> SendEmailWithResultAsync(string recipient, string subject, string body, IEnumerable<EmailAttachment>? attachments = null, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null)
         {
             using MailMessage mailMessage = BuildMessage(recipient, subject, body, from, replyTo, cc);
@@ -117,10 +116,10 @@ namespace Spiderly.Shared.Emailing
 
         /// <summary>
         /// The one place a message is constructed, so every cross-cutting concern (Reply-To resolution,
-        /// app-supplied headers) applies to every send path by construction. The five public methods each
+        /// app-supplied headers) applies to every send path by construction. The public sends each
         /// built their own message and had to remember both, which is one line per concern per method to
         /// forget — and a send path added later would silently skip them. A Cc list is not one of those
-        /// concerns: only the two sends that take one pass it.
+        /// concerns: only the sends that take one pass it.
         /// </summary>
         private MailMessage BuildMessage(string recipient, string subject, string body, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null)
         {

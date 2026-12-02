@@ -19,8 +19,10 @@ namespace Spiderly.Shared.Emailing
         public string Recipient { get; }
 
         /// <summary>
-        /// The provider's id for the message, such as Brevo's <c>messageId</c>. It is <c>null</c> for SMTP and for
-        /// any provider that gives no id.
+        /// The provider's id for the message, such as Brevo's <c>messageId</c> (<see cref="BrevoEmailingService"/>).
+        /// It is <c>null</c> for SMTP (<see cref="EmailingService"/>), for an <see cref="Interfaces.IEmailingService"/>
+        /// that does not implement <see cref="Interfaces.IEmailingService.SendEmailWithResultAsync"/>, and when an
+        /// answer holds no readable id.
         /// </summary>
         public string? MessageId { get; }
     }
