@@ -82,7 +82,7 @@ For requests that indicate malicious intent (tampered IDs, forged hidden fields,
 
 ## DbUpdateException
 
-The handler recognises common Postgres and SQL Server constraint violations and maps them to `409 Conflict` with localized messages:
+The handler recognises common Postgres and SQL Server constraint violations, and the SQLite foreign-key violation, and maps them to `409 Conflict` with localized messages:
 
 | Dialect    | Code           | Meaning               | Localization key                |
 | ---------- | -------------- | --------------------- | ------------------------------- |
@@ -90,6 +90,7 @@ The handler recognises common Postgres and SQL Server constraint violations and 
 | Postgres   | `23503`        | Foreign-key violation | `ForeignKeyConstraintException` |
 | SQL Server | `2627`, `2601` | Unique violation      | `UniqueConstraintException`     |
 | SQL Server | `547`          | Foreign-key violation | `ForeignKeyConstraintException` |
+| SQLite     | `787`          | Foreign-key violation | `ForeignKeyConstraintException` |
 
 Other `DbUpdateException` instances fall through to the generic 500 handler. `DbUpdateConcurrencyException` is handled separately with the `ConcurrencyException` message.
 
