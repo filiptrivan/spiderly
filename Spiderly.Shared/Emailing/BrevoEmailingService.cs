@@ -3,6 +3,8 @@ using Microsoft.Extensions.Options;
 using Spiderly.Shared.DTO;
 using Spiderly.Shared.Interfaces;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Spiderly.Shared.Emailing
 {
@@ -53,6 +55,12 @@ namespace Spiderly.Shared.Emailing
             await SendViaBrevoAsync(recipient, subject, body, from, replyTo, attachments, cc);
         }
 
+        /// <inheritdoc/>
+        public Task<EmailSendResult> SendEmailWithResultAsync(string recipient, string subject, string body, IEnumerable<EmailAttachment>? attachments = null, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null)
+        {
+            return SendViaBrevoAsync(recipient, subject, body, from, replyTo, attachments, cc);
+        }
+
         public async Task SendEmailAsync(List<string> recipients, string subject, string body)
         {
             foreach (string recipient in recipients)
@@ -79,7 +87,7 @@ namespace Spiderly.Shared.Emailing
             }
         }
 
-        private async Task SendViaBrevoAsync(string recipient, string subject, string body, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<EmailAttachment>? attachments = null, IEnumerable<string>? cc = null)
+        private async Task<EmailSendResult> SendViaBrevoAsync(string recipient, string subject, string body, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<EmailAttachment>? attachments = null, IEnumerable<string>? cc = null)
         {
             EmailSender sender = from ?? _emailSettings.EmailSender;
 
@@ -134,6 +142,31 @@ namespace Spiderly.Shared.Emailing
                 );
                 throw new HttpRequestException($"Brevo API returned {response.StatusCode}: {responseBody}");
             }
+
+            return new EmailSendResult(recipient, await ReadMessageIdAsync(response));
+        }
+
+        // Brevo answers a transactional send with 201 and {"messageId":"<...>"} (Brevo API reference, POST /v3/smtp/email,
+        // read 2026-12-02). The mail is already accepted here, so an answer without a readable id gives a null id
+        // rather than an error that would make a caller send it again.
+        private async Task<string?> ReadMessageIdAsync(HttpResponseMessage response)
+        {
+            try
+            {
+                BrevoSendAnswer? answer = await response.Content.ReadFromJsonAsync<BrevoSendAnswer>();
+                return string.IsNullOrWhiteSpace(answer?.MessageId) ? null : answer.MessageId;
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException)
+            {
+                _logger.LogWarning(ex, "Brevo accepted the email but its answer held no readable messageId.");
+                return null;
+            }
+        }
+
+        private sealed class BrevoSendAnswer
+        {
+            [JsonPropertyName("messageId")]
+            public string? MessageId { get; set; }
         }
 
         // Omit `name` when blank — some clients render an empty display name as literally "".

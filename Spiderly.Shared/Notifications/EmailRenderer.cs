@@ -1,3 +1,4 @@
+using Spiderly.Shared.Emailing;
 using Spiderly.Shared.Interfaces;
 
 namespace Spiderly.Shared.Notifications
@@ -23,6 +24,18 @@ namespace Spiderly.Shared.Notifications
         /// is <c>null</c> for admin/static-config sends.
         /// </summary>
         Task<EmailContent?> RenderAsync(INotification notification, INotificationRecipient? recipient, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Runs after <see cref="EmailChannel"/> sent the content <see cref="RenderAsync"/> gave, once for each
+        /// message, with the provider's answer (<see cref="EmailSendResult.MessageId"/>), so a renderer can record
+        /// which provider message its notification became. The default does nothing.
+        /// </summary>
+        /// <remarks>
+        /// The mail is already sent here, so <see cref="EmailChannel"/> logs an exception from this step and never
+        /// throws it: a throw would make the outbox deliver, and send, the mail again.
+        /// </remarks>
+        Task AfterSendAsync(INotification notification, INotificationRecipient? recipient, EmailSendResult result, CancellationToken cancellationToken)
+            => Task.CompletedTask;
     }
 
     /// <summary>
@@ -41,5 +54,25 @@ namespace Spiderly.Shared.Notifications
 
         /// <summary>Builds the email content; return <c>null</c> to skip sending. <paramref name="recipient"/> is <c>null</c> for admin/static-config sends.</summary>
         protected abstract Task<EmailContent?> RenderAsync(TNotification notification, INotificationRecipient? recipient, CancellationToken cancellationToken);
+
+        /// <inheritdoc/>
+        public Task AfterSendAsync(INotification notification, INotificationRecipient? recipient, EmailSendResult result, CancellationToken cancellationToken)
+            => AfterSendAsync((TNotification)notification, recipient, result, cancellationToken);
+
+        /// <summary>
+        /// The typed <see cref="IEmailRenderer.AfterSendAsync"/>, which tells when it runs. The default does nothing.
+        /// </summary>
+        /// <example>
+        /// <code>
+        /// protected override async Task AfterSendAsync(InvoiceSent notification, INotificationRecipient? recipient, EmailSendResult result, CancellationToken cancellationToken)
+        /// {
+        ///     Invoice invoice = await _context.DbSet&lt;Invoice&gt;().SingleAsync(i => i.Id == notification.InvoiceId, cancellationToken);
+        ///     invoice.ProviderMessageId = result.MessageId;
+        ///     await _context.SaveChangesAsync(cancellationToken);
+        /// }
+        /// </code>
+        /// </example>
+        protected virtual Task AfterSendAsync(TNotification notification, INotificationRecipient? recipient, EmailSendResult result, CancellationToken cancellationToken)
+            => Task.CompletedTask;
     }
 }

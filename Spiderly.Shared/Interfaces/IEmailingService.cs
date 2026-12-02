@@ -38,6 +38,36 @@ namespace Spiderly.Shared.Interfaces
         Task SendEmailAsync(string recipient, string subject, string body, IEnumerable<EmailAttachment> attachments, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null);
 
         /// <summary>
+        /// Sends an email to a single recipient and gives back the provider's id for the message
+        /// (<see cref="EmailSendResult.MessageId"/>). Every parameter works as on
+        /// <see cref="SendEmailAsync(string, string, string, IEnumerable{EmailAttachment}, EmailSender, EmailSender, IEnumerable{string})"/>;
+        /// null or empty <paramref name="attachments"/> sends no file.
+        /// </summary>
+        /// <remarks>
+        /// The default implementation calls that send, or
+        /// <see cref="SendEmailAsync(string, string, string, EmailSender, EmailSender, IEnumerable{string})"/> without
+        /// files, and gives back no id, so an implementation written before this member works unchanged.
+        /// </remarks>
+        async Task<EmailSendResult> SendEmailWithResultAsync(
+            string recipient,
+            string subject,
+            string body,
+            IEnumerable<EmailAttachment>? attachments = null,
+            EmailSender? from = null,
+            EmailSender? replyTo = null,
+            IEnumerable<string>? cc = null)
+        {
+            List<EmailAttachment> files = attachments?.ToList() ?? [];
+
+            if (files.Count > 0)
+                await SendEmailAsync(recipient, subject, body, files, from, replyTo, cc);
+            else
+                await SendEmailAsync(recipient, subject, body, from, replyTo, cc);
+
+            return new EmailSendResult(recipient, messageId: null);
+        }
+
+        /// <summary>
         /// Sends the same email to multiple recipients
         /// </summary>
         /// <param name="recipients">List of recipient email addresses</param>

@@ -58,22 +58,27 @@ namespace Spiderly.Shared.Emailing
         /// <inheritdoc/>
         public async Task SendEmailAsync(string recipient, string subject, string body, IEnumerable<EmailAttachment> attachments, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null)
         {
+            await SendEmailWithResultAsync(recipient, subject, body, attachments, from, replyTo, cc);
+        }
+
+        /// <inheritdoc/>
+        public async Task<EmailSendResult> SendEmailWithResultAsync(string recipient, string subject, string body, IEnumerable<EmailAttachment>? attachments = null, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null)
+        {
             using MailMessage mailMessage = BuildMessage(recipient, subject, body, from, replyTo, cc);
 
-            if (attachments != null)
+            foreach (EmailAttachment attachment in attachments ?? [])
             {
-                foreach (EmailAttachment attachment in attachments)
-                {
-                    if (attachment == null || string.IsNullOrEmpty(attachment.ContentBase64))
-                        continue;
+                if (attachment == null || string.IsNullOrEmpty(attachment.ContentBase64))
+                    continue;
 
-                    byte[] bytes = Convert.FromBase64String(attachment.ContentBase64);
-                    MemoryStream stream = new(bytes);
-                    mailMessage.Attachments.Add(new Attachment(stream, attachment.Name, attachment.ContentType ?? "application/octet-stream"));
-                }
+                byte[] bytes = Convert.FromBase64String(attachment.ContentBase64);
+                MemoryStream stream = new(bytes);
+                mailMessage.Attachments.Add(new Attachment(stream, attachment.Name, attachment.ContentType ?? "application/octet-stream"));
             }
 
             await _smtpClient.SendMailAsync(mailMessage);
+
+            return new EmailSendResult(recipient, messageId: null);
         }
 
         public async Task SendEmailAsync(List<string> recipients, string subject, string body)
@@ -111,10 +116,10 @@ namespace Spiderly.Shared.Emailing
 
         /// <summary>
         /// The one place a message is constructed, so every cross-cutting concern (Reply-To resolution,
-        /// app-supplied headers) applies to every send path by construction. The five public methods each
+        /// app-supplied headers) applies to every send path by construction. The public sends each
         /// built their own message and had to remember both, which is one line per concern per method to
         /// forget — and a send path added later would silently skip them. A Cc list is not one of those
-        /// concerns: only the two sends that take one pass it.
+        /// concerns: only the sends that take one pass it.
         /// </summary>
         private MailMessage BuildMessage(string recipient, string subject, string body, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null)
         {
