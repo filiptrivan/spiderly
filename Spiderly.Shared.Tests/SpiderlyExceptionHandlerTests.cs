@@ -129,6 +129,20 @@ public class SpiderlyExceptionHandlerTests
         Assert.Equal("ForeignKeyConstraintException", body.RootElement.GetProperty("message").GetString());
     }
 
+    [Fact]
+    public async Task A_foreign_key_violation_on_SQLite_answers_409()
+    {
+        DbUpdateException foreignKey = new(
+            "update failed",
+            new Microsoft.Data.Sqlite.SqliteException("FOREIGN KEY constraint failed", 19, 787));
+
+        (int status, JsonDocument body) = await HandleAsync(foreignKey);
+
+        Assert.Equal(StatusCodes.Status409Conflict, status);
+        Assert.Equal("foreign_key_violation", body.RootElement.GetProperty("errorCode").GetString());
+        Assert.Equal("ForeignKeyConstraintException", body.RootElement.GetProperty("message").GetString());
+    }
+
     private sealed class ProductionEnvironment : IWebHostEnvironment
     {
         public string EnvironmentName { get; set; } = "Production";
