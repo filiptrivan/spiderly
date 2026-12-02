@@ -17,6 +17,17 @@ Before getting started with Spiderly, make sure you have the following prerequis
   dotnet tool install -g Spiderly.CLI
   ```
 
+## Supported Angular Version
+
+Spiderly uses [Semantic Versioning](https://semver.org/). A new Spiderly major version marks a breaking change in Spiderly. From Spiderly 20, the major version does not follow the Angular major version.
+
+| Spiderly | Angular            |
+| -------- | ------------------ |
+| 19       | 19 (19.2 or later) |
+| 20       | 19 (19.2 or later) |
+
+The `peerDependencies` of the `spiderly` npm package state the Angular version that it supports. To upgrade from 19, read [Upgrading to 20.0](/docs/upgrading-to-20).
+
 ## Initialize the App
 
 Open a terminal in the folder **where you want your app to be created** and run:
