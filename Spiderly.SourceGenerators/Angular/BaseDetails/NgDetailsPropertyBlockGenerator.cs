@@ -632,9 +632,13 @@ namespace Spiderly.SourceGenerators.Angular
             if (isFromOrderedOneToMany)
                 return null;
 
-            return $$"""
-*ngIf="show{{property.Name}}For{{property.EntityName}}"
-""";
+            // A readonly M2M table lists rows of an entity that cannot exist before the page's entity is saved,
+            // so it stays hidden while the page is for a new entity (modelId 0).
+            string condition = $"show{property.Name}For{property.EntityName}";
+            if (property.HasComplexManyToManyReadonlyTableAttribute())
+                condition += " && modelId > 0";
+
+            return $"*ngIf=\"{condition}\"";
         }
 
         internal static string GetImageDimensionsHtmlAttributes(SpiderlyProperty property)
