@@ -699,7 +699,7 @@ namespace TestApp.Business.Services
                         continue; // Placeholder row (Get/GetDefault emit one per Student without a record) — no data means no record.
 
                     var poco = new CourseStudent();
-                    poco.Grade = dto.Grade.Value;
+                    poco.Grade = dto.Grade!.Value;
                     poco.Note = dto.Note;
 
                     var entry = await _deps.Context.DbSet<CourseStudent>().AddAsync(poco);

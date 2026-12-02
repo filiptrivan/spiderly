@@ -83,4 +83,71 @@ public class ComplexManyToManyListCompilationTests
 
         GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }
+
+    /// <summary>
+    /// A <c>[ComplexManyToManyList]</c> junction with two payload columns, one of them a non-nullable value
+    /// type. Its DTO column is nullable, so the update writes <c>dto.Stock.Value</c>. Since the save's
+    /// Validate step checks the required columns in a method of its own, the update has no null check that
+    /// the compiler can follow, and the read was CS8629 under NRT-on: a consumer with
+    /// <c>&lt;WarningsAsErrors&gt;Nullable&lt;/WarningsAsErrors&gt;</c> failed to build (on Spiderly 19.24.0).
+    /// </summary>
+    [Theory]
+    [InlineData(NullableContextOptions.Disable)]
+    [InlineData(NullableContextOptions.Enable)]
+    public void EveryDotNetGenerator_ReadsARequiredPayloadColumnOfAJunctionWithTwoPayloadColumns(NullableContextOptions nullable)
+    {
+        const string JunctionWithTwoPayloadColumns = $$"""
+            using System.Collections.Generic;
+            using System.ComponentModel.DataAnnotations;
+            using Spiderly.Shared.Attributes.Entity;
+            using Spiderly.Shared.Attributes.Entity.UI;
+            using Spiderly.Shared.BaseEntities;
+
+            namespace {{GeneratedCodeCompilationHarness.AppName}}.Business.Entities
+            {
+                [SpiderlyEntity]
+                public class Shelf : BusinessObject<long>
+                {
+                    [DisplayName]
+                    [Required]
+                    public string Name { get; set; } = null!;
+
+                    [ComplexManyToManyList]
+                    public virtual List<ShelfTool> ShelfTools { get; } = new();
+                }
+
+                [SpiderlyEntity]
+                public class Tool : BusinessObject<long>
+                {
+                    [DisplayName]
+                    [Required]
+                    public string Name { get; set; } = null!;
+
+                    public virtual List<ShelfTool> ShelfTools { get; } = new();
+                }
+
+                [M2M]
+                [SpiderlyEntity]
+                public class ShelfTool
+                {
+                    public long ShelfId { get; set; }
+                    [M2MWithMany(nameof(Shelf.ShelfTools))]
+                    public virtual Shelf Shelf { get; set; } = null!;
+
+                    public long ToolId { get; set; }
+                    [M2MWithMany(nameof(Tool.ShelfTools))]
+                    public virtual Tool Tool { get; set; } = null!;
+
+                    public int Stock { get; set; }
+
+                    public int? Reserved { get; set; }
+                }
+            }
+            """;
+
+        Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
+            out ImmutableArray<Diagnostic> generatorDiagnostics, [JunctionWithTwoPayloadColumns], nullable);
+
+        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
+    }
 }
