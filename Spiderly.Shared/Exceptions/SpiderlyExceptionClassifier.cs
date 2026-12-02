@@ -2,6 +2,7 @@ using System;
 using Spiderly.Shared.Authorization;
 using FluentValidation;
 using Microsoft.Data.SqlClient;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
@@ -64,7 +65,7 @@ namespace Spiderly.Shared.Exceptions
 
         /// <summary>
         /// Maps a <see cref="DbUpdateException"/> to the matching <see cref="ApiErrorCodes"/> when its inner
-        /// exception is a recognized foreign-key constraint violation (PostgreSQL or SQL Server); returns
+        /// exception is a recognized foreign-key constraint violation (PostgreSQL, SQL Server or SQLite); returns
         /// <c>null</c> for any other database failure. The single detector used both to classify the log level
         /// above and to build the 409 response body in <see cref="SpiderlyExceptionHandler"/>. A unique
         /// violation is a 422 field error instead: <see cref="UniqueViolation"/>.
@@ -73,11 +74,16 @@ namespace Spiderly.Shared.Exceptions
         {
             // SQL Server ships no named-constant class for this (unlike Npgsql's PostgresErrorCodes), so keep the int.
             const int sqlServerForeignKey = 547;
+            // SQLITE_CONSTRAINT_FOREIGNKEY, an extended code: Microsoft.Data.Sqlite names no constant for it.
+            const int sqliteConstraintForeignKey = 787;
 
             if (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
                 return ApiErrorCodes.ForeignKeyViolation;
 
             if (exception.InnerException is SqlException { Number: sqlServerForeignKey })
+                return ApiErrorCodes.ForeignKeyViolation;
+
+            if (exception.InnerException is SqliteException { SqliteExtendedErrorCode: sqliteConstraintForeignKey })
                 return ApiErrorCodes.ForeignKeyViolation;
 
             return null;
