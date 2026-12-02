@@ -78,16 +78,28 @@ jobs:
       has_dotnet_packages: ${{ steps.packages.outputs.has_dotnet_packages }}
 
     steps:
-      - name: Enforce main branch
+      - name: Enforce main or a release branch
         if: inputs.dry_run != true
         run: |
-          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
-            echo "Branch: ${GITHUB_REF_NAME}"
-            echo "Releases are cut from 'main' (the trunk): the pipeline bumps versions, publishes, and tags vX.Y.Z on this branch."
-            echo "Running from any other branch would publish that branch's code under a fresh version."
-            echo "::error::Release pipeline must be run from 'main' (got: ${GITHUB_REF_NAME}). See README / CLAUDE.md."
-            exit 1
-          fi
+          # A release/* branch cuts a backport release: a patch of an older line, from the commit the
+          # branch starts at. It publishes the NuGet packages and tags vX.Y.Z on the branch, and never
+          # moves npm's `latest`, the website, or GitHub's latest release, which stay main's.
+          case "${GITHUB_REF}" in
+            refs/heads/main) ;;
+            refs/heads/release/*)
+              if [ "${{ inputs.publish_angular }}" = "true" ]; then
+                echo "::error::A release/* branch publishes no npm package: it would move npm's latest tag back to an older line. Run it with publish_angular off."
+                exit 1
+              fi
+              ;;
+            *)
+              echo "Branch: ${GITHUB_REF_NAME}"
+              echo "Releases are cut from 'main' (the trunk) or a release/* backport branch: the pipeline bumps versions, publishes, and tags vX.Y.Z on this branch."
+              echo "Running from any other branch would publish that branch's code under a fresh version."
+              echo "::error::Release pipeline must be run from 'main' or a release/* branch (got: ${GITHUB_REF_NAME}). See README / CLAUDE.md."
+              exit 1
+              ;;
+          esac
 
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -334,7 +346,7 @@ jobs:
   publish-nuget:
     name: Publish to NuGet
     needs: [validate, build-dotnet, test-dotnet]
-    if: needs.validate.outputs.has_dotnet_packages == 'true' && (inputs.dry_run == true || github.ref == 'refs/heads/main')
+    if: needs.validate.outputs.has_dotnet_packages == 'true' && (inputs.dry_run == true || (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')))
     runs-on: ubuntu-24.04
     outputs:
       published_packages: ${{ steps.publish.outputs.published_packages }}
@@ -480,7 +492,7 @@ jobs:
     if: |
       always() &&
       inputs.dry_run != true &&
-      github.ref == 'refs/heads/main' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) &&
       needs.validate.outputs.is_prerelease == 'false' &&
       (needs.publish-nuget.result == 'success' || needs.publish-nuget.result == 'skipped') &&
       (needs.publish-npm.result == 'success' || needs.publish-npm.result == 'skipped') &&
@@ -507,7 +519,8 @@ jobs:
         id: notes
         run: |
           new_version="${{ needs.validate.outputs.new_version }}"
-          previous_tag=$(git tag -l "v[0-9]*.[0-9]*.[0-9]*" --sort=-v:refname | grep -v -- "-" | head -n 1)
+          # The newest stable tag this commit descends from, so a release/* branch lists its own changes.
+          previous_tag=$(git describe --tags --abbrev=0 --match "v[0-9]*.[0-9]*.[0-9]*" --exclude "*-*" HEAD 2>/dev/null || true)
 
           {
             echo "## What's Changed"
@@ -556,6 +569,7 @@ jobs:
           body_path: release_notes.md
           draft: false
           prerelease: ${{ needs.validate.outputs.is_prerelease }}
+          make_latest: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           files: nupkg/*.nupkg
           generate_release_notes: false
         env:
@@ -567,7 +581,7 @@ jobs:
     if: |
       always() &&
       inputs.dry_run != true &&
-      github.ref == 'refs/heads/main' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) &&
       (needs.publish-nuget.result == 'success' || needs.publish-nuget.result == 'skipped') &&
       (needs.publish-npm.result == 'success' || needs.publish-npm.result == 'skipped') &&
       (needs.publish-nuget.result == 'success' || needs.publish-npm.result == 'success') &&
@@ -630,7 +644,7 @@ jobs:
       # so no regeneration is needed here.
       - name: Sync framework-metadata.json to spiderly-website
         id: website_metadata
-        if: needs.validate.outputs.is_prerelease == 'false'
+        if: github.ref == 'refs/heads/main' && needs.validate.outputs.is_prerelease == 'false'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
@@ -666,7 +680,7 @@ jobs:
       # invariant: commit on master, rebase develop onto master, push --force-with-lease.
       - name: Fast-forward spiderly-website master to develop
         id: website_merge
-        if: needs.validate.outputs.is_prerelease == 'false'
+        if: github.ref == 'refs/heads/main' && needs.validate.outputs.is_prerelease == 'false'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
@@ -689,7 +703,7 @@ jobs:
       # already published), but a green run sends no notification at all — this step turns any
       # website-step failure into a red run so GitHub emails the release actor.
       - name: Fail release run if website sync failed
-        if: needs.validate.outputs.is_prerelease == 'false'
+        if: github.ref == 'refs/heads/main' && needs.validate.outputs.is_prerelease == 'false'
         run: |
           FAIL=""
           if [ "${{ steps.website_metadata.outcome }}" = "failure" ]; then
