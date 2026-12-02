@@ -74,7 +74,7 @@ namespace Spiderly.Shared.Exceptions
         {
             // SQL Server ships no named-constant class for this (unlike Npgsql's PostgresErrorCodes), so keep the int.
             const int sqlServerForeignKey = 547;
-            // SQLITE_CONSTRAINT_FOREIGNKEY, an extended code: Microsoft.Data.Sqlite names no constant for it.
+            // SQLITE_CONSTRAINT_FOREIGNKEY, an extended code. An int, as UniqueViolation keeps SQLite's unique codes.
             const int sqliteConstraintForeignKey = 787;
 
             if (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })

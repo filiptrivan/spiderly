@@ -115,28 +115,18 @@ public class SpiderlyExceptionHandlerTests
         Assert.Equal("UniqueConstraintException", body.RootElement.GetProperty("fieldErrors").GetProperty("")[0].GetString());
     }
 
-    [Fact]
-    public async Task A_foreign_key_violation_keeps_its_409()
+    public static TheoryData<Exception> ForeignKeyViolations => new()
     {
-        DbUpdateException foreignKey = new(
-            "update failed",
-            new PostgresException("violates foreign key", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation));
+        new PostgresException("violates foreign key", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation),
+        // SQLITE_CONSTRAINT_FOREIGNKEY: extended code 787 of primary code 19.
+        new Microsoft.Data.Sqlite.SqliteException("FOREIGN KEY constraint failed", 19, 787),
+    };
 
-        (int status, JsonDocument body) = await HandleAsync(foreignKey);
-
-        Assert.Equal(StatusCodes.Status409Conflict, status);
-        Assert.Equal("foreign_key_violation", body.RootElement.GetProperty("errorCode").GetString());
-        Assert.Equal("ForeignKeyConstraintException", body.RootElement.GetProperty("message").GetString());
-    }
-
-    [Fact]
-    public async Task A_foreign_key_violation_on_SQLite_answers_409()
+    [Theory]
+    [MemberData(nameof(ForeignKeyViolations))]
+    public async Task A_foreign_key_violation_keeps_its_409(Exception databaseError)
     {
-        DbUpdateException foreignKey = new(
-            "update failed",
-            new Microsoft.Data.Sqlite.SqliteException("FOREIGN KEY constraint failed", 19, 787));
-
-        (int status, JsonDocument body) = await HandleAsync(foreignKey);
+        (int status, JsonDocument body) = await HandleAsync(new DbUpdateException("update failed", databaseError));
 
         Assert.Equal(StatusCodes.Status409Conflict, status);
         Assert.Equal("foreign_key_violation", body.RootElement.GetProperty("errorCode").GetString());
