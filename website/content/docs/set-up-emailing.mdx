@@ -73,3 +73,33 @@ spiderly.AddBrevoEmailing();
 This registers `BrevoEmailingService` as the `IEmailingService` implementation and configures the named Brevo `HttpClient` with the API key from settings.
 
 That's it — all emails (verification, exception alerts, background jobs) will now be sent through the Brevo API.
+
+## Files, a Sender and the Provider's Message ID in a Notification Email
+
+An `IEmailRenderer` (or a notification's `ToEmail()`) returns an `EmailContent`. Besides its subject and body, the content can carry:
+
+- `Attachments`: files, each built with `EmailAttachment.FromBytes(name, bytes, contentType)`. Brevo and SMTP both send them.
+- `From` and `ReplyTo`: the email's own sender and Reply-To. Without them, the email goes from the configured `EmailSender`, as every other email does.
+
+```csharp
+return new EmailContent("Your invoice", body)
+{
+    Attachments = [EmailAttachment.FromBytes("invoice.pdf", pdfBytes, "application/pdf")],
+    From = new EmailSender { Email = "billing@example.com", Name = "Example Shop" },
+};
+```
+
+After the Email channel sends the content, it calls the renderer's `AfterSendAsync` with an `EmailSendResult` for each message. Its `MessageId` is the provider's id for the message (Brevo's `messageId`), so you can match a later delivery event to the email. SMTP gives no id, so `MessageId` is `null`. The default `AfterSendAsync` does nothing.
+
+```csharp
+protected override async Task AfterSendAsync(InvoiceSent notification, INotificationRecipient? recipient, EmailSendResult result, CancellationToken cancellationToken)
+{
+    Invoice invoice = await _context.DbSet<Invoice>().SingleAsync(i => i.Id == notification.InvoiceId, cancellationToken);
+    invoice.ProviderMessageId = result.MessageId;
+    await _context.SaveChangesAsync(cancellationToken);
+}
+```
+
+The email is already sent when `AfterSendAsync` runs. The channel logs an exception from it and does not throw it, so the outbox never sends the email a second time.
+
+To get the id outside a notification, call `IEmailingService.SendEmailWithResultAsync`. It takes the same arguments as `SendEmailAsync`, with optional attachments.
