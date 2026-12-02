@@ -702,7 +702,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForSnapshottedUrlOfBanner(Stream stream, IFormFile file, long id)
         {
-            return await Helper.OptimizeImage(stream);
+            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
         /// <summary>
@@ -824,7 +824,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForLogoUrlOfBanner(Stream stream, IFormFile file, long id)
         {
-            return await Helper.OptimizeImage(stream);
+            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
 

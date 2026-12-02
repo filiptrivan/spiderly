@@ -731,7 +731,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForUrlOfProductMedia(Stream stream, IFormFile file, long id)
         {
-            return await Helper.OptimizeImage(stream);
+            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
         /// <summary>
@@ -853,7 +853,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForThumbnailUrlOfProductMedia(Stream stream, IFormFile file, long id)
         {
-            return await Helper.OptimizeImage(stream);
+            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
         /// <summary>
@@ -975,7 +975,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForHtmlDescriptionOfProductMedia(Stream stream, IFormFile file, long id)
         {
-            return await Helper.OptimizeImage(stream);
+            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
         /// <summary>
@@ -1006,7 +1006,7 @@ namespace TestApp.Business.Services
 
                 if (Helper.IsOptimizableImage(file.ContentType))
                 {
-                    (byteArray, imageWidth, imageHeight) = await Helper.OptimizeImageWithDimensions(stream);
+                    (byteArray, imageWidth, imageHeight) = await Helper.OptimizeUploadedImageWithDimensions(stream, _deps.Localizer);
                 }
                 else
                 {

@@ -432,14 +432,17 @@ namespace Spiderly.Shared.Helpers
         /// <param name="originalImageStream">Original image stream</param>
         /// <param name="quality">Compression quality (1-100)</param>
         /// <param name="newImageSize">Bounds the image is resized to fit within, aspect ratio kept (optional)</param>
+        /// <param name="localizer">Translates the refusal of an image that cannot be read (optional)</param>
         /// <returns>Optimized image byte[]</returns>
+        /// <exception cref="BusinessException">The image cannot be read (<see cref="RefuseUnreadableImage"/>).</exception>
         public static async Task<byte[]> OptimizeImage(
             Stream originalImageStream,
             ImageSize? newImageSize = null,
-            int quality = 85
+            int quality = 85,
+            IStringLocalizer? localizer = null
         )
         {
-            (byte[] bytes, _, _) = await OptimizeImageWithDimensions(originalImageStream, newImageSize, quality);
+            (byte[] bytes, _, _) = await OptimizeImageWithDimensions(originalImageStream, newImageSize, quality, localizer);
             return bytes;
         }
 
@@ -452,14 +455,18 @@ namespace Spiderly.Shared.Helpers
         /// <param name="originalImageStream">Original image stream</param>
         /// <param name="newImageSize">Bounds the image is resized to fit within, aspect ratio kept (optional)</param>
         /// <param name="quality">Compression quality (1-100)</param>
+        /// <param name="localizer">Translates the refusal of an image that cannot be read (optional)</param>
         /// <returns>Optimized image bytes plus the post-resize width and height in pixels</returns>
+        /// <exception cref="BusinessException">The image cannot be read (<see cref="RefuseUnreadableImage"/>).</exception>
         public static async Task<(byte[] Bytes, int Width, int Height)> OptimizeImageWithDimensions(
             Stream originalImageStream,
             ImageSize? newImageSize = null,
-            int quality = 85
+            int quality = 85,
+            IStringLocalizer? localizer = null
         )
         {
-            using LoadedImage image = ImageReader.Load(await ReadFromPositionAsync(originalImageStream));
+            byte[] bytes = await ReadFromPositionAsync(originalImageStream);
+            using LoadedImage image = RefuseUnreadableImage(() => ImageReader.Load(bytes), localizer);
 
             // Resize first, then encode: the encode compresses the final pixels.
             if (newImageSize != null)
@@ -469,6 +476,12 @@ namespace Spiderly.Shared.Helpers
             return (await image.EncodeWebpAsync(quality), size.Width, size.Height);
         }
 
+        /// <summary>
+        /// Checks the image's width and height against <paramref name="width"/> and <paramref name="height"/>;
+        /// a zero skips its side.
+        /// </summary>
+        /// <exception cref="BusinessException">A side differs, or the image cannot be read
+        /// (<see cref="RefuseUnreadableImage"/>).</exception>
         public static async Task ValidateImageDimensions(
             Stream imageStream,
             int width = 0,
@@ -476,7 +489,8 @@ namespace Spiderly.Shared.Helpers
             IStringLocalizer? localizer = null
         )
         {
-            ImageSize size = ImageReader.Identify(await ReadFromPositionAsync(imageStream)).Size;
+            byte[] bytes = await ReadFromPositionAsync(imageStream);
+            ImageSize size = RefuseUnreadableImage(() => ImageReader.Identify(bytes), localizer).Size;
             int actualWidth = size.Width;
             int actualHeight = size.Height;
 
@@ -487,6 +501,25 @@ namespace Spiderly.Shared.Helpers
             if (height > 0 && actualHeight != height)
                 throw new BusinessException(localizer?["ImageHeightMustBeExact", height, actualHeight]
                     ?? $"Image height must be exactly {height}px (current: {actualHeight}px).");
+        }
+
+        /// <summary>
+        /// Runs an <see cref="ImageReader"/> read. The reader refuses an image that is damaged, cut off,
+        /// or in a format it cannot read. Its <see cref="ImageRefusedException"/> then becomes a
+        /// <see cref="BusinessException"/> with the key <c>ImageCannotBeRead</c>, which the person sees.
+        /// The refusal stays as the inner exception, for logs.
+        /// </summary>
+        private static T RefuseUnreadableImage<T>(Func<T> read, IStringLocalizer? localizer)
+        {
+            try
+            {
+                return read();
+            }
+            catch (ImageRefusedException ex)
+            {
+                throw new BusinessException(localizer?["ImageCannotBeRead"]
+                    ?? "The image cannot be read. The file may be damaged or cut off.", ex);
+            }
         }
 
         /// <summary>
@@ -547,11 +580,40 @@ namespace Spiderly.Shared.Helpers
             return RefuseAtUploadedFile(() => ValidateImageDimensions(imageStream, width, height, localizer));
         }
 
-        private static async Task RefuseAtUploadedFile(Func<Task> check)
+        /// <summary>
+        /// Optimizes a generated upload's posted image (<see cref="OptimizeImage"/>). An image that cannot be
+        /// read is a 422 at <see cref="UploadedFileFieldPointer"/>, as <see cref="ValidateUploadedFile"/>'s is.
+        /// </summary>
+        public static Task<byte[]> OptimizeUploadedImage(Stream imageStream, IStringLocalizer? localizer = null)
+        {
+            return RefuseAtUploadedFile(() => OptimizeImage(imageStream, localizer: localizer));
+        }
+
+        /// <summary>
+        /// Optimizes a generated editor upload's posted image (<see cref="OptimizeImageWithDimensions"/>). An image
+        /// that cannot be read is a 422 at <see cref="UploadedFileFieldPointer"/>, as <see cref="ValidateUploadedFile"/>'s is.
+        /// </summary>
+        public static Task<(byte[] Bytes, int Width, int Height)> OptimizeUploadedImageWithDimensions(
+            Stream imageStream,
+            IStringLocalizer? localizer = null)
+        {
+            return RefuseAtUploadedFile(() => OptimizeImageWithDimensions(imageStream, localizer: localizer));
+        }
+
+        private static Task RefuseAtUploadedFile(Func<Task> check)
+        {
+            return RefuseAtUploadedFile(async () =>
+            {
+                await check();
+                return true;
+            });
+        }
+
+        private static async Task<T> RefuseAtUploadedFile<T>(Func<Task<T>> step)
         {
             try
             {
-                await check();
+                return await step();
             }
             catch (BusinessException ex)
             {
