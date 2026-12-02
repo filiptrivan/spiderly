@@ -19,9 +19,10 @@ namespace Spiderly.Shared.Tests
         }
 
         [Fact]
-        public void Seed_translations_hold_the_unreadable_image_key()
+        public void Seed_translations_hold_the_unreadable_image_text_the_fallback_holds()
         {
-            Assert.True(SeedTranslations().TryGetProperty("ImageCannotBeRead", out _));
+            Assert.True(SeedTranslations().TryGetProperty("ImageCannotBeRead", out JsonElement text));
+            Assert.Equal(FileUploadValidationTests.ImageCannotBeReadText, text.GetString());
         }
     }
 }
