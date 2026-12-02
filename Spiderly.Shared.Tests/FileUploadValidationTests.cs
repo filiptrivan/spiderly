@@ -249,10 +249,10 @@ namespace Spiderly.Shared.Tests
                 Helper.ValidateImageDimensions(content, width: 5, height: 5));
         }
 
-        private const string ImageCannotBeReadText = "The image cannot be read. The file may be damaged or cut off.";
+        internal const string ImageCannotBeReadText = "The image cannot be read. The file may be damaged, cut off, or in a format that is not supported (JPEG and PNG are supported).";
 
         // Its magic bytes are good, so ValidateFileSignature passes it; the image reader refuses it.
-        private static byte[] CutOffPng() => ImageReaderTests.Fixture("six-by-four.png")[..20];
+        internal static byte[] CutOffPng() => ImageReaderTests.Fixture("six-by-four.png")[..20];
 
         [Fact]
         public async Task Cut_off_image_is_rejected_by_the_dimension_check_with_business_exception()
