@@ -58,22 +58,28 @@ namespace Spiderly.Shared.Emailing
         /// <inheritdoc/>
         public async Task SendEmailAsync(string recipient, string subject, string body, IEnumerable<EmailAttachment> attachments, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null)
         {
+            await SendEmailWithResultAsync(recipient, subject, body, attachments, from, replyTo, cc);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>SMTP gives no message id, so the result's <see cref="EmailSendResult.MessageId"/> is always <c>null</c>.</remarks>
+        public async Task<EmailSendResult> SendEmailWithResultAsync(string recipient, string subject, string body, IEnumerable<EmailAttachment>? attachments = null, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null)
+        {
             using MailMessage mailMessage = BuildMessage(recipient, subject, body, from, replyTo, cc);
 
-            if (attachments != null)
+            foreach (EmailAttachment attachment in attachments ?? [])
             {
-                foreach (EmailAttachment attachment in attachments)
-                {
-                    if (attachment == null || string.IsNullOrEmpty(attachment.ContentBase64))
-                        continue;
+                if (attachment == null || string.IsNullOrEmpty(attachment.ContentBase64))
+                    continue;
 
-                    byte[] bytes = Convert.FromBase64String(attachment.ContentBase64);
-                    MemoryStream stream = new(bytes);
-                    mailMessage.Attachments.Add(new Attachment(stream, attachment.Name, attachment.ContentType ?? "application/octet-stream"));
-                }
+                byte[] bytes = Convert.FromBase64String(attachment.ContentBase64);
+                MemoryStream stream = new(bytes);
+                mailMessage.Attachments.Add(new Attachment(stream, attachment.Name, attachment.ContentType ?? "application/octet-stream"));
             }
 
             await _smtpClient.SendMailAsync(mailMessage);
+
+            return new EmailSendResult(recipient, messageId: null);
         }
 
         public async Task SendEmailAsync(List<string> recipients, string subject, string body)

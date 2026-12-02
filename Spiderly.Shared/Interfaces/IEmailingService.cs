@@ -38,6 +38,36 @@ namespace Spiderly.Shared.Interfaces
         Task SendEmailAsync(string recipient, string subject, string body, IEnumerable<EmailAttachment> attachments, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null);
 
         /// <summary>
+        /// Sends an email to a single recipient, like the two sends above, and gives back the provider's id for the
+        /// message, which a consumer keeps to match a later delivery event to this mail. Every parameter works as on
+        /// <see cref="SendEmailAsync(string, string, string, IEnumerable{EmailAttachment}, EmailSender, EmailSender, IEnumerable{string})"/>;
+        /// null or empty <paramref name="attachments"/> sends no file.
+        /// </summary>
+        /// <remarks>
+        /// The default implementation calls one of those two sends and gives back no id, so an implementation written
+        /// before this member works unchanged. <see cref="BrevoEmailingService"/> gives Brevo's <c>messageId</c>;
+        /// <see cref="EmailingService"/> (SMTP) gives none.
+        /// </remarks>
+        async Task<EmailSendResult> SendEmailWithResultAsync(
+            string recipient,
+            string subject,
+            string body,
+            IEnumerable<EmailAttachment>? attachments = null,
+            EmailSender? from = null,
+            EmailSender? replyTo = null,
+            IEnumerable<string>? cc = null)
+        {
+            List<EmailAttachment> files = attachments?.ToList() ?? [];
+
+            if (files.Count > 0)
+                await SendEmailAsync(recipient, subject, body, files, from, replyTo, cc);
+            else
+                await SendEmailAsync(recipient, subject, body, from, replyTo, cc);
+
+            return new EmailSendResult(recipient, messageId: null);
+        }
+
+        /// <summary>
         /// Sends the same email to multiple recipients
         /// </summary>
         /// <param name="recipients">List of recipient email addresses</param>
