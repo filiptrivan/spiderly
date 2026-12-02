@@ -41,5 +41,8 @@ namespace Spiderly.Shared.Notifications
 
         /// <summary>The email's own Reply-To. Null resolves the Reply-To as <see cref="IEmailingService"/> does without a <c>replyTo</c>.</summary>
         public EmailSender? ReplyTo { get; init; }
+
+        /// <summary>Whether the content holds no file and no own address, so a send that takes only a subject and a body sends all of it.</summary>
+        internal bool HoldsOnlySubjectAndBody => Attachments.Count == 0 && From == null && ReplyTo == null;
     }
 }

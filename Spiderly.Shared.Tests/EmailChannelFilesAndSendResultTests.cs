@@ -1,9 +1,6 @@
 using System.Net;
 using System.Net.Mail;
 using System.Text.Json;
-using Hangfire;
-using Hangfire.Common;
-using Hangfire.States;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Spiderly.Shared.Emailing;
@@ -61,7 +58,7 @@ namespace Spiderly.Shared.Tests
             BrevoEdge brevo = new(answer: """{"messageId":"<abc@relay.example.com>"}""");
             RecordingRenderer renderer = new(content: new EmailContent("Subject", "<p>Body</p>"));
 
-            await StageAndDispatchAsync(EmailChannelOver(NewBrevoService(brevo), renderer));
+            await SendToTheCustomerAsync(EmailChannelOver(NewBrevoService(brevo), renderer));
 
             EmailSendResult result = Assert.Single(renderer.AfterSendResults);
             Assert.Equal("<abc@relay.example.com>", result.MessageId);
@@ -101,7 +98,7 @@ namespace Spiderly.Shared.Tests
                 ReplyTo = new EmailSender { Email = "support@brand.example" },
             });
 
-            await StageAndDispatchAsync(EmailChannelOver(NewBrevoService(brevo), renderer));
+            await SendToTheCustomerAsync(EmailChannelOver(NewBrevoService(brevo), renderer));
 
             JsonElement payload = brevo.LastPayload();
             Assert.Equal("sales@brand.example", payload.GetProperty("sender").GetProperty("email").GetString());
@@ -115,7 +112,7 @@ namespace Spiderly.Shared.Tests
             BrevoEdge brevo = new();
             RecordingRenderer renderer = new(content: new EmailContent("Subject", "<p>Body</p>"));
 
-            await StageAndDispatchAsync(EmailChannelOver(NewBrevoService(brevo), renderer));
+            await SendToTheCustomerAsync(EmailChannelOver(NewBrevoService(brevo), renderer));
 
             JsonElement payload = brevo.LastPayload();
             Assert.Equal("no-reply@example.com", payload.GetProperty("sender").GetProperty("email").GetString());
@@ -140,6 +137,23 @@ namespace Spiderly.Shared.Tests
                 brevo.Payloads.Select(payload => EmailsOf(payload.GetProperty("to"))));
             Assert.All(brevo.Payloads, payload => Assert.Equal("document.pdf", payload.GetProperty("attachment")[0].GetProperty("name").GetString()));
             Assert.Equal(["ops1@example.com", "ops2@example.com"], renderer.AfterSendResults.Select(result => result.Recipient));
+        }
+
+        [Fact]
+        public async Task A_plain_admin_mail_whose_renderer_reads_the_results_gets_each_admins_message_id()
+        {
+            BrevoEdge brevo = new(answer: """{"messageId":"<id@relay.example.com>"}""");
+            RecordingRenderer renderer = new(content: new EmailContent("Report", "<p>Body</p>"));
+            EmailChannel channel = new(
+                NewBrevoService(brevo),
+                [renderer],
+                Options.Create(new NotificationOptions { AdminRecipients = ["ops1@example.com", "ops2@example.com"] }));
+
+            await channel.SendAsync(new DocumentReady(), recipient: null, default);
+
+            Assert.Equal(
+                [("ops1@example.com", "<id@relay.example.com>"), ("ops2@example.com", "<id@relay.example.com>")],
+                renderer.AfterSendResults.Select(result => (result.Recipient, result.MessageId)));
         }
 
         [Fact]
@@ -173,13 +187,18 @@ namespace Spiderly.Shared.Tests
             Attachments = [EmailAttachment.FromBytes("document.pdf", PdfBytes, "application/pdf")],
         };
 
+        private static Task SendToTheCustomerAsync(EmailChannel channel)
+            => channel.SendAsync(new DocumentReady(), new Customer("customer@example.com"), default);
+
         // Stages the notification as Notifier does (an outbox row per channel, its payload serialized as Outbox does),
-        // then dispatches the row's payload through NotificationOutboxHandler, as the outbox dispatcher does.
+        // then dispatches the row's payload through NotificationOutboxHandler, as the outbox dispatcher does. The row
+        // holds no file (EmailContent is rendered at delivery), so one test shows the whole path and the rest send
+        // through the channel.
         private static async Task StageAndDispatchAsync(EmailChannel channel)
         {
             Customer customer = new("customer@example.com");
             RecordingOutbox outbox = new();
-            new Notifier(new OnlyRouter(channel), new UnusedJobClient(), [outbox]).Notify(customer, new DocumentReady());
+            new Notifier(new OnlyRouter(channel), new RecordingJobClient(), [outbox]).Notify(customer, new DocumentReady());
 
             NotificationOutboxHandler handler = new(new NotificationDeliveryExecutor(
                 new CodeTypeRegistry<INotification>([typeof(DocumentReady)]),
@@ -309,12 +328,6 @@ namespace Spiderly.Shared.Tests
             private readonly INotificationRecipient _recipient;
             public SingleRecipientResolver(INotificationRecipient recipient) => _recipient = recipient;
             public Task<INotificationRecipient?> ResolveAsync(long recipientId) => Task.FromResult<INotificationRecipient?>(_recipient);
-        }
-
-        private sealed class UnusedJobClient : IBackgroundJobClient
-        {
-            public string Create(Job job, IState state) => throw new InvalidOperationException("An Outbox notification creates no job.");
-            public bool ChangeState(string jobId, IState state, string expectedState) => throw new InvalidOperationException();
         }
     }
 }
