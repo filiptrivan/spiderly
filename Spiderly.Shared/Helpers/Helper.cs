@@ -518,7 +518,7 @@ namespace Spiderly.Shared.Helpers
             catch (ImageRefusedException ex)
             {
                 throw new BusinessException(localizer?["ImageCannotBeRead"]
-                    ?? "The image cannot be read. The file may be damaged or cut off.", ex);
+                    ?? "The image cannot be read. The file may be damaged, cut off, or in a format that is not supported (JPEG and PNG are supported).", ex);
             }
         }
 
