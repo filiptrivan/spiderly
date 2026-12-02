@@ -10,6 +10,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Xunit;
 
 namespace Spiderly.SourceGenerators.Tests.Infrastructure;
 
@@ -236,4 +237,88 @@ internal static class GeneratedCodeCompilationHarness
 
         return $"{diagnostic.Id} {file}{span.StartLinePosition}: {diagnostic.GetMessage()}";
     }
+
+    /// <summary>
+    /// Asserts that the generators reported nothing, that each generator this compilation can reach wrote its
+    /// file, and that the generated code compiles with no error and no warning of its own.
+    /// </summary>
+    internal static void AssertCompilesClean(Compilation withGenerated, ImmutableArray<Diagnostic> generatorDiagnostics)
+    {
+        // The GENERATORS' own diagnostics (SPIDERLY### and generator faults) are reported by the driver and
+        // never reach the compilation, so they must be asserted separately. Omitting them is how a
+        // SPIDERLY028 against the type-zoo fixture passed here and failed CI's real build.
+        string[] generatorErrors = generatorDiagnostics
+            .Where(d => d.Severity >= DiagnosticSeverity.Warning)
+            .Select(Describe)
+            .Distinct()
+            .ToArray();
+
+        Assert.True(
+            generatorErrors.Length == 0,
+            $"Generators reported {generatorErrors.Length} diagnostic(s):\n{string.Join("\n", generatorErrors)}");
+
+        // Generated trees carry a generator-derived FilePath; trees parsed from a string have none. Without
+        // this check "zero errors" would also pass for a harness that silently generated NOTHING, which is
+        // the placebo the negative control alone does not rule out (its error comes from an input tree).
+        HashSet<SyntaxTree> generatedTrees = withGenerated.SyntaxTrees
+            .Where(t => !string.IsNullOrEmpty(t.FilePath))
+            .ToHashSet();
+
+        Assert.NotEmpty(generatedTrees);
+
+        foreach (string expected in ExpectedGeneratedFiles)
+        {
+            Assert.Contains(generatedTrees, t => t.FilePath.EndsWith(expected));
+        }
+
+        List<Diagnostic> diagnostics = withGenerated.GetDiagnostics()
+            .Where(d => d.Severity >= DiagnosticSeverity.Warning)
+            .ToList();
+
+        string[] errors = diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(Describe)
+            .Distinct()
+            .ToArray();
+
+        Assert.True(errors.Length == 0, $"Generated code did not compile — {errors.Length} error(s):\n{string.Join("\n", errors)}");
+
+        string[] generatedWarnings = diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Warning)
+            .Where(d => d.Location.SourceTree is not null && generatedTrees.Contains(d.Location.SourceTree))
+            .Select(Describe)
+            .Distinct()
+            .ToArray();
+
+        Assert.True(
+            generatedWarnings.Length == 0,
+            $"Generated code raised {generatedWarnings.Length} warning(s):\n{string.Join("\n", generatedWarnings)}");
+    }
+
+    /// <summary>
+    /// One artifact per generator this compilation can reach, so a generator silently contributing nothing is
+    /// a failure rather than just a smaller diagnostic count.
+    /// <para>
+    /// NOT here, and deliberately: <c>ControllerGenerator</c>. It returns early unless the calling project
+    /// directory contains <c>.WebAPI</c>, and it reads entities/DTOs/services from REFERENCED assemblies
+    /// rather than its own compilation. Controllers therefore belong to the multi-project axis —
+    /// the axis a single compilation cannot reach, since it holds no referenced entities, and the one that
+    /// produced a real CS1061 when two generators disagreed about a flag set only on current-project classes.
+    /// <c>GeneratedSaveRuntimeHarness</c> builds that axis (a Business compilation, then a WebAPI one that
+    /// references it), so a type error in a generated controller fails its tests.
+    /// </para>
+    /// </summary>
+    private static readonly string[] ExpectedGeneratedFiles =
+    [
+        "DTOList.generated.cs",
+        "Mapper.generated.cs",
+        "EntityServiceDependencies.generated.cs",
+        "EntityServiceRegistration.generated.cs",
+        "TaskCommentService.generated.cs",
+        "ValidationRules.generated.cs",
+        "PermissionCodes.generated.cs",
+        "PaginatedResultGenerator.generated.cs",
+        "ExcelPropertiesToExclude.generated.cs",
+        "AuthorizationService.generated.cs",
+    ];
 }
