@@ -144,16 +144,22 @@ public class ProductService
 
 ### Helper Extensions
 
-Spiderly provides two extension methods on `IStringLocalizer`:
+Spiderly provides three extension methods on `IStringLocalizer`:
 
-| Method                                                | Description                                                      |
-| ----------------------------------------------------- | ---------------------------------------------------------------- |
-| `_localizer.Translate(key)`                           | Returns the translated value, or the key itself if not found     |
-| `_localizer.GetExcelTranslation(excelKey, pluralKey)` | Tries the Excel-specific key first, falls back to the plural key |
+| Method                                                       | Description                                                                                         |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `_localizer.Translate(key)`                                  | Returns the translated value, or the key itself if not found                                        |
+| `_localizer.TranslateOrFallback(key, fallback, args)`        | Returns the translated value, or the English `fallback` if not found or the localizer is null. `args` fill the placeholders of both |
+| `_localizer.GetExcelTranslation(excelKey, pluralKey)`        | Tries the Excel-specific key first, falls back to the plural key                                    |
+
+An `IStringLocalizer` indexer never returns null: a missing key gives the key name. So `_localizer?[key] ?? "English text"` shows the key name to the person. Use `TranslateOrFallback` for a message with an English default.
 
 ```csharp
 // Translate a key
 string label = _localizer.Translate("Product");
+
+// Translated text, or the English text with the same arguments
+string message = _localizer.TranslateOrFallback("FileSizeExceeded", "File size must not exceed {0} MB.", 20);
 
 // Excel filename with fallback
 string filename = _localizer.GetExcelTranslation("ProductExcelExportName", "ProductList");
@@ -222,6 +228,8 @@ For example, `Frontend\src\assets\i18n\spiderly\sr-Latn-RS.json`:
   "ResultCount": "{{count}} rezultata"
 }
 ```
+
+The backend's own refusal texts work the same way. An upload refusal (`FileSizeExceeded`, `FileTypeNotAllowed`, `FileIsEmpty`, `FileContentDoesNotMatchType`, `FileContainsActiveContent`, `ImageWidthMustBeExact`, `ImageHeightMustBeExact`, `ImageCannotBeRead`) shows in English until your backend translation file has its key.
 
 When a Spiderly release adds a string, its English shows until your file has the key. After an upgrade, compare your file with `node_modules/spiderly/i18n/en.json`.
 
