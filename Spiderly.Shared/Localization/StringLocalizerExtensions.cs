@@ -17,6 +17,7 @@ namespace Spiderly.Shared.Localization
         /// Returns the app's translation of <paramref name="key"/>, or the English <paramref name="fallback"/>
         /// when <paramref name="localizer"/> is null or has no translation for the key.
         /// <paramref name="arguments"/> fill the placeholders of both, as the <c>localizer[key, arguments]</c> indexer does.
+        /// With no arguments, neither text is formatted, so a brace in it shows as written.
         /// An indexer never returns null: a missing key gives the key name, so <c>localizer?[key] ?? fallback</c>
         /// would show the key name to the person.
         /// <example>
@@ -34,7 +35,7 @@ namespace Spiderly.Shared.Localization
         {
             if (localizer != null)
             {
-                LocalizedString result = localizer[key, arguments];
+                LocalizedString result = arguments.Length == 0 ? localizer[key] : localizer[key, arguments];
 
                 if (!result.ResourceNotFound)
                     return result.Value;

@@ -757,8 +757,7 @@ namespace Spiderly.Shared.Helpers
                 string.Equals(r.Definition.File.MimeType, declaredContentType, StringComparison.OrdinalIgnoreCase));
 
             if (!matches)
-                throw new BusinessException(localizer.TranslateOrFallback("FileContentDoesNotMatchType",
-                    "File content does not match declared type '{0}'.", declaredContentType));
+                throw ContentDoesNotMatchType(declaredContentType, localizer);
 
             return Task.CompletedTask;
         }
@@ -803,7 +802,7 @@ namespace Spiderly.Shared.Helpers
                         if (!rootSeen)
                         {
                             if (!reader.LocalName.Equals("svg", StringComparison.OrdinalIgnoreCase))
-                                throw NotAnSvg(localizer);
+                                throw ContentDoesNotMatchType(SvgMimeType, localizer);
 
                             rootSeen = true;
                         }
@@ -837,7 +836,7 @@ namespace Spiderly.Shared.Helpers
             }
             catch (XmlException)
             {
-                throw NotAnSvg(localizer);
+                throw ContentDoesNotMatchType(SvgMimeType, localizer);
             }
             finally
             {
@@ -845,12 +844,12 @@ namespace Spiderly.Shared.Helpers
             }
 
             if (!rootSeen)
-                throw NotAnSvg(localizer);
+                throw ContentDoesNotMatchType(SvgMimeType, localizer);
         }
 
-        private static BusinessException NotAnSvg(IStringLocalizer? localizer) =>
+        private static BusinessException ContentDoesNotMatchType(string declaredContentType, IStringLocalizer? localizer) =>
             new(localizer.TranslateOrFallback("FileContentDoesNotMatchType",
-                "File content does not match declared type '{0}'.", SvgMimeType));
+                "File content does not match declared type '{0}'.", declaredContentType));
 
         private static BusinessException ActiveSvgContent(IStringLocalizer? localizer) =>
             new(localizer.TranslateOrFallback("FileContainsActiveContent",
