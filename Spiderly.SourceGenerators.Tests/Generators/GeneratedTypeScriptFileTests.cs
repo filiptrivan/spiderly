@@ -326,6 +326,41 @@ public sealed class GeneratedTypeScriptFileTests : IDisposable
         Assert.DoesNotContain("<spiderly-number" + foreignKey, text);
     }
 
+    [Fact]
+    public void BaseDetails_ReadonlyManyToManyTable_IsHiddenForANewEntity()
+    {
+        string source = """
+            #nullable enable
+            using System.Collections.Generic;
+            using Spiderly.Shared.Attributes.Entity;
+            using Spiderly.Shared.Attributes.Entity.UI;
+            using Spiderly.Shared.BaseEntities;
+
+            namespace TestApp.Business.Entities
+            {
+                [SpiderlyEntity]
+                public class Conversation : BusinessObject<long>
+                {
+                    public int Sequence { get; set; }
+
+                    [ComplexManyToManyReadonlyTable]
+                    public virtual List<TaskItem> TaskItems { get; set; } = new();
+                }
+
+                [SpiderlyEntity]
+                public class TaskItem : BusinessObject<long>
+                {
+                    [DisplayName]
+                    public string Title { get; set; } = string.Empty;
+                }
+            }
+            """;
+
+        string text = Generate(typeof(NgBaseDetailsGenerator), "components/base-details.generated.ts", source);
+
+        Assert.Contains("*ngIf=\"showTaskItemsForConversation && modelId > 0\"", text);
+    }
+
     private string Generate(Type generatorType, string file, string source = AppSource)
         => GenerateWithDiagnostics(generatorType, file, source).Text;
 

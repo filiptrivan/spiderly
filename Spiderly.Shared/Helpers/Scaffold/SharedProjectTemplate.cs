@@ -99,7 +99,7 @@ namespace {{appName}}.Shared.FluentValidation
   "FileTypeNotAllowed": "File type '{0}' is not allowed.",
   "GlobalError": "An error occurred in the system, our team has been informed and will fix it as soon as possible. Thank you for your patience.",
   "Id": "Id",
-  "ImageCannotBeRead": "The image cannot be read. The file may be damaged or cut off.",
+  "ImageCannotBeRead": "The image cannot be read. The file may be damaged, cut off, or in a format that is not supported (JPEG and PNG are supported).",
   "ImageHeightMustBeExact": "Image height must be exactly {0}px (current: {1}px).",
   "ImageWidthMustBeExact": "Image width must be exactly {0}px (current: {1}px).",
   "IsDisabled": "Is Disabled",

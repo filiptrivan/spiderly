@@ -386,10 +386,14 @@ namespace Spiderly.SourceGenerators.Net
                 bool needsValueAccess = !field.Type.IsNullable && field.IsDTOColumnNullable();
                 // With a single additional field the placeholder skip already guarantees it's non-null;
                 // with several, a partially-filled row must 422 on missing required fields, not 500 on .Value.
-                if (needsValueAccess && additionalFields.Count > 1)
+                // That guard runs in the row check, a method of its own, before the write, so the write's
+                // '.Value' gets a '!': the compiler cannot follow the guard there (CS8629 under NRT-on).
+                bool guarded = needsValueAccess && additionalFields.Count > 1;
+                if (guarded)
                     requiredFieldGuards.Add(GetRequiredFieldGuard(field.Name));
 
-                fieldAssignments.Add($"                    poco.{field.Name} = dto.{field.Name}{(needsValueAccess ? ".Value" : "")};");
+                string valueAccess = guarded ? "!.Value" : needsValueAccess ? ".Value" : "";
+                fieldAssignments.Add($"                    poco.{field.Name} = dto.{field.Name}{valueAccess};");
             }
 
             string rowGuards = string.Join("\n\n", requiredFieldGuards);

@@ -336,10 +336,22 @@ jobs:
     needs: [validate, build-dotnet, test-dotnet]
     if: needs.validate.outputs.has_dotnet_packages == 'true' && (inputs.dry_run == true || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
+    # NuGet Trusted Publishing: the job trades its GitHub OIDC token for a NuGet API key that
+    # lives one hour, so no long-lived key is stored. The policy on nuget.org names this workflow.
+    permissions:
+      contents: read
+      id-token: write
     outputs:
       published_packages: ${{ steps.publish.outputs.published_packages }}
 
     steps:
+      - name: Log in to NuGet (Trusted Publishing)
+        id: nuget_login
+        if: inputs.dry_run != true
+        uses: NuGet/login@v1
+        with:
+          user: filiptrivan
+
       - name: Download all NuGet packages
         uses: actions/download-artifact@v8
         with:
@@ -350,7 +362,7 @@ jobs:
       - name: Publish to NuGet
         id: publish
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
         run: |
           published=()
           already_existed=()
@@ -374,6 +386,7 @@ jobs:
 
             push_output=$(dotnet nuget push "$package" \
               --api-key "$NUGET_API_KEY" \
+              --timeout 900 \
               --source https://api.nuget.org/v3/index.json 2>&1) && push_exit=0 || push_exit=$?
 
             if [ $push_exit -eq 0 ]; then

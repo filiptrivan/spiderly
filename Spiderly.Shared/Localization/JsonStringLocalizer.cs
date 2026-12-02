@@ -19,9 +19,16 @@ namespace Spiderly.Shared.Localization
         private readonly Dictionary<string, Dictionary<string, string>> _translations = new();
 
         public JsonStringLocalizer()
+            : this(Path.Combine(AppContext.BaseDirectory, "Translations"))
         {
-            string translationsPath = Path.Combine(AppContext.BaseDirectory, "Translations");
+        }
 
+        /// <summary>
+        /// Loads the <c>{culture}.json</c> files of <paramref name="translationsPath"/>. Tests use it to read
+        /// a folder of their own.
+        /// </summary>
+        internal JsonStringLocalizer(string translationsPath)
+        {
             if (!Directory.Exists(translationsPath))
                 return;
 

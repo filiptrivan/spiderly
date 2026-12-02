@@ -6,6 +6,7 @@ using MimeDetective;
 using Newtonsoft.Json.Linq;
 using Spiderly.Shared.Exceptions;
 using Spiderly.Shared.Images;
+using Spiderly.Shared.Localization;
 using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Globalization;
@@ -495,12 +496,12 @@ namespace Spiderly.Shared.Helpers
             int actualHeight = size.Height;
 
             if (width > 0 && actualWidth != width)
-                throw new BusinessException(localizer?["ImageWidthMustBeExact", width, actualWidth]
-                    ?? $"Image width must be exactly {width}px (current: {actualWidth}px).");
+                throw new BusinessException(localizer.TranslateOrFallback("ImageWidthMustBeExact",
+                    "Image width must be exactly {0}px (current: {1}px).", width, actualWidth));
 
             if (height > 0 && actualHeight != height)
-                throw new BusinessException(localizer?["ImageHeightMustBeExact", height, actualHeight]
-                    ?? $"Image height must be exactly {height}px (current: {actualHeight}px).");
+                throw new BusinessException(localizer.TranslateOrFallback("ImageHeightMustBeExact",
+                    "Image height must be exactly {0}px (current: {1}px).", height, actualHeight));
         }
 
         /// <summary>
@@ -517,8 +518,8 @@ namespace Spiderly.Shared.Helpers
             }
             catch (ImageRefusedException ex)
             {
-                throw new BusinessException(localizer?["ImageCannotBeRead"]
-                    ?? "The image cannot be read. The file may be damaged or cut off.", ex);
+                throw new BusinessException(localizer.TranslateOrFallback("ImageCannotBeRead",
+                    "The image cannot be read. The file may be damaged, cut off, or in a format that is not supported (JPEG and PNG are supported)."), ex);
             }
         }
 
@@ -627,8 +628,8 @@ namespace Spiderly.Shared.Helpers
         public static void ValidateFileSize(long fileSize, int maxFileSize, IStringLocalizer? localizer = null)
         {
             if (maxFileSize > 0 && fileSize > maxFileSize)
-                throw new BusinessException(localizer?["FileSizeExceeded", maxFileSize / 1_000_000]
-                    ?? $"File size must not exceed {maxFileSize / 1_000_000} MB.");
+                throw new BusinessException(localizer.TranslateOrFallback("FileSizeExceeded",
+                    "File size must not exceed {0} MB.", maxFileSize / 1_000_000));
         }
 
         /// <summary>
@@ -735,12 +736,12 @@ namespace Spiderly.Shared.Helpers
             if (string.IsNullOrEmpty(declaredContentType) ||
                 !allowedMimeTypes.Any(t => MatchesMimeType(t, declaredContentType)))
             {
-                throw new BusinessException(localizer?["FileTypeNotAllowed", declaredContentType ?? ""]
-                    ?? $"File type '{declaredContentType}' is not allowed.");
+                throw new BusinessException(localizer.TranslateOrFallback("FileTypeNotAllowed",
+                    "File type '{0}' is not allowed.", declaredContentType ?? ""));
             }
 
             if (content.Length == 0)
-                throw new BusinessException(localizer?["FileIsEmpty"] ?? "File is empty.");
+                throw new BusinessException(localizer.TranslateOrFallback("FileIsEmpty", "File is empty."));
 
             if (declaredContentType.Equals(SvgMimeType, StringComparison.OrdinalIgnoreCase))
             {
@@ -756,8 +757,7 @@ namespace Spiderly.Shared.Helpers
                 string.Equals(r.Definition.File.MimeType, declaredContentType, StringComparison.OrdinalIgnoreCase));
 
             if (!matches)
-                throw new BusinessException(localizer?["FileContentDoesNotMatchType", declaredContentType]
-                    ?? $"File content does not match declared type '{declaredContentType}'.");
+                throw ContentDoesNotMatchType(declaredContentType, localizer);
 
             return Task.CompletedTask;
         }
@@ -802,7 +802,7 @@ namespace Spiderly.Shared.Helpers
                         if (!rootSeen)
                         {
                             if (!reader.LocalName.Equals("svg", StringComparison.OrdinalIgnoreCase))
-                                throw NotAnSvg(localizer);
+                                throw ContentDoesNotMatchType(SvgMimeType, localizer);
 
                             rootSeen = true;
                         }
@@ -836,7 +836,7 @@ namespace Spiderly.Shared.Helpers
             }
             catch (XmlException)
             {
-                throw NotAnSvg(localizer);
+                throw ContentDoesNotMatchType(SvgMimeType, localizer);
             }
             finally
             {
@@ -844,16 +844,16 @@ namespace Spiderly.Shared.Helpers
             }
 
             if (!rootSeen)
-                throw NotAnSvg(localizer);
+                throw ContentDoesNotMatchType(SvgMimeType, localizer);
         }
 
-        private static BusinessException NotAnSvg(IStringLocalizer? localizer) =>
-            new(localizer?["FileContentDoesNotMatchType", SvgMimeType]
-                ?? $"File content does not match declared type '{SvgMimeType}'.");
+        private static BusinessException ContentDoesNotMatchType(string declaredContentType, IStringLocalizer? localizer) =>
+            new(localizer.TranslateOrFallback("FileContentDoesNotMatchType",
+                "File content does not match declared type '{0}'.", declaredContentType));
 
         private static BusinessException ActiveSvgContent(IStringLocalizer? localizer) =>
-            new(localizer?["FileContainsActiveContent"]
-                ?? "The file contains disallowed active content (scripts or event handlers).");
+            new(localizer.TranslateOrFallback("FileContainsActiveContent",
+                "The file contains disallowed active content (scripts or event handlers)."));
 
         /// <summary>
         /// Best-effort intrinsic pixel size of an SVG stream, used for CLS-preventing width/height
