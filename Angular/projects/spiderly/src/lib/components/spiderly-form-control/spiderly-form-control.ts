@@ -12,6 +12,7 @@ import { SchemaAwareConstructor } from '../../entities/base-entity';
 import { Namebook } from '../../entities/namebook';
 import { BaseFormService } from '../../services/base-form.service';
 import { BaseEntity } from './../../entities/base-entity';
+import type { BaseControl } from '../../controls/base-control';
 
 export interface SpiderlyValidatorFn extends ValidatorFn {
   hasNotEmptyRule?: boolean;
@@ -31,7 +32,7 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
   public parentClassName: string;
   public type: string; // number, Date, string, Namebook[], number[]...
   private _spiderlyValidator: SpiderlyValidatorFn | null;
-  private readonly hosts = new Set<HTMLElement>();
+  private readonly hosts = new Set<BaseControl>();
 
   constructor(
     value: any,
@@ -48,23 +49,23 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
     return super.getRawValue() as T;
   }
 
-  /** @internal A Spiderly control component (`BaseControl`) that renders this control registers its element. */
-  attachHost(host: HTMLElement): void {
+  /** @internal A Spiderly control component that renders this control registers itself. */
+  attachHost(host: BaseControl): void {
     this.hosts.add(host);
   }
 
   /** @internal */
-  detachHost(host: HTMLElement): void {
+  detachHost(host: BaseControl): void {
     this.hosts.delete(host);
   }
 
   /**
-   * The element of the Spiderly control component that shows this control on the page, or null
-   * when none does. A component in a hidden tab or a closed panel has no layout box, so it does not count.
+   * The Spiderly control component that shows this control on the page, or null when none does.
+   * A component in a hidden tab or a closed panel has no layout box, so it does not count.
    */
-  get hostOnScreen(): HTMLElement | null {
+  get hostOnScreen(): BaseControl | null {
     for (const host of this.hosts) {
-      if (host.getClientRects().length > 0) return host;
+      if (host.element.getClientRects().length > 0) return host;
     }
     return null;
   }
