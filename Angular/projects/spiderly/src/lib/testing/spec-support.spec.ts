@@ -1,9 +1,11 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture } from '@angular/core/testing';
 import { TranslocoTestingOptions } from '@jsverse/transloco';
 import { Observable, of } from 'rxjs';
 import { delay } from 'rxjs/operators';
 
 import { PaginatedResult } from '../entities/paginated-result';
+import { FieldErrors } from '../errors/field-errors';
 
 // Shared spec bootstrap. Named *.spec.ts so tsconfig.lib's `**/*.spec.ts`
 // exclude keeps it out of the published library build while tsconfig.spec
@@ -74,3 +76,10 @@ export function expectPendingVeil(mask: HTMLElement | null): void {
     .withContext('set with the background: SpinnerIcon paints fill="currentColor"')
     .toBe('rgb(51, 65, 85)');
 }
+
+/** A refused save (a 422 with field errors), as `unauthorizedInterceptor` hands it to the sender. */
+export const refusal = (messages: Record<string, string[]>): HttpErrorResponse => {
+  const error = new HttpErrorResponse({ status: 422 });
+  FieldErrors.attach(error, new FieldErrors(messages));
+  return error;
+};

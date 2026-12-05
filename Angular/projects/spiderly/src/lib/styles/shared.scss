@@ -38,6 +38,19 @@
   }
 }
 
+// A Spiderly control gives its PrimeNG input the `p-invalid` class while it shows an error
+// (BaseControl.showsError). PrimeNG 19 draws `p-invalid` on a few inputs only, and gives a focused
+// input its focus border. The red border stays on hover and focus too: a refused save focuses its first error.
+.p-inputtext.p-invalid,
+.p-textarea.p-invalid,
+.p-invalid .p-inputtext,
+.p-invalid .p-autocomplete-input-multiple,
+.p-select.p-invalid,
+.p-multiselect.p-invalid,
+.p-invalid .p-checkbox-box {
+  border-color: var(--p-form-field-invalid-border-color) !important;
+}
+
 .control-error-border {
   outline: 1px solid $errorColor;
   border-radius: var(--p-content-border-radius);

@@ -69,8 +69,43 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
     return null;
   }
 
+  /**
+   * @internal The server's message for the value it refused (`BaseFormService.showFieldErrors`).
+   * It stays while the control holds that value, so a blur that writes the same value again keeps it.
+   * It goes at the first change of the value, or at {@link clearServerError}.
+   */
+  showServerError(message: string): void {
+    this.serverError = { message, refusedValue: this.value };
+    // setErrors, not updateValueAndValidity: a shown error is no change of the value, so no valueChanges.
+    this.setErrors(this.validator(this));
+  }
+
+  /** @internal Removes the server's message, and runs the control's own validators again. */
+  clearServerError(): void {
+    if (this.serverError == null) return;
+    this.serverError = null;
+    this.updateValueAndValidity();
+  }
+
+  private serverError: { message: string; refusedValue: unknown } | null = null;
+
+  // Angular runs `this.validator` at each updateValueAndValidity (AbstractControl._runValidator), so
+  // the server's message is a validator too. Errors put with setErrors alone go at the next run.
   public override get validator(): SpiderlyValidatorFn | null {
-    return this._spiderlyValidator;
+    if (this.serverError == null) return this._spiderlyValidator;
+
+    return (control) => {
+      const ownErrors = this._spiderlyValidator?.(control) ?? null;
+      if (this.serverError == null) return ownErrors;
+
+      if (!sameValue(control.value, this.serverError.refusedValue)) {
+        this.serverError = null;
+        return ownErrors;
+      }
+
+      // '_' is the key that each control component shows (BaseControl.getValidationErrrorMessages).
+      return { ...ownErrors, _: this.serverError.message };
+    };
   }
 
   public override set validator(validator: SpiderlyValidatorFn | null) {
@@ -78,6 +113,10 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
     this.setValidators(validator);
   }
 }
+
+/** Whether two control values are the same: a number, a string, a Date, or a list of them or of Namebooks. */
+const sameValue = (a: unknown, b: unknown): boolean =>
+  Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b);
 
 type SpiderlyControlsOfType<TValue> = {
   [P in keyof TValue]: TValue[P] extends (infer U)[]
