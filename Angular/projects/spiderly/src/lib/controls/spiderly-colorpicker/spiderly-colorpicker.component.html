@@ -11,6 +11,7 @@
       pInputText
       [placeholder]="placeholder"
       [formControl]="control"
+      [class.p-invalid]="showsError()"
       [id]="control.label"
       (blur)="control.markAsDirty()"
       [fluid]="true"
@@ -23,7 +24,7 @@
       appendTo="body"
     ></p-colorpicker>
   </div>
-  <small *ngIf="control?.errors && control?.dirty" class="spiderly-error-message">
+  <small *ngIf="showsError()" class="spiderly-error-message">
     {{ getValidationErrrorMessages() }}
   </small>
 </div>

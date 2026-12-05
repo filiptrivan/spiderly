@@ -79,3 +79,76 @@ describe('BaseControl and the control it shows', () => {
     fixture.nativeElement.remove();
   });
 });
+
+// BaseControl.showsError: the class PrimeNG styles as invalid.
+describe('BaseControl, the invalid look of its input', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [TranslocoTestingModule.forRoot(translocoTesting())],
+      providers: [provideNoopAnimations()],
+    });
+  });
+
+  // The PrimeNG element that carries the invalid look in each control's template.
+  const CONTROLS: { type: Type<BaseControl>; input: string }[] = [
+    { type: SpiderlyNumberComponent, input: 'p-inputnumber' },
+    { type: SpiderlyTextboxComponent, input: 'input' },
+  ];
+
+  for (const { type, input } of CONTROLS) {
+    const render = (control: SpiderlyFormControl) => {
+      const fixture = TestBed.createComponent(type);
+      document.body.appendChild(fixture.nativeElement);
+      fixture.componentInstance.control = control;
+      fixture.detectChanges();
+      return { fixture, element: fixture.nativeElement.querySelector(input) as HTMLElement };
+    };
+
+    const remove = (fixture: { destroy(): void; nativeElement: HTMLElement }) => {
+      fixture.destroy();
+      fixture.nativeElement.remove();
+    };
+
+    it(`${type.name} marks its input invalid while it shows a server error, after a blur too`, () => {
+      const capacity = new SpiderlyFormControl<any>(120);
+      const { fixture, element } = render(capacity);
+
+      // As BaseFormService.showFieldErrors puts it on a control that a component shows.
+      capacity.showFieldError('The capacity is above the zoo size.');
+      capacity.markAsDirty();
+      capacity.setValue(120); // A blur writes the same value again.
+      fixture.detectChanges();
+
+      expect(element.classList).toContain('p-invalid');
+      expect(fixture.nativeElement.querySelector('.spiderly-error-message').textContent.trim()).toBe(
+        'The capacity is above the zoo size.',
+      );
+      remove(fixture);
+    });
+
+    it(`${type.name} marks its input invalid for a client validator's error, once dirty`, () => {
+      const capacity = new SpiderlyFormControl<any>(null);
+      capacity.validator = (control) => (control.value == null ? { _: 'The capacity is required.' } : null);
+      const { fixture, element } = render(capacity);
+
+      expect(element.classList).not.toContain('p-invalid');
+
+      capacity.markAsDirty();
+      fixture.detectChanges();
+
+      expect(element.classList).toContain('p-invalid');
+      remove(fixture);
+    });
+
+    it(`${type.name} does not mark a valid dirty control invalid`, () => {
+      const capacity = new SpiderlyFormControl<any>(120);
+      const { fixture, element } = render(capacity);
+
+      capacity.markAsDirty();
+      fixture.detectChanges();
+
+      expect(element.classList).not.toContain('p-invalid');
+      remove(fixture);
+    });
+  }
+});
