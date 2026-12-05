@@ -3,11 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 
-import { SpiderlyFormControl, SpiderlyFormGroup } from '../components/spiderly-form-control/spiderly-form-control';
-import { BaseFormService } from '../services/base-form.service';
-import { SpiderlyMessageService } from '../services/spiderly-message.service';
-import { ValidatorAbstractService } from '../services/validator-abstract.service';
-import { refusal, translocoTesting } from '../testing/spec-support.spec';
+import { SpiderlyFormControl } from '../components/spiderly-form-control/spiderly-form-control';
+import { translocoTesting } from '../testing/spec-support.spec';
 import { BaseControl } from './base-control';
 import { SpiderlyCheckboxComponent } from './spiderly-checkbox/spiderly-checkbox.component';
 import { SpiderlyNumberComponent } from './spiderly-number/spiderly-number.component';
@@ -83,21 +80,13 @@ describe('BaseControl and the control it shows', () => {
   });
 });
 
-// A control that shows an error gives its PrimeNG input the class PrimeNG styles as invalid
-// (`p-invalid`). Spiderly's shared styles draw it red, on focus too (styles/shared.scss).
+// BaseControl.showsError: the class PrimeNG styles as invalid.
 describe('BaseControl, the invalid look of its input', () => {
-  let formService: BaseFormService;
-
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [TranslocoTestingModule.forRoot(translocoTesting())],
-      providers: [
-        provideNoopAnimations(),
-        { provide: SpiderlyMessageService, useValue: jasmine.createSpyObj('messages', ['errorMessage', 'warningMessage']) },
-        { provide: ValidatorAbstractService, useValue: {} },
-      ],
+      providers: [provideNoopAnimations()],
     });
-    formService = TestBed.inject(BaseFormService);
   });
 
   // The PrimeNG element that carries the invalid look in each control's template.
@@ -124,10 +113,9 @@ describe('BaseControl, the invalid look of its input', () => {
       const capacity = new SpiderlyFormControl<any>(120);
       const { fixture, element } = render(capacity);
 
-      formService.showFieldErrors(
-        new SpiderlyFormGroup<any>({ capacity }),
-        refusal({ '/capacity': ['The capacity is above the zoo size.'] }),
-      );
+      // As BaseFormService.showFieldErrors puts it on a control that a component shows.
+      capacity.showFieldError('The capacity is above the zoo size.');
+      capacity.markAsDirty();
       capacity.setValue(120); // A blur writes the same value again.
       fixture.detectChanges();
 

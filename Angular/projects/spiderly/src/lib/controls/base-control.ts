@@ -61,7 +61,7 @@ export class BaseControl {
   /**
    * Whether the component shows its control's error: a client validator's error or a server's
    * (`BaseFormService.showFieldErrors`), once the control is dirty. The component then shows the
-   * message under its input, and gives its PrimeNG input the `p-invalid` class (the red border).
+   * message under its input, and gives its PrimeNG input the `p-invalid` class (styles/shared.scss).
    */
   showsError(): boolean {
     return this.control?.errors != null && this.control.dirty;
