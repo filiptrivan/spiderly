@@ -52,17 +52,37 @@ The entity class inherits from `BusinessObject<ID>` which supports create, read,
 
 Every `BusinessObject<ID>` carries a `[ConcurrencyCheck]` `Version` column that gives you optimistic concurrency for free — `ReadonlyObject<ID>` has none. Spiderly manages it end to end, so you never set or increment it yourself:
 
-- On insert, `Version` is set to `1`; on every update it is incremented inside `SaveChanges`.
+- On insert, `Version` is set to `1`; on every update it is incremented inside `SaveChanges`, unless the update changes only [system columns](#system-columns).
 - The value round-trips to the client on the entity's DTO, so the client always holds the version it last read.
 - On update, the generated `Save{Entity}` reloads the row and compares the stored `Version` against the one the client sent back. If they differ, the write is rejected with a localized `ConcurrencyException`.
 
 This means two users editing the same record can't silently overwrite each other — the second save fails loudly instead of clobbering the first. No per-entity configuration is required. (The check runs on update only: deletes use a bulk `ExecuteDeleteAsync` and are not version-guarded, and inserts have no version to race — guard duplicate creation with a unique index instead.)
 
+#### System columns
+
+Some columns change with nothing in the world, and no person reads them to decide: a "last read at" stamp, a queue stamp. If a background job writes such a column, the default rule raises `Version`, and every form that is open on the row becomes stale. Mark the column with `[SystemColumn]`:
+
+```csharp
+public class Subscription : BusinessObject<long>
+{
+    public string PlanName { get; set; }
+
+    [SystemColumn] // a sync job stamps it on each read of the billing provider
+    public DateTime? LastSyncedAt { get; set; }
+}
+```
+
+- A save whose modified properties all carry the mark writes the row, but keeps `Version` and `ModifiedAt`.
+- A save that also modifies an unmarked property raises `Version` and stamps `ModifiedAt` as usual. So does a save that touches `Version` itself, for example a guard that sets `Version`'s `OriginalValue` or marks it modified.
+- `Version` is still checked on a marked write, so a system write over a row that a person saved after the read is refused.
+
+Do not mark a column only because a job writes it. A column that a person acts on, such as a status or an amount, must raise `Version`. If it does not, a stale form can overwrite it with no error. Give each marked column one writer, since two writers of one marked column can overwrite each other. Hibernate's `@OptimisticLock(excluded = true)` follows the same rule.
+
 ### Audit timestamps
 
 Every `BusinessObject<ID>` also carries `CreatedAt` and `ModifiedAt` columns that Spiderly stamps inside `SaveChanges` — `ReadonlyObject<ID>` has neither.
 
-- On insert both are set to the current UTC time; on every update `ModifiedAt` is refreshed while `CreatedAt` is left untouched (it is immutable after creation). The time comes from the app's `TimeProvider`, so a test can fix it (see [Controlling the clock](/docs/backend-customization#controlling-the-clock)).
+- On insert both are set to the current UTC time; on every update (except one of only [system columns](#system-columns)) `ModifiedAt` is refreshed while `CreatedAt` is left untouched (it is immutable after creation). The time comes from the app's `TimeProvider`, so a test can fix it (see [Controlling the clock](/docs/backend-customization#controlling-the-clock)).
 - In normal CRUD you never assign them by hand — the generated save path owns them.
 - **One exception, for imports and migrations:** set `CreatedAt` explicitly before inserting a new row and Spiderly preserves your value — it stamps `CreatedAt` only when left at its default. This lets a bulk import keep each row's real creation date from the source system. `ModifiedAt` is always stamped with the write time, so it reflects when the row entered _this_ database.
 
