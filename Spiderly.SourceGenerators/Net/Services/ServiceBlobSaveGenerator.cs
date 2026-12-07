@@ -5,44 +5,11 @@ using System.Collections.Generic;
 namespace Spiderly.SourceGenerators.Net
 {
     /// <summary>
-    /// Writes the key prefixes of an entity's BLOBs, and the save's steps that move staged BLOBs
-    /// under them and delete the BLOBs the entity no longer holds.
+    /// Writes the save's BLOB steps: it moves staged BLOBs under their key prefix, and it deletes the
+    /// BLOBs the entity no longer holds.
     /// </summary>
     internal static class ServiceBlobSaveGenerator
     {
-        /// <summary>
-        /// The C# expression for the key prefix of a property's plain BLOB path. A custom
-        /// <c>KeyPrefix</c> binds here only for a non-editor property — on an editor property the
-        /// custom prefix belongs to the editor-image path (see
-        /// <see cref="GetEditorImageKeyPrefixExpression"/>) and this vestigial path keeps the
-        /// default, so the two effective prefixes stay disjoint. Defaults are composed from
-        /// <c>nameof</c> so entity/property renames keep generated keys in step; the runtime
-        /// twin of that composition is <c>BlobKeyConventions.DefaultKeyPrefix</c>.
-        /// </summary>
-        internal static string GetBlobKeyPrefixExpression(SpiderlyClass entity, SpiderlyProperty property)
-        {
-            string? customPrefix = property.GetBlobKeyPrefix();
-
-            if (customPrefix != null && !property.IsEditorImageProperty())
-                return $"\"{customPrefix}\"";
-
-            return $"nameof({entity.Name}) + \"/\" + nameof({entity.Name}.{property.Name})";
-        }
-
-        /// <summary>
-        /// The C# expression for the key prefix of an editor property's inline-image bucket. Only
-        /// reached for properties <see cref="Helpers.GetEditorImageProperties"/> returned, so a
-        /// custom <c>KeyPrefix</c> always binds here.
-        /// </summary>
-        internal static string GetEditorImageKeyPrefixExpression(SpiderlyClass entity, SpiderlyProperty property)
-        {
-            string? customPrefix = property.GetBlobKeyPrefix();
-
-            return customPrefix != null
-                ? $"\"{customPrefix}\""
-                : $"nameof({entity.Name}) + \"/\" + nameof({entity.Name}.{property.Name}) + \"Image\"";
-        }
-
         internal static List<string> GetNonActiveDeleteBlobMethods(SpiderlyClass entity)
         {
             List<string> result = new();
@@ -55,7 +22,7 @@ namespace Spiderly.SourceGenerators.Net
                     continue;
 
                 result.Add($$"""
-                await {{ServicesGenerator.GetFileManagerServiceField(property)}}.DeleteNonActiveBlobs(dto.{{property.Name}}, {{GetBlobKeyPrefixExpression(entity, property)}}, poco.Id.ToString());
+                await {{ServicesGenerator.GetFileManagerServiceField(property)}}.DeleteNonActiveBlobs(dto.{{property.Name}}, {{BlobKeyPrefixExpression.ForBlob(entity, property)}}, poco.Id.ToString());
 """);
             }
 
@@ -85,7 +52,7 @@ namespace Spiderly.SourceGenerators.Net
                 result.Add($$"""
                 if (!string.IsNullOrEmpty(poco.{{property.Name}}))
                 {
-                    string moved{{property.Name}} = await {{ServicesGenerator.GetFileManagerServiceField(property)}}.MoveBlobToEntityPathAsync(poco.{{property.Name}}, {{GetBlobKeyPrefixExpression(entity, property)}}, poco.Id.ToString(), () => GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}(poco.Id));
+                    string moved{{property.Name}} = await {{ServicesGenerator.GetFileManagerServiceField(property)}}.MoveBlobToEntityPathAsync(poco.{{property.Name}}, {{BlobKeyPrefixExpression.ForBlob(entity, property)}}, poco.Id.ToString(), () => GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}(poco.Id));
                     if (moved{{property.Name}} != poco.{{property.Name}})
                     {
                         poco.{{property.Name}} = moved{{property.Name}};
@@ -114,7 +81,7 @@ namespace Spiderly.SourceGenerators.Net
 
                 result.Add($$"""
                 List<string> active{{property.Name}}ImageUrls = Helper.ExtractImageUrlsFromHtml(dto.{{property.Name}});
-                await _s3PublicStorageService.DeleteNonActiveEditorImages(active{{property.Name}}ImageUrls, {{GetEditorImageKeyPrefixExpression(entity, property)}}, poco.Id.ToString());
+                await _s3PublicStorageService.DeleteNonActiveEditorImages(active{{property.Name}}ImageUrls, {{BlobKeyPrefixExpression.ForEditorImage(entity, property)}}, poco.Id.ToString());
 """);
             }
 

@@ -70,7 +70,7 @@ namespace Spiderly.SourceGenerators.Net
 
                 using (Stream updatedStream = new MemoryStream(byteArray))
                 {
-                    fileName = await {{ServicesGenerator.GetFileManagerServiceField(property)}}.UploadFileAsync(uploadFileName, {{ServiceBlobSaveGenerator.GetBlobKeyPrefixExpression(entity, property)}}, id.ToString(), updatedStream, descriptiveName);
+                    fileName = await {{ServicesGenerator.GetFileManagerServiceField(property)}}.UploadFileAsync(uploadFileName, {{BlobKeyPrefixExpression.ForBlob(entity, property)}}, id.ToString(), updatedStream, descriptiveName);
                 }
             }
 
@@ -280,7 +280,7 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
 
                     using (Stream updatedStream = new MemoryStream(byteArray))
                     {
-                        imageUrl = await _s3PublicStorageService.UploadFileAsync(uploadFileName, {{ServiceBlobSaveGenerator.GetEditorImageKeyPrefixExpression(entity, property)}}, id.ToString(), updatedStream, descriptiveName);
+                        imageUrl = await _s3PublicStorageService.UploadFileAsync(uploadFileName, {{BlobKeyPrefixExpression.ForEditorImage(entity, property)}}, id.ToString(), updatedStream, descriptiveName);
                     }
                 }
             }
