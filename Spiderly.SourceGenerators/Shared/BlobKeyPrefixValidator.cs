@@ -16,7 +16,7 @@ namespace Spiderly.SourceGenerators.Shared
     /// <para>
     /// The which-path-does-a-custom-prefix-bind-to rule is NOT re-derived here: it is
     /// <see cref="Extensions.GetEffectiveKeyPrefix"/>, shared with
-    /// <see cref="ServiceSaveGenerator.GetBlobKeyPrefixExpression"/>. A second spelling of it made
+    /// <see cref="ServiceBlobSaveGenerator.GetBlobKeyPrefixExpression"/>. A second spelling of it made
     /// the validator pass while the generator emitted a different prefix — a guard that stops
     /// guarding without failing, which is worse than no guard.
     /// </para>
