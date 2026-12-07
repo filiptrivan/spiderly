@@ -60,23 +60,25 @@ This means two users editing the same record can't silently overwrite each other
 
 #### System columns
 
-Some columns change with nothing in the world, and no person reads them to decide: a "last read at" stamp, a queue stamp. If a background job writes such a column, the default rule raises `Version`, and every form that is open on the row becomes stale. Mark the column with `[SystemColumn]`:
+Some columns only backend code writes, and no person reads them to decide. Examples are a "last synced at" time and a queue time. A background job may write such a column often. Each write raises `Version`, so each open form on the row becomes stale. To stop this, put `[SystemColumn]` on the property:
 
 ```csharp
 public class Subscription : BusinessObject<long>
 {
     public string PlanName { get; set; }
 
-    [SystemColumn] // a sync job stamps it on each read of the billing provider
+    [SystemColumn] // a sync job sets it on each read of the billing provider
     public DateTime? LastSyncedAt { get; set; }
 }
 ```
 
-- A save whose modified properties all carry the mark writes the row, but keeps `Version` and `ModifiedAt`.
-- A save that also modifies an unmarked property raises `Version` and stamps `ModifiedAt` as usual. So does a save that touches `Version` itself, for example a guard that sets `Version`'s `OriginalValue` or marks it modified.
-- `Version` is still checked on a marked write, so a system write over a row that a person saved after the read is refused.
+- A save that changes only marked properties writes the row. It keeps `Version` and `ModifiedAt`.
+- A save that also changes an unmarked property raises `Version` and sets `ModifiedAt`, as usual.
+- A save that changes `Version` itself also raises it. An example is a guard that sets `Version`'s `OriginalValue` or `IsModified`.
+- `SaveChanges` still checks `Version` on a marked write. A person can save the row after the job reads it. Then the job's write fails with a `DbUpdateConcurrencyException`.
+- The generated `Save{Entity}` never writes a marked property, as with `[ReadOnly]`. A form that holds an old value cannot write it back.
 
-Do not mark a column only because a job writes it. A column that a person acts on, such as a status or an amount, must raise `Version`. If it does not, a stale form can overwrite it with no error. Give each marked column one writer, since two writers of one marked column can overwrite each other. Hibernate's `@OptimisticLock(excluded = true)` follows the same rule.
+Never mark a column that a person acts on, such as a status or an amount. A change to it must raise `Version`, or a stale form can overwrite it with no error. Give each marked column one writer. Two writers of one marked column can overwrite each other, and no check finds it. Hibernate's `@OptimisticLock(excluded = true)` follows the same rule.
 
 ### Audit timestamps
 
