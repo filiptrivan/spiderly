@@ -324,8 +324,7 @@ namespace Spiderly.Infrastructure.Tests
             using (TestDbContext ctx = NewContext(connection))
             {
                 MarkedEntity entity = await ctx.Set<MarkedEntity>().SingleAsync(x => x.Id == id);
-                ctx.Entry(entity).Property(x => x.Version).OriginalValue = 1;
-                ctx.Entry(entity).Property(x => x.Version).IsModified = true;
+                GuardVersionAsRead(ctx, entity, versionAsRead: 1);
                 entity.LastReadAt = InsertedAt.AddMinutes(5);
                 await ctx.SaveChangesAsync();
             }
@@ -335,14 +334,38 @@ namespace Spiderly.Infrastructure.Tests
             using (TestDbContext ctx = NewContext(connection))
             {
                 MarkedEntity entity = await ctx.Set<MarkedEntity>().SingleAsync(x => x.Id == id);
-                ctx.Entry(entity).Property(x => x.Version).OriginalValue = 1;
-                ctx.Entry(entity).Property(x => x.Version).IsModified = true;
+                GuardVersionAsRead(ctx, entity, versionAsRead: 1);
                 entity.LastReadAt = InsertedAt.AddMinutes(10);
                 await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => ctx.SaveChangesAsync());
             }
         }
 
-        static readonly DateTime InsertedAt = new(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+        [Fact]
+        public async Task A_save_of_a_system_column_and_a_complex_property_raises_Version()
+        {
+            using SqliteConnection connection = TestContexts.NewOpenConnection();
+            long id = await InsertMarkedAsync(connection, new FakeTimeProvider(new DateTimeOffset(InsertedAt)));
+
+            using (TestDbContext ctx = NewContext(connection))
+            {
+                MarkedEntity entity = await ctx.Set<MarkedEntity>().SingleAsync(x => x.Id == id);
+                entity.LastReadAt = InsertedAt.AddMinutes(5);
+                entity.Location.City = "Lisbon";
+                await ctx.SaveChangesAsync();
+            }
+
+            MarkedEntity reloaded = await ReloadMarkedAsync(connection, id);
+            Assert.Equal("Lisbon", reloaded.Location.City);
+            Assert.Equal(2, reloaded.Version);
+        }
+
+        private static readonly DateTime InsertedAt = new(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+
+        private static void GuardVersionAsRead(TestDbContext ctx, MarkedEntity entity, int versionAsRead)
+        {
+            ctx.Entry(entity).Property(x => x.Version).OriginalValue = versionAsRead;
+            ctx.Entry(entity).Property(x => x.Version).IsModified = true;
+        }
 
         private static async Task<long> InsertMarkedAsync(SqliteConnection connection, TimeProvider clock)
         {
@@ -361,10 +384,9 @@ namespace Spiderly.Infrastructure.Tests
 
         private static TestDbContext NewContext(SqliteConnection connection, TimeProvider clock)
         {
-            ServiceProvider clockOnly = new ServiceCollection().AddSingleton(clock).BuildServiceProvider();
             TestDbContext ctx = new(new DbContextOptionsBuilder<TestDbContext>()
                 .UseSqlite(connection)
-                .UseApplicationServiceProvider(clockOnly)
+                .UseApplicationServiceProvider(new ClockOnly(clock))
                 .Options);
             ctx.Database.EnsureCreated();
             return ctx;
@@ -390,6 +412,19 @@ namespace Spiderly.Infrastructure.Tests
 
             [SystemColumn]
             public DateTime? QueuedAt { get; set; }
+
+            public Place Location { get; set; } = new();
+        }
+
+        private class Place
+        {
+            public string? City { get; set; }
+        }
+
+        /// <summary>An application container that holds only the clock, so nothing needs disposing.</summary>
+        private sealed class ClockOnly(TimeProvider clock) : IServiceProvider
+        {
+            public object? GetService(Type serviceType) => serviceType == typeof(TimeProvider) ? clock : null;
         }
 
         private sealed class TestDbContext : ApplicationDbContext<TestUser>
@@ -401,7 +436,7 @@ namespace Spiderly.Infrastructure.Tests
                 // Map only the test entities — bypass the base's assembly-wide entity discovery and
                 // relationship configuration, which need a full consumer model we don't have here.
                 modelBuilder.Entity<AuditEntity>();
-                modelBuilder.Entity<MarkedEntity>();
+                modelBuilder.Entity<MarkedEntity>().ComplexProperty(x => x.Location);
             }
         }
 
