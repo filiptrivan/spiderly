@@ -30,7 +30,7 @@ namespace Spiderly.Shared.RateLimiting
         /// API-key header — so only meaningful after <c>UseAuthentication</c>. Machine callers
         /// aggregate many end users behind a few shared egress IPs, so a caller-key bucket both
         /// starves them and lets one machine consume unrelated clients' budget.</item>
-        /// <item><b>Everyone else</b> → a partition per <see cref="Helper.GetCallerKey"/>: an IPv4
+        /// <item><b>Everyone else</b> → a partition per <see cref="CallerIdentity.GetCallerKey"/>: an IPv4
         /// address, or an IPv6 /64.</item>
         /// </list>
         /// </summary>
@@ -51,7 +51,7 @@ namespace Spiderly.Shared.RateLimiting
                     settings.TrustedRequestsLimitWindow);
             }
 
-            string? apiKeyId = Helper.GetAuthenticatedApiKeyId(httpContext);
+            string? apiKeyId = CallerIdentity.GetAuthenticatedApiKeyId(httpContext);
             if (apiKeyId != null)
             {
                 return new GlobalRateLimitPartition(
@@ -61,7 +61,7 @@ namespace Spiderly.Shared.RateLimiting
             }
 
             return new GlobalRateLimitPartition(
-                Helper.GetCallerKey(httpContext),
+                CallerIdentity.GetCallerKey(httpContext),
                 settings.RequestsLimitNumber,
                 settings.RequestsLimitWindow);
         }

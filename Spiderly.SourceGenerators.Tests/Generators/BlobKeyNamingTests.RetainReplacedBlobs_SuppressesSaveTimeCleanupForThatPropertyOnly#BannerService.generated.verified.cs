@@ -594,7 +594,7 @@ namespace TestApp.Business.Services
         /// <returns>The filename in storage, or an empty string for a dry run</returns>
         public virtual async Task<string> UploadSnapshottedUrlForBanner(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
-            long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
+            long id = FileNameParts.GetObjectIdFromFileName<long>(file.FileName);
 
             await OnBeforeSnapshottedUrlBlobForBannerUploadIsAuthorized(file, id);
 
@@ -607,7 +607,7 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeSnapshottedUrlForBannerInsertAndThrow();
             }
 
-            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await UploadedFileChecks.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
 
             using (Stream stream = file.OpenReadStream())
@@ -615,7 +615,7 @@ namespace TestApp.Business.Services
                 if (dryRun)
                 {
                     // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (Helper.IsOptimizableImage(file.ContentType))
+                    if (ImageOptimizer.IsOptimizableImage(file.ContentType))
                         await ValidateImageForSnapshottedUrlOfBanner(stream, file, id);
 
                     return string.Empty;
@@ -627,7 +627,7 @@ namespace TestApp.Business.Services
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
+                string uploadFileName = FileContentChecks.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
 
                 using (Stream updatedStream = new MemoryStream(byteArray))
                 {
@@ -671,7 +671,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeSnapshottedUrlBlobForBannerIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
+            if (ImageOptimizer.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForSnapshottedUrlOfBanner(stream, file, id);
                 stream.Position = 0;
@@ -679,7 +679,7 @@ namespace TestApp.Business.Services
             }
             else
             {
-                return await Helper.ReadAllBytesAsync(stream);
+                return await StreamBytes.ReadAllBytesAsync(stream);
             }
         }
 
@@ -702,7 +702,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForSnapshottedUrlOfBanner(Stream stream, IFormFile file, long id)
         {
-            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
+            return await UploadedFileChecks.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
         /// <summary>
@@ -716,7 +716,7 @@ namespace TestApp.Business.Services
         /// <returns>The filename in storage, or an empty string for a dry run</returns>
         public virtual async Task<string> UploadLogoUrlForBanner(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
-            long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
+            long id = FileNameParts.GetObjectIdFromFileName<long>(file.FileName);
 
             await OnBeforeLogoUrlBlobForBannerUploadIsAuthorized(file, id);
 
@@ -729,7 +729,7 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeLogoUrlForBannerInsertAndThrow();
             }
 
-            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await UploadedFileChecks.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
 
             using (Stream stream = file.OpenReadStream())
@@ -737,7 +737,7 @@ namespace TestApp.Business.Services
                 if (dryRun)
                 {
                     // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (Helper.IsOptimizableImage(file.ContentType))
+                    if (ImageOptimizer.IsOptimizableImage(file.ContentType))
                         await ValidateImageForLogoUrlOfBanner(stream, file, id);
 
                     return string.Empty;
@@ -749,7 +749,7 @@ namespace TestApp.Business.Services
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
+                string uploadFileName = FileContentChecks.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
 
                 using (Stream updatedStream = new MemoryStream(byteArray))
                 {
@@ -793,7 +793,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeLogoUrlBlobForBannerIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
+            if (ImageOptimizer.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForLogoUrlOfBanner(stream, file, id);
                 stream.Position = 0;
@@ -801,7 +801,7 @@ namespace TestApp.Business.Services
             }
             else
             {
-                return await Helper.ReadAllBytesAsync(stream);
+                return await StreamBytes.ReadAllBytesAsync(stream);
             }
         }
 
@@ -824,7 +824,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForLogoUrlOfBanner(Stream stream, IFormFile file, long id)
         {
-            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
+            return await UploadedFileChecks.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
 

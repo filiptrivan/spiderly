@@ -92,7 +92,7 @@ namespace Spiderly.Shared.Security
                 return false;
 
             // A bearer token is sent deliberately by the caller; only ambient cookie credentials are forgeable.
-            if (Helper.HasBearerToken(context) || Helper.GetAccessTokenFromCookie(context, accessTokenKey) == null)
+            if (AccessTokens.HasBearerToken(context) || AccessTokens.GetAccessTokenFromCookie(context, accessTokenKey) == null)
                 return false;
 
             return context.GetEndpoint()?.Metadata.GetMetadata<IgnoreCsrfAttribute>() == null;
