@@ -244,11 +244,14 @@ namespace Spiderly.Infrastructure
         /// <summary>
         /// True when the entry modifies at least one property and each one carries
         /// <see cref="SystemColumnAttribute"/>. <c>Version</c>, <c>CreatedAt</c>, <c>ModifiedAt</c>
-        /// and a shadow property never carry it, so a guard that marks <c>Version</c> modified, or
-        /// sets its <c>OriginalValue</c>, still raises it (pinned by <c>AuditStampingTests</c>).
+        /// and shadow properties never carry it. So the save raises <c>Version</c> when a guard sets
+        /// <c>Version</c>'s <c>IsModified</c> or <c>OriginalValue</c> (pinned by <c>AuditStampingTests</c>).
         /// </summary>
         static bool ModifiesOnlySystemColumns(EntityEntry changedEntity)
         {
+            if (changedEntity.ComplexProperties.Any(complexProperty => complexProperty.IsModified))
+                return false;
+
             bool modifiesAny = false;
             foreach (PropertyEntry property in changedEntity.Properties)
             {
