@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 namespace Spiderly.Shared.Helpers
 {
     /// <summary>
-    /// The JWT access token: reads it from a request's Authorization header or cookie, and generates the secret key that signs it.
+    /// The JWT access token: reads it from a request's header or cookie, and generates the key that signs it.
     /// </summary>
     public static class AccessTokens
     {

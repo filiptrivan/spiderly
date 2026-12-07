@@ -607,7 +607,7 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeSnapshottedUrlForBannerInsertAndThrow();
             }
 
-            await UploadedFileChecks.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
 
             using (Stream stream = file.OpenReadStream())
@@ -615,7 +615,7 @@ namespace TestApp.Business.Services
                 if (dryRun)
                 {
                     // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (ImageOptimizer.IsOptimizableImage(file.ContentType))
+                    if (ImageProcessing.IsOptimizableImage(file.ContentType))
                         await ValidateImageForSnapshottedUrlOfBanner(stream, file, id);
 
                     return string.Empty;
@@ -671,7 +671,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeSnapshottedUrlBlobForBannerIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (ImageOptimizer.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
+            if (ImageProcessing.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForSnapshottedUrlOfBanner(stream, file, id);
                 stream.Position = 0;
@@ -702,7 +702,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForSnapshottedUrlOfBanner(Stream stream, IFormFile file, long id)
         {
-            return await UploadedFileChecks.OptimizeUploadedImage(stream, _deps.Localizer);
+            return await GeneratedUpload.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
         /// <summary>
@@ -729,7 +729,7 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeLogoUrlForBannerInsertAndThrow();
             }
 
-            await UploadedFileChecks.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
 
             using (Stream stream = file.OpenReadStream())
@@ -737,7 +737,7 @@ namespace TestApp.Business.Services
                 if (dryRun)
                 {
                     // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (ImageOptimizer.IsOptimizableImage(file.ContentType))
+                    if (ImageProcessing.IsOptimizableImage(file.ContentType))
                         await ValidateImageForLogoUrlOfBanner(stream, file, id);
 
                     return string.Empty;
@@ -793,7 +793,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeLogoUrlBlobForBannerIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (ImageOptimizer.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
+            if (ImageProcessing.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForLogoUrlOfBanner(stream, file, id);
                 stream.Position = 0;
@@ -824,7 +824,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForLogoUrlOfBanner(Stream stream, IFormFile file, long id)
         {
-            return await UploadedFileChecks.OptimizeUploadedImage(stream, _deps.Localizer);
+            return await GeneratedUpload.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
 

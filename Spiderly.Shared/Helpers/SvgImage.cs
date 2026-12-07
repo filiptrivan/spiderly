@@ -4,8 +4,7 @@ using System.Xml;
 namespace Spiderly.Shared.Helpers
 {
     /// <summary>
-    /// SVG, the image type with no magic bytes that the image reader cannot decode: its MIME type,
-    /// its XXE-safe reader settings, and its intrinsic pixel size.
+    /// SVG: its MIME type, its XXE-safe reader settings and its intrinsic pixel size.
     /// </summary>
     public static class SvgImage
     {

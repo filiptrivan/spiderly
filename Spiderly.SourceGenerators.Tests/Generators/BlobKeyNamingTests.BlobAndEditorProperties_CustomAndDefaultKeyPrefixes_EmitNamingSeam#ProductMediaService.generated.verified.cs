@@ -636,7 +636,7 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeUrlForProductMediaInsertAndThrow();
             }
 
-            await UploadedFileChecks.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
 
             using (Stream stream = file.OpenReadStream())
@@ -644,7 +644,7 @@ namespace TestApp.Business.Services
                 if (dryRun)
                 {
                     // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (ImageOptimizer.IsOptimizableImage(file.ContentType))
+                    if (ImageProcessing.IsOptimizableImage(file.ContentType))
                         await ValidateImageForUrlOfProductMedia(stream, file, id);
 
                     return string.Empty;
@@ -700,7 +700,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeUrlBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (ImageOptimizer.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
+            if (ImageProcessing.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForUrlOfProductMedia(stream, file, id);
                 stream.Position = 0;
@@ -731,7 +731,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForUrlOfProductMedia(Stream stream, IFormFile file, long id)
         {
-            return await UploadedFileChecks.OptimizeUploadedImage(stream, _deps.Localizer);
+            return await GeneratedUpload.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
         /// <summary>
@@ -758,7 +758,7 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeThumbnailUrlForProductMediaInsertAndThrow();
             }
 
-            await UploadedFileChecks.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
 
             using (Stream stream = file.OpenReadStream())
@@ -766,7 +766,7 @@ namespace TestApp.Business.Services
                 if (dryRun)
                 {
                     // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (ImageOptimizer.IsOptimizableImage(file.ContentType))
+                    if (ImageProcessing.IsOptimizableImage(file.ContentType))
                         await ValidateImageForThumbnailUrlOfProductMedia(stream, file, id);
 
                     return string.Empty;
@@ -822,7 +822,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeThumbnailUrlBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (ImageOptimizer.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
+            if (ImageProcessing.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForThumbnailUrlOfProductMedia(stream, file, id);
                 stream.Position = 0;
@@ -853,7 +853,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForThumbnailUrlOfProductMedia(Stream stream, IFormFile file, long id)
         {
-            return await UploadedFileChecks.OptimizeUploadedImage(stream, _deps.Localizer);
+            return await GeneratedUpload.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
         /// <summary>
@@ -880,7 +880,7 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeHtmlDescriptionForProductMediaInsertAndThrow();
             }
 
-            await UploadedFileChecks.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
 
             using (Stream stream = file.OpenReadStream())
@@ -888,7 +888,7 @@ namespace TestApp.Business.Services
                 if (dryRun)
                 {
                     // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (ImageOptimizer.IsOptimizableImage(file.ContentType))
+                    if (ImageProcessing.IsOptimizableImage(file.ContentType))
                         await ValidateImageForHtmlDescriptionOfProductMedia(stream, file, id);
 
                     return string.Empty;
@@ -944,7 +944,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeHtmlDescriptionBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (ImageOptimizer.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
+            if (ImageProcessing.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForHtmlDescriptionOfProductMedia(stream, file, id);
                 stream.Position = 0;
@@ -975,7 +975,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForHtmlDescriptionOfProductMedia(Stream stream, IFormFile file, long id)
         {
-            return await UploadedFileChecks.OptimizeUploadedImage(stream, _deps.Localizer);
+            return await GeneratedUpload.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
         /// <summary>
@@ -995,7 +995,7 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeHtmlDescriptionImageForProductMediaInsertAndThrow();
             }
 
-            await UploadedFileChecks.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string imageUrl = string.Empty;
             int imageWidth;
             int imageHeight;
@@ -1004,9 +1004,9 @@ namespace TestApp.Business.Services
             {
                 byte[] byteArray;
 
-                if (ImageOptimizer.IsOptimizableImage(file.ContentType))
+                if (ImageProcessing.IsOptimizableImage(file.ContentType))
                 {
-                    (byteArray, imageWidth, imageHeight) = await UploadedFileChecks.OptimizeUploadedImageWithDimensions(stream, _deps.Localizer);
+                    (byteArray, imageWidth, imageHeight) = await GeneratedUpload.OptimizeUploadedImageWithDimensions(stream, _deps.Localizer);
                 }
                 else
                 {

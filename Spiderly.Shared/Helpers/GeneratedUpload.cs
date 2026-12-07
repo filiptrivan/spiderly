@@ -5,9 +5,10 @@ using Spiderly.Shared.Exceptions;
 namespace Spiderly.Shared.Helpers
 {
     /// <summary>
-    /// The checks a generated upload runs on its posted file. Each refusal is an HTTP 422 at <see cref="UploadedFileFieldPointer"/>.
+    /// The steps a generated upload runs on its posted file: the file checks and the image optimize.
+    /// Each refusal is an HTTP 422 at <see cref="UploadedFileFieldPointer"/>.
     /// </summary>
-    public static class UploadedFileChecks
+    public static class GeneratedUpload
     {
         /// <summary>
         /// The field error key of the file a generated upload receives: a JSON Pointer to its multipart
@@ -43,7 +44,7 @@ namespace Spiderly.Shared.Helpers
 
         /// <summary>
         /// Runs a generated upload's <c>[ImageWidth]</c> and <c>[ImageHeight]</c> on the posted image
-        /// (<see cref="ImageOptimizer.ValidateImageDimensions"/>). A refusal is a 422 at <see cref="UploadedFileFieldPointer"/>,
+        /// (<see cref="ImageProcessing.ValidateImageDimensions"/>). A refusal is a 422 at <see cref="UploadedFileFieldPointer"/>,
         /// as <see cref="ValidateUploadedFile"/>'s is.
         /// </summary>
         public static Task ValidateUploadedImageDimensions(
@@ -52,27 +53,27 @@ namespace Spiderly.Shared.Helpers
             int height = 0,
             IStringLocalizer? localizer = null)
         {
-            return RefuseAtUploadedFile(() => ImageOptimizer.ValidateImageDimensions(imageStream, width, height, localizer));
+            return RefuseAtUploadedFile(() => ImageProcessing.ValidateImageDimensions(imageStream, width, height, localizer));
         }
 
         /// <summary>
-        /// Optimizes a generated upload's posted image (<see cref="ImageOptimizer.OptimizeImage"/>). An image that cannot be
+        /// Optimizes a generated upload's posted image (<see cref="ImageProcessing.OptimizeImage"/>). An image that cannot be
         /// read is a 422 at <see cref="UploadedFileFieldPointer"/>, as <see cref="ValidateUploadedFile"/>'s is.
         /// </summary>
         public static Task<byte[]> OptimizeUploadedImage(Stream imageStream, IStringLocalizer? localizer = null)
         {
-            return RefuseAtUploadedFile(() => ImageOptimizer.OptimizeImage(imageStream, localizer: localizer));
+            return RefuseAtUploadedFile(() => ImageProcessing.OptimizeImage(imageStream, localizer: localizer));
         }
 
         /// <summary>
-        /// Optimizes a generated editor upload's posted image (<see cref="ImageOptimizer.OptimizeImageWithDimensions"/>). An image
+        /// Optimizes a generated editor upload's posted image (<see cref="ImageProcessing.OptimizeImageWithDimensions"/>). An image
         /// that cannot be read is a 422 at <see cref="UploadedFileFieldPointer"/>, as <see cref="ValidateUploadedFile"/>'s is.
         /// </summary>
         public static Task<(byte[] Bytes, int Width, int Height)> OptimizeUploadedImageWithDimensions(
             Stream imageStream,
             IStringLocalizer? localizer = null)
         {
-            return RefuseAtUploadedFile(() => ImageOptimizer.OptimizeImageWithDimensions(imageStream, localizer: localizer));
+            return RefuseAtUploadedFile(() => ImageProcessing.OptimizeImageWithDimensions(imageStream, localizer: localizer));
         }
 
         private static Task RefuseAtUploadedFile(Func<Task> check)

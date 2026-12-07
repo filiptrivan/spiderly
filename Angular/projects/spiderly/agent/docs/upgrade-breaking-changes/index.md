@@ -22,9 +22,9 @@ To upgrade, write the new class in place of Helper in front of each member, as `
 | `CreatePostgreSQLConnectionString` (both overloads) | `PostgreSQLConnectionProbe` |
 | `GetAccessTokenFromHeader`, `HasBearerToken`, `GetAccessTokenFromCookie`, `GenerateJwtSecretKey` | `AccessTokens` |
 | `GetIPAddress`, `UnknownIPAddress`, `GetIPAddressOrUnknown`, `GetCallerKey`, `GetAuthenticatedApiKeyId` | `CallerIdentity` |
-| `OptimizeImage`, `OptimizeImageWithDimensions`, `ValidateImageDimensions`, `IsOptimizableImage` | `ImageOptimizer` |
+| `OptimizeImage`, `OptimizeImageWithDimensions`, `ValidateImageDimensions`, `IsOptimizableImage` | `ImageProcessing` |
 | `GetSvgDimensions` | `SvgImage` |
-| `UploadedFileFieldPointer`, `ValidateUploadedFile`, `ValidateUploadedImageDimensions`, `OptimizeUploadedImage`, `OptimizeUploadedImageWithDimensions` | `UploadedFileChecks` |
+| `UploadedFileFieldPointer`, `ValidateUploadedFile`, `ValidateUploadedImageDimensions`, `OptimizeUploadedImage`, `OptimizeUploadedImageWithDimensions` | `GeneratedUpload` |
 | `ValidateFileSize`, `AlignExtensionWithContent`, `ValidateFileSignature` | `FileContentChecks` |
 | `ReadAllBytesAsync` | `StreamBytes` |
 | `ExtractImageUrlsFromHtml` | `HtmlImageUrls` |

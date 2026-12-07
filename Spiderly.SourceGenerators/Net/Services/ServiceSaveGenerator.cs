@@ -907,7 +907,7 @@ namespace Spiderly.SourceGenerators.Net
                 if (dryRun)
                 {
                     // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (ImageOptimizer.IsOptimizableImage(file.ContentType))
+                    if (ImageProcessing.IsOptimizableImage(file.ContentType))
                         await ValidateImageFor{{property.Name}}Of{{entity.Name}}(stream, file, id);
 
                     return string.Empty;
@@ -963,7 +963,7 @@ namespace Spiderly.SourceGenerators.Net
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBefore{{property.Name}}BlobFor{{entity.Name}}IsUploaded (Stream stream, IFormFile file, {{entityIdType}} id)
         {
-            if (ImageOptimizer.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
+            if (ImageProcessing.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageFor{{property.Name}}Of{{entity.Name}}(stream, file, id);
                 stream.Position = 0;
@@ -994,7 +994,7 @@ namespace Spiderly.SourceGenerators.Net
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageFor{{property.Name}}Of{{entity.Name}}(Stream stream, IFormFile file, {{entityIdType}} id)
         {
-            return await UploadedFileChecks.OptimizeUploadedImage(stream, _deps.Localizer);
+            return await GeneratedUpload.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 """
 );
@@ -1036,14 +1036,14 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
                 return "";
 
             return $"""
-            await UploadedFileChecks.ValidateUploadedImageDimensions(stream, width: {imageWidth}, height: {imageHeight}, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedImageDimensions(stream, width: {imageWidth}, height: {imageHeight}, _deps.Localizer);
 """;
         }
 
         /// <summary>
         /// Emits the file attributes' check of a generated upload: the size limit (<c>[MaxFileSize]</c>, 20 MB
         /// when absent), the declared MIME type and the content sniffed from the bytes (<c>[AcceptedFileTypes]</c>).
-        /// Spiderly.Shared's <c>UploadedFileChecks.ValidateUploadedFile</c> answers a refusal as a 422 field error at the file, in a
+        /// Spiderly.Shared's <c>GeneratedUpload.ValidateUploadedFile</c> answers a refusal as a 422 field error at the file, in a
         /// dry run and a real upload alike. MIME types are the attribute's values that hold a '/': extensions like
         /// ".pdf" are dropped. The attribute is mandatory on every blob property: missing or extension-only values
         /// raise <see cref="SpiderlyDiagnostics.BlobPropertyMissingAcceptedFileTypes"/> (<c>SPIDERLY014</c>), so the
@@ -1073,7 +1073,7 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
 
             return $$"""
 
-            await UploadedFileChecks.ValidateUploadedFile(file, {{maxFileSize}}, new[] { {{joined}} }, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedFile(file, {{maxFileSize}}, new[] { {{joined}} }, _deps.Localizer);
 """;
         }
 
@@ -1113,9 +1113,9 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
             {
                 byte[] byteArray;
 
-                if (ImageOptimizer.IsOptimizableImage(file.ContentType))
+                if (ImageProcessing.IsOptimizableImage(file.ContentType))
                 {
-                    (byteArray, imageWidth, imageHeight) = await UploadedFileChecks.OptimizeUploadedImageWithDimensions(stream, _deps.Localizer);
+                    (byteArray, imageWidth, imageHeight) = await GeneratedUpload.OptimizeUploadedImageWithDimensions(stream, _deps.Localizer);
                 }
                 else
                 {

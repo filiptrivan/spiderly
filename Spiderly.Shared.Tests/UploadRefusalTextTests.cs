@@ -10,7 +10,7 @@ using Xunit;
 namespace Spiderly.Shared.Tests
 {
     /// <summary>
-    /// Pins the text of an upload refusal from <see cref="FileContentChecks"/> or <see cref="ImageOptimizer"/>: the app's translation of its key, with its
+    /// Pins the text of an upload refusal from <see cref="FileContentChecks"/> or <see cref="ImageProcessing"/>: the app's translation of its key, with its
     /// arguments filled in, or the English fallback when the app has no translation or no localizer
     /// (<see cref="StringLocalizerExtensions.TranslateOrFallback"/>). Never the key name.
     /// </summary>
@@ -52,7 +52,7 @@ namespace Spiderly.Shared.Tests
         {
             BusinessException ex = await WithTranslations("{}", localizer =>
                 Assert.ThrowsAsync<BusinessException>(() =>
-                    ImageOptimizer.ValidateImageDimensions(new MemoryStream(FileUploadValidationTests.CutOffPng()), width: 6, height: 4, localizer)));
+                    ImageProcessing.ValidateImageDimensions(new MemoryStream(FileUploadValidationTests.CutOffPng()), width: 6, height: 4, localizer)));
 
             Assert.Equal(FileUploadValidationTests.ImageCannotBeReadText, ex.Message);
         }

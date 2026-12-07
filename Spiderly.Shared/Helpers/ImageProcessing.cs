@@ -8,7 +8,7 @@ namespace Spiderly.Shared.Helpers
     /// <summary>
     /// Optimizes a raster image to WebP and checks its dimensions. It reads images only through <see cref="ImageReader"/>.
     /// </summary>
-    public static class ImageOptimizer
+    public static class ImageProcessing
     {
         /// <summary>
         /// Compresses an image, then exports it as WebP.

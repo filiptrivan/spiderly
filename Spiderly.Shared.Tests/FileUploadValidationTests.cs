@@ -12,7 +12,7 @@ namespace Spiderly.Shared.Tests
 {
     /// <summary>
     /// Pins the upload-validation contract of <see cref="FileContentChecks.ValidateFileSignature"/>,
-    /// <see cref="FileContentChecks.ValidateFileSize"/> and <see cref="ImageOptimizer.ValidateImageDimensions"/>:
+    /// <see cref="FileContentChecks.ValidateFileSize"/> and <see cref="ImageProcessing.ValidateImageDimensions"/>:
     /// <list type="bullet">
     /// <item>Failures throw <see cref="BusinessException"/> (HTTP 400, message shown to the user) — NOT
     /// <see cref="SecurityViolationException"/>, which the exception handler masks behind a generic 403
@@ -246,7 +246,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(ImageReaderTests.Fixture("six-by-four.png"));
 
             await Assert.ThrowsAsync<BusinessException>(() =>
-                ImageOptimizer.ValidateImageDimensions(content, width: 5, height: 5));
+                ImageProcessing.ValidateImageDimensions(content, width: 5, height: 5));
         }
 
         internal const string ImageCannotBeReadText = "The image cannot be read. The file may be damaged, cut off, or in a format that is not supported (JPEG and PNG are supported).";
@@ -260,7 +260,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(CutOffPng());
 
             BusinessException ex = await Assert.ThrowsAsync<BusinessException>(() =>
-                ImageOptimizer.ValidateImageDimensions(content, width: 6));
+                ImageProcessing.ValidateImageDimensions(content, width: 6));
 
             Assert.Equal(ImageCannotBeReadText, ex.Message);
             Assert.IsType<ImageRefusedException>(ex.InnerException);
@@ -272,7 +272,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(CutOffPng());
 
             BusinessException ex = await Assert.ThrowsAsync<BusinessException>(() =>
-                ImageOptimizer.OptimizeImageWithDimensions(content));
+                ImageProcessing.OptimizeImageWithDimensions(content));
 
             Assert.Equal(ImageCannotBeReadText, ex.Message);
             Assert.IsType<ImageRefusedException>(ex.InnerException);
@@ -292,14 +292,14 @@ namespace Spiderly.Shared.Tests
         [Fact]
         public async Task Uploaded_file_of_an_accepted_type_within_the_limit_passes()
         {
-            await UploadedFileChecks.ValidateUploadedFile(Upload(PngBytes, "image/png"), maxFileSize: 1_000, ["image/png"]);
+            await GeneratedUpload.ValidateUploadedFile(Upload(PngBytes, "image/png"), maxFileSize: 1_000, ["image/png"]);
         }
 
         [Fact]
         public async Task Uploaded_file_over_the_limit_is_a_field_error_at_the_file()
         {
             SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                UploadedFileChecks.ValidateUploadedFile(Upload(PngBytes, "image/png"), maxFileSize: 10, ["image/png"]));
+                GeneratedUpload.ValidateUploadedFile(Upload(PngBytes, "image/png"), maxFileSize: 10, ["image/png"]));
 
             Assert.Equal(["/file"], ex.Errors.Keys);
         }
@@ -308,7 +308,7 @@ namespace Spiderly.Shared.Tests
         public async Task Uploaded_file_whose_content_is_not_its_type_is_a_field_error_at_the_file()
         {
             SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                UploadedFileChecks.ValidateUploadedFile(Upload(JpegBytes, "image/png"), maxFileSize: 1_000, ["image/png"]));
+                GeneratedUpload.ValidateUploadedFile(Upload(JpegBytes, "image/png"), maxFileSize: 1_000, ["image/png"]));
 
             Assert.Equal(["/file"], ex.Errors.Keys);
         }
@@ -319,7 +319,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(ImageReaderTests.Fixture("six-by-four.png"));
 
             SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                UploadedFileChecks.ValidateUploadedImageDimensions(content, width: 5, height: 5));
+                GeneratedUpload.ValidateUploadedImageDimensions(content, width: 5, height: 5));
 
             Assert.Equal(["/file"], ex.Errors.Keys);
         }
@@ -330,7 +330,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(CutOffPng());
 
             SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                UploadedFileChecks.ValidateUploadedImageDimensions(content, width: 6));
+                GeneratedUpload.ValidateUploadedImageDimensions(content, width: 6));
 
             Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
         }
@@ -341,7 +341,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(CutOffPng());
 
             SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                UploadedFileChecks.OptimizeUploadedImage(content));
+                GeneratedUpload.OptimizeUploadedImage(content));
 
             Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
         }
@@ -352,7 +352,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(CutOffPng());
 
             SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                UploadedFileChecks.OptimizeUploadedImageWithDimensions(content));
+                GeneratedUpload.OptimizeUploadedImageWithDimensions(content));
 
             Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
         }
@@ -362,7 +362,7 @@ namespace Spiderly.Shared.Tests
         {
             using MemoryStream content = new(ImageReaderTests.Fixture("six-by-four.png"));
 
-            (byte[] bytes, int width, int height) = await UploadedFileChecks.OptimizeUploadedImageWithDimensions(content);
+            (byte[] bytes, int width, int height) = await GeneratedUpload.OptimizeUploadedImageWithDimensions(content);
 
             Assert.Equal((6, 4), (width, height));
             Assert.Equal(new ImageFormat("image/webp"), ImageReader.DetectFormat(bytes));
@@ -408,7 +408,7 @@ namespace Spiderly.Shared.Tests
         [InlineData(null, false)]
         public void Only_raster_images_are_routed_through_optimization(string contentType, bool expected)
         {
-            Assert.Equal(expected, ImageOptimizer.IsOptimizableImage(contentType));
+            Assert.Equal(expected, ImageProcessing.IsOptimizableImage(contentType));
         }
 
         //#endregion

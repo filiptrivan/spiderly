@@ -156,7 +156,7 @@ Generated methods per blob property:
 2.   → OnBefore{Property}BlobFor{Entity}UploadIsAuthorized(file, id)
 3.   → FileContentChecks.ValidateFileSize + FileContentChecks.ValidateFileSignature (whitelist + content inspection)
 4.   → OnBefore{Property}BlobFor{Entity}IsUploaded(stream, file, id)
-5.       → For raster image content types (ImageOptimizer.IsOptimizableImage — image/* except SVG):
+5.       → For raster image content types (ImageProcessing.IsOptimizableImage — image/* except SVG):
 6.           → ValidateImageFor{Property}Of{Entity}(stream, file, id)
 7.           → OptimizeImageFor{Property}Of{Entity}(stream, file, id)
 8.       → Everything else (SVG, video, PDF, …) passes through raw
@@ -172,7 +172,7 @@ Generated methods per blob property:
 - Extension entries (`".pdf"` — leading dot, no `/`) only widen the UI file picker; always pair them with the MIME type.
 - Binary types are then verified against the stream's **magic bytes** (Mime-Detective), so a spoofed `Content-Type` header is rejected.
 - `image/svg+xml` has no magic bytes — it is validated **structurally** instead: must parse as XML with an `<svg>` root, and active content (script elements, `on*` event attributes, `javascript:` hrefs, `foreignObject`) is rejected. SVG also bypasses the image optimization (step 5) and uploads as-is.
-- A generated upload rejects a file with an HTTP 422 `validation_failed`. It calls `UploadedFileChecks.ValidateUploadedFile`, which throws `SpiderlyValidationException` with the localized message in `fieldErrors` under `/file` (`UploadedFileChecks.UploadedFileFieldPointer`). The message keys: `FileTypeNotAllowed`, `FileContentDoesNotMatchType`, `FileContainsActiveContent`, `FileIsEmpty`, `FileSizeExceeded`.
+- A generated upload rejects a file with an HTTP 422 `validation_failed`. It calls `GeneratedUpload.ValidateUploadedFile`, which throws `SpiderlyValidationException` with the localized message in `fieldErrors` under `/file` (`GeneratedUpload.UploadedFileFieldPointer`). The message keys: `FileTypeNotAllowed`, `FileContentDoesNotMatchType`, `FileContainsActiveContent`, `FileIsEmpty`, `FileSizeExceeded`.
 - `FileContentChecks.ValidateFileSize` and `FileContentChecks.ValidateFileSignature` throw `BusinessException` (HTTP 400) when an app's own code calls them. `ValidateFileSize` throws `FileSizeExceeded`, and `ValidateFileSignature` throws the other four keys.
 
 Inline editor image uploads (`Upload{Property}ImageFor{Entity}` for `[Editor]`/`[Markdown]` + `[S3PublicStorage]` properties) run the same size + type validation against the property's `[AcceptedFileTypes]`. Raster images are optimized and return their pixel dimensions; SVG uploads as-is and its dimensions are best-effort (`SvgImage.GetSvgDimensions`: root width/height, then viewBox, else `(0, 0)` — the editor omits width/height attributes when unknown).
@@ -200,7 +200,7 @@ public override async Task<byte[]> OnBeforeMainImageBlobForProductIsUploaded(
     Stream stream, IFormFile file, long id)
 {
     // For raster images: validate then optimize (SVG/video/PDF pass through raw)
-    if (ImageOptimizer.IsOptimizableImage(file.ContentType))
+    if (ImageProcessing.IsOptimizableImage(file.ContentType))
     {
         await ValidateImageForMainImageOfProduct(stream, file, id);
         stream.Position = 0;
@@ -213,18 +213,18 @@ public override async Task<byte[]> OnBeforeMainImageBlobForProductIsUploaded(
 public override async Task ValidateImageForMainImageOfProduct(
     Stream stream, IFormFile file, long id)
 {
-    await ImageOptimizer.ValidateImageDimensions(stream, width: 800, height: 600);
+    await ImageProcessing.ValidateImageDimensions(stream, width: 800, height: 600);
 }
 
 // Image optimization — resize, compress, convert format
 public override async Task<byte[]> OptimizeImageForMainImageOfProduct(
     Stream stream, IFormFile file, long id)
 {
-    return await ImageOptimizer.OptimizeImage(stream, new Size(800, 600), quality: 80);
+    return await ImageProcessing.OptimizeImage(stream, new Size(800, 600), quality: 80);
 }
 ```
 
-### ImageOptimizer.OptimizeImage
+### ImageProcessing.OptimizeImage
 
 ```csharp
 public static async Task<byte[]> OptimizeImage(
@@ -240,9 +240,9 @@ public static async Task<byte[]> OptimizeImage(
 - Default quality: 85
 - An image the reader cannot read (damaged, cut off, or in another format) throws `BusinessException` with the key `ImageCannotBeRead`.
 
-`UploadedFileChecks.OptimizeUploadedImage(stream, localizer)` and `UploadedFileChecks.OptimizeUploadedImageWithDimensions(stream, localizer)` are the generated uploads' default optimization. They turn that refusal into a 422 under `/file`.
+`GeneratedUpload.OptimizeUploadedImage(stream, localizer)` and `GeneratedUpload.OptimizeUploadedImageWithDimensions(stream, localizer)` are the generated uploads' default optimization. They turn that refusal into a 422 under `/file`.
 
-### ImageOptimizer.ValidateImageDimensions
+### ImageProcessing.ValidateImageDimensions
 
 ```csharp
 public static async Task ValidateImageDimensions(
@@ -253,7 +253,7 @@ public static async Task ValidateImageDimensions(
 )
 ```
 
-Throws `BusinessException` (localized, shown to the user) if dimensions don't match exactly, or with the key `ImageCannotBeRead` if the image cannot be read. The generated default, `UploadedFileChecks.ValidateUploadedImageDimensions`, turns it into a 422 under `/file`.
+Throws `BusinessException` (localized, shown to the user) if dimensions don't match exactly, or with the key `ImageCannotBeRead` if the image cannot be read. The generated default, `GeneratedUpload.ValidateUploadedImageDimensions`, turns it into a 422 under `/file`.
 
 ## Cleanup methods
 

@@ -4,7 +4,7 @@ using System.ComponentModel;
 namespace Spiderly.Shared.Helpers
 {
     /// <summary>
-    /// Reads the parts of a stored file name: the object id before its first <c>-</c>, and the extension after its last <c>.</c>.
+    /// Reads a stored file name's object id (before its first <c>-</c>) and extension (after its last <c>.</c>).
     /// </summary>
     public static class FileNameParts
     {
