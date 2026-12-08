@@ -11,16 +11,10 @@ import { Select } from 'primeng/select';
 
 import { MatchModeCodes } from '../enums/match-mode-enum-codes';
 import { translocoTesting } from '../testing/spec-support.spec';
-import {
-  booleanFilter,
-  dateFilter,
-  createFilterStore,
-  FilterBarSource,
-  numberFilter,
-  SortKeyLabel,
-  SortPickOption,
-  textFilter,
-} from './filter-store';
+import { booleanFilter, dateFilter, numberFilter, textFilter } from './filter-definitions';
+import { FilterBarSource } from './filter-source';
+import { createFilterStore } from './filter-store';
+import { SortKeyLabel, SortPickOption } from './sort-pick-option';
 import { SpiderlyFilterBarComponent } from './spiderly-filter-bar.component';
 
 // Typed, not `unknown`: the parameter IS the assertion that a store built from `createFilterStore`

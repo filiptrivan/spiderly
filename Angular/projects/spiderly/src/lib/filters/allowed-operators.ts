@@ -6,9 +6,9 @@ import { MatchModeCodes } from '../enums/match-mode-enum-codes';
  * with InvalidMatchMode, PrimeNG's own text list adds three modes the backend 400s, and so on.
  *
  * Deliberately a LEAF module (imports nothing but the codes) so every consumer can derive from
- * it without a cycle: the store's runtime validation and offered lists (`filter-store.ts`), the
- * compile-time `FilterRule.matchMode` union (`entities/filter-rule.ts`), and the data view's
- * kind-level lists (via `operatorOptionsForKind`). These used to be hand-kept copies; edit the
+ * it without a cycle: the store's runtime validation (`filter-store.ts`), the offered lists
+ * (`filter-operators.ts`), the compile-time `FilterRule.matchMode` union
+ * (`entities/filter-rule.ts`), and the data view's kind-level lists (via `operatorOptionsForKind`). These used to be hand-kept copies; edit the
  * table here and every surface follows.
  *
  * Tuple order is DISPLAY order for every operator picker (Equals, then "less/before", then

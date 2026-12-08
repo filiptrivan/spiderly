@@ -1,7 +1,7 @@
 import { Directive, Input, TemplateRef } from '@angular/core';
 // Type-only, so it is erased at build time and the component <-> directive cycle never exists at
 // runtime.
-import type { FilterHandle } from '../filters/filter-store';
+import type { FilterHandle } from '../filters/filter-source';
 
 /**
  * Context handed to a filter template: the filter's handle, and nothing else it does not already

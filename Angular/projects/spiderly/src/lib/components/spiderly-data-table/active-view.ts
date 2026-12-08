@@ -1,6 +1,7 @@
 import { untracked } from '@angular/core';
 import { FilterRule } from '../../entities/filter-rule';
-import { createFilterStore, FilterSource } from '../../filters/filter-store';
+import { FilterSource } from '../../filters/filter-source';
+import { createFilterStore } from '../../filters/filter-store';
 import type { SpiderlyDataTableComponent } from './spiderly-data-table.component';
 import { TableStateStorage } from './table-state-storage';
 import { TableView } from './table-view';

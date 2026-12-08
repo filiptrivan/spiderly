@@ -16,7 +16,8 @@ import { paginated, renderRows, translocoTesting } from '../../testing/spec-supp
 import { MatchModeCodes } from '../../enums/match-mode-enum-codes';
 import { Filter } from '../../entities/filter';
 import { PaginatedResult } from '../../entities/paginated-result';
-import { createFilterStore, numberFilter, textFilter } from '../../filters/filter-store';
+import { numberFilter, textFilter } from '../../filters/filter-definitions';
+import { createFilterStore } from '../../filters/filter-store';
 import { ConfigServiceBase } from '../../services/config.service.base';
 import { SpiderlyMessageService } from '../../services/spiderly-message.service';
 import { Column, SpiderlyDataTableComponent, TableView } from './spiderly-data-table.component';

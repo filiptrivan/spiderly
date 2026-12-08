@@ -11,7 +11,7 @@ import { SpiderlyTab } from '../components/spiderly-panels/panel-header/panel-he
 import { Codebook } from '../entities/codebook';
 import { Filter } from '../entities/filter';
 import { Namebook } from '../entities/namebook';
-import { FilterOption } from '../filters/filter-store';
+import { FilterOption } from '../filters/filter-definitions';
 import { PrimengOption } from '../entities/primeng-option';
 
 // Helper function for PrecisionScale validation (to be added in the TypeScript output):

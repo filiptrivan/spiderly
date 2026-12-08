@@ -48,18 +48,18 @@ namespace Spiderly.Shared.Tests
 
         /// <summary>
         /// Requires a value in the library's English Transloco file for every <c>OPERATOR_WORDS</c> key.
-        /// Why: the comment on <c>OPERATOR_WORDS</c> in <c>filters/filter-store.ts</c>. The library ships its
+        /// Why: the comment on <c>OPERATOR_WORDS</c> in <c>filters/filter-operators.ts</c>. The library ships its
         /// strings in its <c>spiderly</c> scope, and English is the language it ships.
         /// </summary>
         [Fact]
         public void Every_filter_operator_key_has_a_value_in_the_library_English_translations()
         {
             List<string> missing = OperatorKeysWithoutEnglishValue(
-                RepoFiles.Read("Angular/projects/spiderly/src/lib/filters/filter-store.ts"),
+                RepoFiles.Read("Angular/projects/spiderly/src/lib/filters/filter-operators.ts"),
                 RepoFiles.Read("Angular/projects/spiderly/src/lib/i18n/en.json"));
 
             Assert.True(missing.Count == 0,
-                $"These OPERATOR_WORDS keys (filter-store.ts) have no value in the library's English " +
+                $"These OPERATOR_WORDS keys (filter-operators.ts) have no value in the library's English " +
                 $"Transloco file: {string.Join(", ", missing)}. Give each key the `{ScopePrefix}` prefix, and add " +
                 $"it without the prefix to Angular/projects/spiderly/src/lib/i18n/en.json.");
         }
@@ -110,13 +110,13 @@ namespace Spiderly.Shared.Tests
         private static List<string> OperatorWordKeys(string ts)
         {
             Match table = Regex.Match(ts, @"const OPERATOR_WORDS\b[\s\S]*?\n\};");
-            Assert.True(table.Success, "filter-store.ts declares no `const OPERATOR_WORDS ... };` block.");
+            Assert.True(table.Success, "filter-operators.ts declares no `const OPERATOR_WORDS ... };` block.");
 
             List<string> keys = Regex.Matches(table.Value, @"(?:pickerKey|phraseKey)\s*:\s*[""']([^""']+)[""']")
                 .Select(m => m.Groups[1].Value)
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
-            Assert.True(keys.Count > 0, "No pickerKey or phraseKey found in OPERATOR_WORDS (filter-store.ts).");
+            Assert.True(keys.Count > 0, "No pickerKey or phraseKey found in OPERATOR_WORDS (filter-operators.ts).");
 
             return keys;
         }

@@ -2,7 +2,7 @@ import { inject } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { SortMeta } from 'primeng/api';
 import { Table, TableLazyLoadEvent } from 'primeng/table';
-import { SortKeyLabel, SortPickOption } from '../../filters/filter-store';
+import { SortKeyLabel, SortPickOption } from '../../filters/sort-pick-option';
 import { firstCharToUpper } from '../../services/helper-functions';
 import { Column } from './data-table-column';
 import { isColumnSortable, SortResolution, sortMetaEquals } from './sort-resolution';

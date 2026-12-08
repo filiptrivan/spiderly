@@ -24,14 +24,9 @@ import { SelectModule } from 'primeng/select';
 import { SpiderlyFilterTemplateDirective } from '../directives/spiderly-filter-template.directive';
 import { MatchModeCodes } from '../enums/match-mode-enum-codes';
 import { FilterValueKind } from './allowed-operators';
-import {
-  AppliedFilter,
-  FilterBarSource,
-  FilterHandle,
-  FilterOption,
-  SortKeyLabel,
-  SortPickOption,
-} from './filter-store';
+import { FilterOption } from './filter-definitions';
+import { AppliedFilter, FilterBarSource, FilterHandle } from './filter-source';
+import { SortKeyLabel, SortPickOption } from './sort-pick-option';
 import { provideSpiderlyScope } from '../i18n/spiderly-scope';
 
 /** One option's word for one value — the honest raw value when no option matches (failed lookup). */

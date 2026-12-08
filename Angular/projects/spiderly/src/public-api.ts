@@ -50,7 +50,15 @@ export * from './lib/components/spiderly-data-table/spiderly-data-table.componen
 export * from './lib/directives/spiderly-filter-template.directive';
 export * from './lib/directives/spiderly-overflow-title.directive';
 export * from './lib/filters/allowed-operators';
+export * from './lib/filters/filter-definitions';
+export {
+  DEFAULT_OPERATOR,
+  operatorOptionsForKind,
+  type OperatorOption,
+} from './lib/filters/filter-operators';
+export * from './lib/filters/filter-source';
 export * from './lib/filters/filter-store';
+export * from './lib/filters/sort-pick-option';
 export * from './lib/filters/spiderly-filter-bar.component';
 export * from './lib/components/spiderly-data-view/spiderly-data-view.component';
 export * from './lib/components/spiderly-delete-dialog/spiderly-delete-confirmation.component';

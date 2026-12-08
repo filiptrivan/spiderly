@@ -6,7 +6,8 @@ import { paginated, renderRows } from '../../testing/spec-support.spec';
 import { MatchModeCodes } from '../../enums/match-mode-enum-codes';
 import { Filter } from '../../entities/filter';
 import { PaginatedResult } from '../../entities/paginated-result';
-import { createFilterStore, textFilter } from '../../filters/filter-store';
+import { textFilter } from '../../filters/filter-definitions';
+import { createFilterStore } from '../../filters/filter-store';
 import { Column, SpiderlyDataTableComponent } from './spiderly-data-table.component';
 import {
   cols,
