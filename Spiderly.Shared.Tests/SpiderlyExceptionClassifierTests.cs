@@ -36,6 +36,8 @@ namespace Spiderly.Shared.Tests
             // SQLite unique violation (SQLITE_CONSTRAINT_UNIQUE): the same 422.
             new object[] { new DbUpdateException("update failed", new Microsoft.Data.Sqlite.SqliteException("UNIQUE constraint failed: Book.Isbn", 19, 2067)), LogLevel.Information },
             new object[] { DbUpdate("23503"), LogLevel.Warning }, // foreign_key_violation
+            // restrict_violation: a Restrict foreign key refusing a delete is the same 409 as a NoAction one.
+            new object[] { DbUpdate("23001"), LogLevel.Warning },
             // SQLite foreign key violation (SQLITE_CONSTRAINT_FOREIGNKEY): the same 409.
             new object[] { new DbUpdateException("update failed", new Microsoft.Data.Sqlite.SqliteException("FOREIGN KEY constraint failed", 19, 787)), LogLevel.Warning },
         };

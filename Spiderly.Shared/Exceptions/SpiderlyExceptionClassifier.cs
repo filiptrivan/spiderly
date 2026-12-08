@@ -77,7 +77,8 @@ namespace Spiderly.Shared.Exceptions
             // SQLITE_CONSTRAINT_FOREIGNKEY, an extended code. An int, as UniqueViolation keeps SQLite's unique codes.
             const int sqliteConstraintForeignKey = 787;
 
-            if (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+            // restrict_violation (23001) is what PostgreSQL raises for a DeleteBehavior.Restrict foreign key.
+            if (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation })
                 return ApiErrorCodes.ForeignKeyViolation;
 
             if (exception.InnerException is SqlException { Number: sqlServerForeignKey })
