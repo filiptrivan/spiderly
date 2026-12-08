@@ -1,0 +1,99 @@
+---
+title: Transactions, Exceptions and the Clock
+description: "How Spiderly's generated backend handles transactions, exception types and the clock, and its common pitfalls."
+---
+
+## Transaction Management
+
+Every generated save/delete method wraps its logic in `_context.WithTransactionAsync(...)`. All hooks called within that flow (e.g., `OnBeforeInsert`, `OnAfterSave`) automatically run inside the same transaction. Nested `WithTransactionAsync` calls reuse the existing transaction — you do **not** need to start your own transaction in hooks.
+
+Generated save and delete operations also **flush the change tracker for you** before the transaction commits — so a hook (including the `OnBefore{Entity}Delete` / `OnAfter{Entity}Delete` family) can stage a tracked write such as `IOutbox.Enqueue` and have it persist atomically with the operation. This holds for deletes even though `[CascadeDelete]` removes dependents through untracked bulk `ExecuteDeleteAsync`. A manual `SaveChangesAsync` is only needed in **custom** (non-hook) `WithTransactionAsync` blocks (see below).
+
+If you need a transaction in **custom** (non-hook) methods:
+
+```csharp
+await _context.WithTransactionAsync(async () =>
+{
+    // All DB operations here are transactional.
+    // If any operation throws, everything is rolled back.
+});
+```
+
+<Callout type="warn">
+  `WithTransactionAsync` throws `InvalidOperationException` if the change tracker still has pending writes when the transaction is about to commit. `transaction.CommitAsync()` only commits the DB transaction — it does **not** flush the tracker — so a missed `SaveChangesAsync` after `Add` would otherwise silently drop the writes (a classic outbox-pattern footgun). In a **custom** (non-hook) block, either call `SaveChangesAsync` before returning from the action, or detach entries you don't intend to persist — generated save/delete operations already flush for you, so hooks don't need it.
+</Callout>
+
+## Exception Types
+
+| Type | HTTP Status | When to Use |
+|---|---|---|
+| `FieldErrors` from `Validate{Entity}Async` | 422 | Refuse a save body, with each error under the pointer of its field |
+| `SpiderlyValidationException` (`fieldErrors.ThrowIfAny()`) | 422 | Refuse a field outside a generated save, for example in a custom action |
+| `BusinessException(message)` | 400 | Refuse with one message that belongs to no field, for example a state change that is not allowed |
+| `SecurityViolationException()` | 403 | Impossible conditions, tampering, unauthorized access |
+
+```csharp
+throw new BusinessException("A shipped order cannot be cancelled.");
+throw new SecurityViolationException(); // Logs detailed message server-side, returns generic error to client
+```
+
+The [Exceptions](/docs/exceptions) page lists each status.
+
+## Controlling the clock
+
+Spiderly reads the time from the `TimeProvider` registered in your app's container. `AddSpiderly` registers `TimeProvider.System` unless you register your own, the same way ASP.NET Core's `AddAuthentication` does. That one clock stamps `CreatedAt` / `ModifiedAt`, sets and checks the expiry of access, refresh and login-verification tokens and the external-login nonce, checks an API key's `ExpiresAt`, judges a bearer token's lifetime, and decides when outbox rows are retried, purged and reported as overdue.
+
+To run a test at a time of your choosing, register a fake clock, for example `FakeTimeProvider` from the `Microsoft.Extensions.TimeProvider.Testing` package:
+
+```csharp
+using Microsoft.Extensions.Time.Testing;
+
+FakeTimeProvider clock = new(new DateTimeOffset(2030, 1, 1, 12, 0, 0, TimeSpan.Zero));
+services.AddSingleton<TimeProvider>(clock); // before or after AddSpiderly, which adds the system clock only when none is registered
+
+// ... save an entity, issue a token, create an API key ...
+
+clock.Advance(TimeSpan.FromHours(2)); // time passes only when the test says so
+```
+
+In a `WebApplicationFactory`, make that registration in `ConfigureTestServices`. Code of your own that needs the current time should take `TimeProvider` in its constructor and call `GetUtcNow()` instead of reading `DateTime.UtcNow`, so it reads the same clock as the stamps and expiries it compares against.
+
+A `DbContext` you construct with `new` is outside the container and stamps the system clock; pass it the clock with `DbContextOptionsBuilder.UseApplicationServiceProvider(...)` over a service provider that registers it.
+
+<Callout type="info">
+  A cookie's `Expires` stays on the machine's clock: the browser judges it by its own clock, so a
+  fake clock there would drop or keep the cookie at the wrong time. The token inside the cookie is
+  still judged by your app's clock, on the server.
+</Callout>
+
+## Common Pitfalls
+
+### PostgreSQL MARS (Multiple Active Result Sets)
+
+EF Core on PostgreSQL does **not** support multiple active result sets. You'll get a `NpgsqlOperationInProgressException` if you enumerate two queries concurrently on the same connection.
+
+**Fix 1 — Materialize with `.Select()` before starting another query:**
+
+```csharp
+// BAD — lazy enumeration holds the connection open
+var dict = await _context.DbSet<Product>()
+    .ToDictionaryAsync(x => x.Id, x => x.Name);
+
+// GOOD — materialize first
+var dict = await _context.DbSet<Product>()
+    .Select(x => new { x.Id, x.Name })
+    .ToDictionaryAsync(x => x.Id, x => x.Name);
+```
+
+**Fix 2 — Use `.Include()` instead of lazy loading navigation properties:**
+
+```csharp
+// BAD — accessing Product.Category triggers lazy load while connection is busy
+var products = await _context.DbSet<Product>().ToListAsync();
+var names = products.Select(p => p.Category.Name); // MARS error
+
+// GOOD — eager load
+var products = await _context.DbSet<Product>()
+    .Include(p => p.Category)
+    .ToListAsync();
+```

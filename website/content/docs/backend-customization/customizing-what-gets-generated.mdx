@@ -1,0 +1,84 @@
+---
+title: Customizing What Gets Generated
+description: "Attributes that fine-tune the generated DTOs, read-only properties, Excel export and service methods."
+---
+
+## Customizing What Gets Generated
+
+The attributes below fine-tune the generated DTOs and service methods on a per-property basis.
+
+### \[IncludeInDTO\]
+
+Forces a property to be included in the generated DTO. Use this for enumerable properties, which are excluded from DTOs by default. This attribute affects DTO **shape** only — it does not change mapping behavior.
+
+### \[ExcludeFromDTO\]
+
+Excludes a property from all generated DTOs. The property still exists on the entity (and in the database), but is invisible to the API surface and Angular client.
+
+```csharp
+[SpiderlyEntity]
+public class User : BusinessObject<long>
+{
+    [DisplayName]
+    public string Name { get; set; }
+
+    [ExcludeFromDTO]
+    public string InternalAuditNotes { get; set; } // Server-only, never sent to clients
+}
+```
+
+### \[ReadOnly\]
+
+Marks a property as **server-owned**: clients can read it but never write it (the same idea as OpenAPI's `readOnly`). The property stays in the read `{Entity}DTO` — so it's still returned by GET endpoints and shown in the list table — but Spiderly closes its write path: no inbound validation rule is generated, the generated DTO→entity Mapster config `.Ignore()`s it (so a crafted payload can't set it), and it gets no editable control in the details form.
+
+Use it for values only your backend assigns — usage counters, denormalized aggregates, computed timestamps. Pair it with `[Required]` to document the non-null column without generating an unsatisfiable rule: `[Required]` alone would emit a not-null check the form can never satisfy (the form never sends the field), so every save would fail with a 422.
+
+```csharp
+[SpiderlyEntity]
+public class DiscountCode : BusinessObject<int>
+{
+    [DisplayName]
+    public string Code { get; set; }
+
+    [ReadOnly]
+    [Required]
+    public int TimesUsed { get; set; } // only backend code increments it; clients read only
+}
+```
+
+Three attributes cover three different intents, so reach for the one that matches yours:
+
+| Attribute           | Read DTO | Writable | In form                                       |
+| ------------------- | -------- | -------- | --------------------------------------------- |
+| `[ReadOnly]`        | yes      | no       | no (read-only value shown in the list)        |
+| `[UIDoNotGenerate]` | yes      | yes      | hidden (a custom UI or another flow fills it) |
+| `[ExcludeFromDTO]`  | no       | no       | no (invisible to the whole API surface)       |
+
+### \[ExcludeFromExcelExport\]
+
+Hides a property's column(s) from the generated `Export{Entity}ListToExcel` output, while keeping the property in the DTO and the rest of the API/UI. Use it for internal/technical columns that are noise in a human-readable sheet — raw foreign-key ids, payment-gateway correlation data, sync plumbing, and the like. (Enumerable/collection properties are excluded from the export automatically and don't need the attribute.)
+
+Place it on the property that produces the column: a **scalar** property hides the matching column; a **many-to-one navigation** property hides the generated `{Nav}DisplayName` (and the synthesized `{Nav}Id` when there is no explicit foreign-key scalar).
+
+```csharp
+[SpiderlyEntity]
+public class Order : BusinessObject<long>
+{
+    [DisplayName]
+    public string OrderNumber { get; set; }
+
+    [ExcludeFromExcelExport]
+    public string PaymentGatewayRrn { get; set; } // Kept in the API, hidden from the sheet
+
+    [ExcludeFromExcelExport] // Hides the OrderStatusId column; OrderStatusDisplayName stays
+    public byte OrderStatusId { get; set; }
+    [WithMany(nameof(OrderStatus.Orders))]
+    public virtual OrderStatus OrderStatus { get; set; }
+}
+```
+
+Unlike `[ExcludeFromDTO]`, the property is **not** removed from the DTO — it remains available to the admin grid, details views, and API consumers; only the spreadsheet column is dropped.
+
+### \[ExcludeServiceMethodsFromGeneration\]
+
+Prevents the generator from emitting the standard CRUD service methods for the decorated property. Use this when you want full control over how the property is read or saved — e.g., a navigation that's loaded through a custom join, or a blob that goes through a non-standard upload path. The property still exists on the entity; only its generated service methods are skipped.

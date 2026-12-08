@@ -1,0 +1,283 @@
+---
+title: Services
+description: "Override hooks in Spiderly's generated entity, security and authorization services, or replace a service through its interface."
+---
+
+## Entity Services
+
+Override virtual methods in your entity service class to customize entity operations. Create an `{Entity}Service` class that inherits from `{Entity}ServiceGenerated` and mark it with `[SpiderlyService]` so the source generator picks it up for DI registration.
+
+### Entity Lifecycle Hooks
+
+- `OnBefore{Entity}IsMapped()` - Customize before DTO-to-entity conversion
+- `OnBefore{Entity}Insert()` - Execute logic before inserting a new entity
+- `OnBefore{Entity}Update()` - Execute logic before updating an existing entity
+- `OnBefore{Entity}ListDelete()` - Execute logic before deletion (handles both single and bulk cases)
+- `OnBefore{Entity}Delete()` - Per-id variant; defaults to forwarding to `OnBefore{Entity}ListDelete` with a one-element list. Override only when the per-id flow genuinely diverges from the batch case.
+- `OnAfter{Entity}ListDelete()` - Execute logic after deletion (cascades included), still inside the delete transaction. Queries observe the post-delete state, so this is the place to recompute denormalized aggregates; writes commit or roll back atomically with the delete.
+- `OnAfter{Entity}Delete()` - Per-id variant; defaults to forwarding to `OnAfter{Entity}ListDelete` with a one-element list.
+
+### Save Operation Hooks
+
+- `Normalize{Entity}()` - Change the save body in memory (trim, upper-case, a server-owned value) before it is validated
+- `Validate{Entity}Async()` - Refuse the save body: return each error under its field. It may read the database and the network, and never writes
+- `OnBeforeSave{Entity}AndReturnMainUIFormDTO()` - Write logic at the start of the save transaction
+- `OnAfterSave{Entity}AndReturnMainUIFormDTO()` - Execute post-save business logic
+
+#### Save Flow Execution Order
+
+A save runs in three steps: Normalize, Validate and Write. Authorization runs first:
+
+```
+0. Authorization (insert or update)
+1. Normalize{Entity}(SaveBodyDTO), then each ordered child's
+2. Generated validators (SaveBodyDTO, {Entity}DTO, each complex M2M row's, each ordered child's)
+3. Validate{Entity}Async(SaveBodyDTO), then each ordered child's — only when step 2 passed
+   (a refusal answers 422 validation_failed; nothing below runs)
+4. OnBeforeSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO)
+5. OnBefore{Entity}IsMapped(DTO)
+6. OnBefore{Entity}Insert(entity, DTO)  — or —  OnBefore{Entity}Update(entity, DTO)
+7. SaveChangesAsync
+8. Update M2M + ordered O2M collections
+9. OnAfterSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO, MainUIFormDTO)
+```
+
+Steps 4 to 9 are the write, in one transaction. Put a refusal in `Validate{Entity}Async` and not in a write hook, so a dry run shows it. The generated validators run before every write hook. So set a `[UIDoNotGenerate]` + `[Required]` field that your server fills (a hash, a computed value) in `Normalize{Entity}`. When such a value needs a database read, mark it `[ReadOnly]` and set it on the entity in `OnBefore{Entity}Insert`. Step 9 runs **after** everything is persisted (including M2M updates), making it the right place for side effects like sending notifications, indexing, or cache invalidation.
+
+```csharp
+protected override void NormalizeProduct(ProductSaveBodyDTO saveBodyDTO)
+{
+    saveBodyDTO.ProductDTO.Code = saveBodyDTO.ProductDTO.Code?.Trim().ToUpperInvariant();
+}
+
+protected override async Task<FieldErrors> ValidateProductAsync(ProductSaveBodyDTO saveBodyDTO)
+{
+    FieldErrors fieldErrors = new();
+
+    bool codeIsTaken = await _deps.Context.DbSet<Product>()
+        .AnyAsync(x => x.Code == saveBodyDTO.ProductDTO.Code && x.Id != saveBodyDTO.ProductDTO.Id);
+    if (codeIsTaken)
+    {
+        string productPointer = JsonPointer.Child("", nameof(ProductSaveBodyDTO.ProductDTO));
+        fieldErrors.Add(JsonPointer.Child(productPointer, nameof(ProductDTO.Code)), "Another product holds this code.");
+    }
+
+    return fieldErrors;
+}
+```
+
+#### Dry Run
+
+Every generated Save endpoint takes `?dryRun=true`. A dry run runs steps 0 to 3 and stops: it opens no transaction, runs no write hook and stores nothing. A body that passes answers `204 No Content`; a refusal answers the same `422` the save would. A client uses it to show what the server will refuse before it saves. On the service, the same call is `DryRunSave{Entity}Async`.
+
+### Get Hooks
+
+- `OnAfterGet{Entity}MainUIFormDTO()` - Enrich the DTO with computed fields after it's constructed
+
+```csharp
+protected override async Task OnAfterGetProductMainUIFormDTO(
+    ProductMainUIFormDTO mainUIFormDTO)
+{
+    mainUIFormDTO.ProductDTO.ComputedField = await CalculateValue(mainUIFormDTO.ProductDTO.Id);
+}
+```
+
+### Blob/File Processing Hooks
+
+- `OnBefore{Property}BlobFor{Entity}UploadIsAuthorized()` - Custom authorization for file uploads
+- `OnBefore{Property}BlobFor{Entity}IsUploaded()` - Process files before storage
+- `ValidateImageFor{Property}Of{Entity}()` - Custom image dimension validation
+- `OptimizeImageFor{Property}Of{Entity}()` - Custom image optimization
+
+### Query Hooks
+
+- `GetAll{Property}QueryFor{Entity}()` - Customize lazy-loaded relationship queries
+
+### Example: Overriding Entity Service Hooks
+
+```csharp
+// File: Backend\YourAppName.Business\Services\EntityServices\ProductService.cs
+using Spiderly.Shared.Attributes;
+
+namespace YourAppName.Business.Services
+{
+    [SpiderlyService]
+    public class ProductService : ProductServiceGenerated
+    {
+        private readonly AuthenticationService _authenticationService;
+        private readonly EmailingService _emailingService;
+
+        public ProductService(
+            EntityServiceDependencies deps,
+            AuthenticationService authenticationService,
+            EmailingService emailingService
+        ) : base(deps)
+        {
+            _authenticationService = authenticationService;
+            _emailingService = emailingService;
+        }
+
+        protected override async Task OnBeforeProductInsert(Product product, ProductDTO productDTO)
+        {
+            // Custom logic before inserting a product
+            product.CreatedByUserId = _authenticationService.GetCurrentUserId();
+        }
+
+        protected override async Task OnAfterSaveProductAndReturnMainUIFormDTO(ProductSaveBodyDTO saveBodyDTO, ProductMainUIFormDTO mainUIFormDTO)
+        {
+            // Send notification after product is saved
+            await _emailingService.SendProductCreatedNotification(mainUIFormDTO.ProductDTO.Id);
+        }
+    }
+}
+```
+
+The `EntityServiceDependencies` object (`_deps`) provides access to shared framework services: `Context`, `ExcelService`, `AuthorizationService`, `FileManager`, `Localizer`, and `ServiceProvider`. Add custom dependencies to your entity service constructor.
+
+### DI Registration
+
+All entity service DI registration is **auto-generated** — you never register entity services manually. Call `services.AddEntityServices()` in your startup configuration. The source generator auto-detects user-written `{Entity}Service` classes marked with `[SpiderlyService]` and registers them alongside the generated base classes:
+
+- If you create `[SpiderlyService] ProductService : ProductServiceGenerated`, the generator registers both the concrete type and a forwarding registration so that resolving `ProductServiceGenerated` returns your `ProductService`.
+- If no user override exists for an entity, only the generated service is registered.
+- The class can sit in any namespace, such as the namespace of a folder below `Services`. The registration names it in full.
+- Without the `[SpiderlyService]` marker, the override is invisible to the generator and the forwarding registration is not emitted — the generated base wins at runtime.
+
+## Security Service
+
+Your `SecurityService` class inherits from `SecurityServiceBase<TUser>` from the `Spiderly.Security` package.
+
+### Available Hooks
+
+- `CreateLoginEmailTemplate(string verificationCode)` - Customize the login verification email
+- `OnAfterLogin(AuthResultDTO authResultDTO)` - Execute logic after successful login
+
+### Example: Overriding Security Service Hooks
+
+```csharp
+// File: Backend\YourAppName.Business\Services\SecurityService.cs
+using Spiderly.Security.Services;
+
+namespace YourAppName.Business.Services
+{
+    public class SecurityService<TUser> : SecurityServiceBase<TUser> where TUser : class, IUser, new()
+    {
+        // ... constructor and fields ...
+
+        public override EmailVerifyUIDTO CreateLoginEmailTemplate(string verificationCode)
+        {
+            return new EmailVerifyUIDTO
+            {
+                Subject = "Your Login Code for MyApp",
+                Body = $"Your verification code is: <strong>{verificationCode}</strong>"
+            };
+        }
+
+        public override async Task OnAfterLogin(AuthResultDTO authResultDTO)
+        {
+            // Log successful login
+            _logger.LogInformation($"User {authResultDTO.UserId} logged in");
+
+            await base.OnAfterLogin(authResultDTO);
+        }
+    }
+}
+```
+
+## Authorization Service
+
+Your `AuthorizationService` class inherits from `AuthorizationServiceGenerated`. Mark it with `[SpiderlyService]` and override virtual methods to customize permission checks.
+
+### Example: Custom Authorization Logic
+
+```csharp
+// File: Backend\YourAppName.Business\Services\AuthorizationService.cs
+using Spiderly.Shared.Attributes;
+
+namespace YourAppName.Business.Services
+{
+    [SpiderlyService]
+    public class AuthorizationService : AuthorizationServiceGenerated
+    {
+        // ... constructor and fields ...
+
+        public override async Task AuthorizeProductDeleteAndThrow(long productId)
+        {
+            await _context.WithTransactionAsync(async () =>
+            {
+                // Custom logic: Only allow deletion of products created by the current user
+                var product = await _context.DbSet<Product>().FindAsync(productId);
+
+                if (product.CreatedByUserId != _authenticationService.GetCurrentUserId())
+                {
+                    throw new UnauthorizedException("You can only delete products you created.");
+                }
+
+                await base.AuthorizeProductDeleteAndThrow(productId);
+            });
+        }
+    }
+}
+```
+
+## Replacing Services via Interfaces
+
+For complete behavior replacement, Spiderly provides interfaces that you can implement and register in the DI container. This is useful when you need to completely change how a service works rather than just extending it.
+
+### Available Interfaces (Spiderly.Security)
+
+| Interface          | Description                                            |
+| ------------------ | ------------------------------------------------------ |
+| `ITokenStorage<T>` | Token storage operations (in-memory, Redis, or custom) |
+| `IJwtAuthManager`  | JWT token generation, validation, and refresh          |
+
+### Example: Custom Token Storage
+
+```csharp
+// Implement your own token storage
+public class DatabaseTokenStorage<T> : ITokenStorage<T> where T : class, IExpirableToken
+{
+    private readonly IApplicationDbContext _context;
+
+    public DatabaseTokenStorage(IApplicationDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task AddOrUpdateAsync(string key, T token)
+    {
+        // Store token in database
+    }
+
+    public async Task<T> TryGetValueAsync(string key)
+    {
+        // Retrieve token from database
+    }
+
+    public async Task<bool> TryRemoveAsync(string key)
+    {
+        // Remove token from database
+    }
+
+    public async Task<IEnumerable<KeyValuePair<string, T>>> GetByIndexAsync(string indexName, string indexValue)
+    {
+        // Query tokens by a secondary index (e.g., "UserId" or "Email")
+    }
+
+    // ... implement other methods
+}
+
+// Register in Program.cs
+builder.Services.AddScoped(typeof(ITokenStorage<>), typeof(DatabaseTokenStorage<>));
+```
+
+### Secondary Index Constants
+
+When the security service calls `GetByIndexAsync`, it uses these predefined index names:
+
+| Constant | Value | Purpose |
+|---|---|---|
+| `RefreshTokenDTO.UserIdIndex` | `"UserId"` | Find all refresh tokens for a user (used during logout-all-sessions) |
+| `LoginVerificationTokenDTO.EmailIndex` | `"Email"` | Find pending login verifications by email |
+
+Your custom `ITokenStorage` implementation must support querying by these indexes for the security service to work correctly.
