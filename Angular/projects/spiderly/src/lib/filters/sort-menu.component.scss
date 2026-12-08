@@ -1,0 +1,26 @@
+@use "filter-menu";
+
+// No box of its own, as the add menu's host (filter-add-menu.component.scss).
+:host {
+  display: contents;
+}
+
+// TOP LEVEL, for the body teleport that _filter-menu.scss explains; pinned by the "sort menu
+// styles survive the body teleport" spec. Inherits .filter-add-option for the row look, so these
+// rules come after it.
+.sort-menu-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.sort-menu-direction {
+  color: var(--p-primary-color);
+}
+
+.sort-menu-reset {
+  border-top: 1px solid var(--p-content-border-color);
+  border-radius: 0;
+  color: var(--p-text-muted-color);
+}
