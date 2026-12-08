@@ -18,10 +18,10 @@
 /docs/authorization
 /docs/backend-customization
 /docs/backend-customization/controllers
-/docs/backend-customization/generated-code
+/docs/backend-customization/customizing-what-gets-generated
 /docs/backend-customization/partial-classes
-/docs/backend-customization/runtime
 /docs/backend-customization/services
+/docs/backend-customization/transactions-exceptions-and-clock
 /docs/background-jobs
 /docs/build-diagnostics
 /docs/claude-code

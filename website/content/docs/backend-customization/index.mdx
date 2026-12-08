@@ -43,44 +43,44 @@ Backend\YourAppName.WebAPI\Controllers\
 
 ## Entity Services
 
-The lifecycle, save, get, blob and query hooks of an entity service, with an example and its DI registration. See [Entity Services](/docs/backend-customization/services#entity-services).
+An entity service overrides lifecycle, save, get, blob and query hooks. An example shows the hooks and their DI registration. See [Entity Services](/docs/backend-customization/services#entity-services).
 
 ## Security Service
 
-The hooks of `SecurityServiceBase<TUser>`, with an example. See [Security Service](/docs/backend-customization/services#security-service).
+Your `SecurityService` overrides the hooks of `SecurityServiceBase<TUser>`. An example shows how. See [Security Service](/docs/backend-customization/services#security-service).
 
 ## Authorization Service
 
-Custom permission checks in `AuthorizationService`, with an example. See [Authorization Service](/docs/backend-customization/services#authorization-service).
+Your `AuthorizationService` overrides permission checks with your own logic. An example shows how. See [Authorization Service](/docs/backend-customization/services#authorization-service).
 
 ## Partial Classes
 
-Custom mappings, permission codes and DTO properties in the generated partial classes. See [Partial Classes](/docs/backend-customization/partial-classes#partial-classes).
+You add custom mappings, permission codes and DTO properties to the generated partial classes. See [Partial Classes](/docs/backend-customization/partial-classes#partial-classes).
 
 ## Controller Overrides
 
-Overriding a generated controller method, the controller's `[Route]`, `string` parameters, `[Controller]`, `[SkipSpinner]` and `[ShowSpinner]`. See [Controller Overrides](/docs/backend-customization/controllers#controller-overrides).
+You override a generated controller method. Attributes control the controller's route, grouping and loading spinner. See [Controller Overrides](/docs/backend-customization/controllers#controller-overrides).
 
 ## Customizing What Gets Generated
 
-The attributes `[IncludeInDTO]`, `[ExcludeFromDTO]`, `[ReadOnly]`, `[ExcludeFromExcelExport]` and `[ExcludeServiceMethodsFromGeneration]`. See [Customizing What Gets Generated](/docs/backend-customization/generated-code#customizing-what-gets-generated).
+Attributes such as `[ExcludeFromDTO]` and `[ReadOnly]` change the generated DTOs, Excel export and service methods. See [Customizing What Gets Generated](/docs/backend-customization/customizing-what-gets-generated#customizing-what-gets-generated).
 
 ## Replacing Services via Interfaces
 
-The `Spiderly.Security` interfaces you can implement and register in DI, with a custom token storage example. See [Replacing Services via Interfaces](/docs/backend-customization/services#replacing-services-via-interfaces).
+You implement a `Spiderly.Security` interface and register it in DI. An example replaces the token storage. See [Replacing Services via Interfaces](/docs/backend-customization/services#replacing-services-via-interfaces).
 
 ## Transaction Management
 
-How generated save and delete methods and their hooks share one transaction. See [Transaction Management](/docs/backend-customization/runtime#transaction-management).
+Generated save and delete methods and their hooks share one transaction. See [Transaction Management](/docs/backend-customization/transactions-exceptions-and-clock#transaction-management).
 
 ## Exception Types
 
-The exception types that Spiderly maps to HTTP status codes. See [Exception Types](/docs/backend-customization/runtime#exception-types).
+Spiderly maps each exception type to an HTTP status code. See [Exception Types](/docs/backend-customization/transactions-exceptions-and-clock#exception-types).
 
 ## Controlling the clock
 
-The `TimeProvider` that Spiderly reads the time from, and how a test fixes it. See [Controlling the clock](/docs/backend-customization/runtime#controlling-the-clock).
+Spiderly reads the time from your `TimeProvider`, so a test can fix the time. See [Controlling the clock](/docs/backend-customization/transactions-exceptions-and-clock#controlling-the-clock).
 
 ## Common Pitfalls
 
-PostgreSQL and Multiple Active Result Sets (MARS). See [Common Pitfalls](/docs/backend-customization/runtime#common-pitfalls).
+EF Core on PostgreSQL does not support Multiple Active Result Sets (MARS). Two fixes show how to avoid the error. See [Common Pitfalls](/docs/backend-customization/transactions-exceptions-and-clock#common-pitfalls).
