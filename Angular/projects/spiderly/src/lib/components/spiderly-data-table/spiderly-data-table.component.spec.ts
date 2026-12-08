@@ -13,7 +13,8 @@ import {
 import {
   SpiderlyFilterTemplateDirective,
 } from '../../directives/spiderly-filter-template.directive';
-import { createFilterStore, numberFilter, textFilter } from '../../filters/filter-store';
+import { numberFilter, textFilter } from '../../filters/filter-definitions';
+import { createFilterStore } from '../../filters/filter-store';
 import { SpiderlyFilterBarComponent } from '../../filters/spiderly-filter-bar.component';
 import { Column, SpiderlyDataTableComponent } from './spiderly-data-table.component';
 import {

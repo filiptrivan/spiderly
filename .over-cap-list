@@ -1,5 +1,4 @@
 .github/workflows/release.yml
-Angular/projects/spiderly/src/lib/filters/filter-store.ts
 Angular/projects/spiderly/src/lib/styles/layout/_variables.scss
 Spiderly.CLI/Commands/AddNewEntityCommand.cs
 Spiderly.CLI/Commands/AgentSyncCommand.cs

@@ -15,12 +15,8 @@ import { SpiderlyFilterTemplateDirective } from '../directives/spiderly-filter-t
 import { SpiderlyFilterAddMenuComponent } from './filter-add-menu.component';
 import { SpiderlyFilterChipsComponent } from './filter-chips.component';
 import { SpiderlyFilterEditorComponent } from './filter-editor.component';
-import {
-  FilterBarSource,
-  FilterHandle,
-  SortKeyLabel,
-  SortPickOption,
-} from './filter-store';
+import { FilterBarSource, FilterHandle } from './filter-source';
+import { SortKeyLabel, SortPickOption } from './sort-pick-option';
 import { SpiderlySortMenuComponent } from './sort-menu.component';
 import { provideSpiderlyScope } from '../i18n/spiderly-scope';
 
