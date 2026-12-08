@@ -45,6 +45,8 @@ import { provideSpiderlyScope } from '../i18n/spiderly-scope';
   styleUrl: 'filter-editor.component.scss',
   template: `
     <ng-container *transloco="let t">
+      <!-- The e2e fixture drives these data-testid values: the comment at the top of the bar's
+           template (spiderly-filter-bar.component.ts) names its files. -->
       <div class="filter-editor" data-testid="filter-editor">
           <span class="filter-editor-label">{{ handle().label }}</span>
 

@@ -12,9 +12,9 @@
 export function foldForSearch(value: string): string {
   return value
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'dj')
-    .replace(/Đ/g, 'Dj')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\u0111/g, 'dj')
+    .replace(/\u0110/g, 'Dj')
     .toLowerCase()
     .trim();
 }

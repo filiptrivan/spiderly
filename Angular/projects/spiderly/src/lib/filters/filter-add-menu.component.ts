@@ -24,7 +24,9 @@ export interface AddableFilter {
   styleUrl: 'filter-add-menu.component.scss',
   template: `
     <ng-container *transloco="let t">
-      <p-popover #addMenu (onHide)="isOpen.set(false); addSearch.set('')">
+      <!-- The e2e fixture drives these data-testid values: the comment at the top of the bar's
+           template (spiderly-filter-bar.component.ts) names its files. -->
+      <p-popover #addMenu (onHide)="open.set(false); addSearch.set('')">
         <div class="filter-add-menu" role="menu">
           <input
             pInputText
@@ -44,7 +46,7 @@ export interface AddableFilter {
               role="menuitem"
               class="filter-add-option"
               data-testid="add-filter-option"
-              (click)="pick.emit(option.id); addMenu.hide()"
+              (click)="choose(option.id); addMenu.hide()"
             >
               {{ option.label }}
             </button>
@@ -61,8 +63,10 @@ export class SpiderlyFilterAddMenuComponent {
   /** A filter was picked: whoever hosts the editor opens its control. */
   readonly pick = output<string>();
 
+  protected readonly open = signal(false);
+
   /** For the trigger's aria-expanded. */
-  readonly isOpen = signal(false);
+  readonly isOpen = this.open.asReadonly();
 
   /** Cleared when the popover closes, so reopening never starts inside someone's old query. */
   readonly addSearch = signal('');
@@ -72,7 +76,13 @@ export class SpiderlyFilterAddMenuComponent {
   /** Opens or closes the menu at the trigger the event came from. */
   toggle(event: Event): void {
     this.popover().toggle(event);
-    this.isOpen.set(!this.isOpen());
+    this.open.set(!this.open());
+  }
+
+  /** Marks the menu closed before the pick opens the editor, as its hide only lands later. */
+  protected choose(id: string): void {
+    this.open.set(false);
+    this.pick.emit(id);
   }
 
   /**

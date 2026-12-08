@@ -6,8 +6,7 @@
   display: contents;
 }
 
-// Teleported with its popover into document.body, so TOP LEVEL like the shared menu rules
-// (_filter-menu.scss, .claude/rules/library-scss.md).
+// TOP LEVEL, for the body teleport that _filter-menu.scss explains.
 .filter-add-search {
   margin-bottom: 4px;
   position: sticky;

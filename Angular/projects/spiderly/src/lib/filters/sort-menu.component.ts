@@ -19,7 +19,9 @@ import { provideSpiderlyScope } from '../i18n/spiderly-scope';
   styleUrl: 'sort-menu.component.scss',
   template: `
     <ng-container *transloco="let t">
-      <p-popover #sortMenu (onHide)="isOpen.set(false)">
+      <!-- The e2e fixture drives these data-testid values: the comment at the top of the bar's
+           template (spiderly-filter-bar.component.ts) names its files. -->
+      <p-popover #sortMenu (onHide)="open.set(false)">
         <div class="filter-add-menu" role="menu">
           @for (option of sortRows(); track option.field) {
             <!-- Click sorts ascending; clicking the already-ascending option flips it. One
@@ -77,15 +79,17 @@ export class SpiderlySortMenuComponent {
   /** Back to the owner's default ordering. */
   readonly reset = output<void>();
 
+  protected readonly open = signal(false);
+
   /** For the trigger's aria-expanded. */
-  readonly isOpen = signal(false);
+  readonly isOpen = this.open.asReadonly();
 
   private readonly popover = viewChild.required<Popover>('sortMenu');
 
   /** Opens or closes the menu at the trigger the event came from. */
   toggle(event: Event): void {
     this.popover().toggle(event);
-    this.isOpen.set(!this.isOpen());
+    this.open.set(!this.open());
   }
 
   /**

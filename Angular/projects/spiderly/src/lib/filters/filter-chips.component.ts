@@ -24,6 +24,8 @@ function spellOptionValue(
   styleUrl: 'filter-chips.component.scss',
   template: `
     <ng-container *transloco="let t">
+      <!-- The e2e fixture drives these data-testid values: the comment at the top of the bar's
+           template (spiderly-filter-bar.component.ts) names its files. -->
       @for (chip of filters().applied(); track chip.id) {
         <span class="filter-chip" data-testid="filter-chip">
           <!-- The chip body reopens the filter. Once applied it is no longer offered under

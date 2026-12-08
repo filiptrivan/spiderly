@@ -6,7 +6,6 @@ import {
   output,
   QueryList,
   signal,
-  viewChild,
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { SortMeta } from 'primeng/api';
@@ -244,11 +243,8 @@ export class SpiderlyFilterBarComponent {
       .map(([id, definition]) => ({ id, ...definition }));
   });
 
-  private readonly addMenu = viewChild.required(SpiderlyFilterAddMenuComponent);
-
   /** Opens a filter's control. Where it renders, and why not a popover: the template comment. */
   startEditing(id: string): void {
-    this.addMenu().isOpen.set(false);
     this.editing.set(this.filters().get(id));
   }
 }

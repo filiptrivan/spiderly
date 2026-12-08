@@ -56,4 +56,23 @@ describe('SpiderlyFilterBarComponent', () => {
     fixture.detectChanges();
     expect(offered()).toEqual(['Đorđe']);
   });
+
+  // The menu is teleported into document.body with its popover, so its rules live at SCSS TOP
+  // LEVEL, the list's and row's through _filter-menu.scss; a computed-style assert is what
+  // notices if they move under :host and die silently (.claude/rules/library-scss.md).
+  it('add menu styles survive the body teleport', async () => {
+    const fixture = renderBar(
+      createFilterStore({ companyName: textFilter({ label: 'Firma' }) }),
+    );
+    await openAddMenu(fixture);
+
+    const menu = addMenu(fixture);
+    const list = menu.querySelector('.filter-add-menu')!;
+    const search = menu.querySelector('[data-testid="add-filter-search"]')!;
+    const option = menu.querySelector('[data-testid="add-filter-option"]')!;
+
+    expect(getComputedStyle(list).flexDirection).toBe('column');
+    expect(getComputedStyle(search).position).toBe('sticky');
+    expect(getComputedStyle(option).textAlign).toBe('left');
+  });
 });
