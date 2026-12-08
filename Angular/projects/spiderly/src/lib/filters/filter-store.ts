@@ -33,7 +33,7 @@ export function createFilterStore<
 
   /** The operator applied when nobody picked one (`defaultOperatorOf`). */
   const defaultOperatorFor = (id: keyof TDefs): MatchModeCodes =>
-    defaultOperatorOf(definitions[id], offered.get(id)!.codes);
+    defaultOperatorOf(definitions[id], offered.get(id)!);
 
   // Two stores, and the split is the whole point: `set` writes a DRAFT, `commit` publishes it.
   // A chip drawn off a draft would repeat the mistake the header's filter icon already shipped —

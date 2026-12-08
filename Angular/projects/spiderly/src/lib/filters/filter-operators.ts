@@ -122,8 +122,8 @@ function toOperatorOptions(
 }
 
 /**
- * A KIND's operator picker options, for callers with no filter behind them — today that is
- * `spiderly-data-view`, whose own filter config derives its operator lists here instead of
+ * A KIND's operator picker options, for callers with no filter behind them — on 2026-12-08 that
+ * is `spiderly-data-view`, whose own filter config derives its operator lists here instead of
  * hand-keeping copies (the drift `allowed-operators.ts` exists to end). Per-FILTER narrowing
  * is `offeredOperators`, which the store resolves once per declaration, so this cannot be
  * handed a fake definition to satisfy — that shape shipped once and interpolated an empty
@@ -192,17 +192,17 @@ export const DEFAULT_OPERATOR = {
 } as const satisfies Record<FilterValueKind, MatchModeCodes>;
 
 /**
- * One filter's default operator. Options mean `In`, whatever the kind's default; a narrowed
- * filter defaults to the first of its `offeredCodes`.
+ * One filter's default operator, given what `offeredOperators` returned for it. Options mean
+ * `In`, whatever the kind's default; a narrowed filter defaults to its FIRST offered operator.
  */
 export function defaultOperatorOf(
   definition: FilterDefinition<FilterValueKind>,
-  offeredCodes: readonly MatchModeCodes[],
+  offered: OfferedOperators,
 ): MatchModeCodes {
   if (definition.options != null) return MatchModeCodes.In;
 
   return definition.operators?.length
-    ? offeredCodes[0]
+    ? offered.codes[0]
     : DEFAULT_OPERATOR[definition.kind];
 }
 

@@ -1,6 +1,9 @@
 import { MatchModeCodes } from '../enums/match-mode-enum-codes';
 
-/** What the store's maps hold. The public generic precision is for the CALLER; internally it is noise. */
+/**
+ * What the store's maps hold. The public generic precision is for the CALLER; internally it is
+ * noise.
+ */
 export interface StoredConstraint {
   operator: MatchModeCodes;
   value: unknown;
@@ -46,7 +49,7 @@ export function constraintEquals(
 /** The shape `Date.toJSON` writes, which is the only value here JSON cannot round-trip itself. */
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
-/** A snapshot's value as it was before `JSON.stringify`: its ISO date strings become Dates again. */
+/** A snapshot's value as before `JSON.stringify`: its ISO date strings become Dates again. */
 export function reviveValue(value: unknown): unknown {
   if (typeof value === 'string' && ISO_DATE.test(value)) return new Date(value);
   if (Array.isArray(value)) return value.map(reviveValue);

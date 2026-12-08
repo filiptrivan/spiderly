@@ -2,7 +2,7 @@ import { Signal } from '@angular/core';
 
 import { FilterRule } from '../entities/filter-rule';
 import { MatchModeCodes } from '../enums/match-mode-enum-codes';
-import { ALLOWED_OPERATORS, FilterValueKind } from './allowed-operators';
+import type { ALLOWED_OPERATORS, FilterValueKind } from './allowed-operators';
 import { FilterDefinition, FilterOption } from './filter-definitions';
 import { OperatorOption } from './filter-operators';
 
