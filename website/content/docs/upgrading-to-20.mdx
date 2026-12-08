@@ -256,7 +256,7 @@ public virtual async Task<string> UploadCoverBlobForBook([FromForm] IFormFile fi
 
 In 19.x, an upload whose file was too large or of a wrong type answered `400 Bad Request`, with one message and no field.
 
-In 20.0, it answers 422 `validation_failed`, in a real upload and in a dry run. The message is under `/file`, the pointer of the multipart field. An accepted upload answers as before. The [File Storage](/docs/file-storage) page shows the upload flow.
+In 20.0, it answers 422 `validation_failed`, in a real upload and in a dry run. The message is under `/file`, the pointer of the multipart field. An accepted upload answers as before. The [File Storage](/docs/file-storage/upload-pipeline#upload-flow) page shows the upload flow.
 
 **Before (19.x):**
 
