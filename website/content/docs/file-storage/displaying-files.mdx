@@ -1,0 +1,56 @@
+---
+title: Displaying Files
+description: How a generated DTO carries a stored file to the client, and where its data is filled in.
+---
+
+## Displaying Files
+
+How uploaded files appear in DTOs depends on the storage adapter.
+
+### DTO generation
+
+For every blob property, Spiderly generates a companion `{Property}Data` field on the DTO:
+
+```csharp
+// Entity:
+public string ProfilePicture { get; set; }
+
+// Generated DTO:
+public string ProfilePicture { get; set; }     // storage key or URL
+public string ProfilePictureData { get; set; }  // file content for display
+```
+
+### What `{Property}Data` contains
+
+| Adapter                   | Format                         | Usage                     |
+| ------------------------- | ------------------------------ | ------------------------- |
+| `DiskStorageService`      | `filename={key};base64,{data}` | Decode base64 for display |
+| `S3PrivateStorageService` | `filename={key};base64,{data}` | Decode base64 for display |
+| `S3PublicStorageService`  | Full public URL                | Use directly as `src`     |
+
+In the Angular admin panel, `spiderly-file` handles this automatically. It uses the `[isUrlFileData]` input (auto-generated) to determine how to render the preview.
+
+<Callout>
+  For `[S3PublicStorage]` properties, the column itself contains the full CDN URL. You can use it
+  directly as an image `src` without going through the `{Property}Data` base64 field.
+</Callout>
+
+### Where `{Property}Data` is populated
+
+Only single-row reads populate base64 blob data. `Get{Entity}DTO` — the read behind the details
+form — fills it; the list reads `GetPaginated{Entity}List` and `Get{Entity}DTOList` leave it `null`
+for `[DiskStorage]` and `[S3PrivateStorage]` properties.
+
+That is deliberate: filling it in a list costs one storage round-trip and one base64 encode **per
+row**, on the request path of every table page, and no list surface renders file content. A table
+over a few hundred rows with a private blob column spends most of its response time downloading
+bytes the client throws away.
+
+`[S3PublicStorage]` properties are unaffected — their `{Property}Data` is the URL the query already
+selected, so it is passed through everywhere, lists included.
+
+<Callout type="warn">
+  Reading `{Property}Data` from a list response will get you `null` for private blobs. When you need
+  the content, load the single row via `Get{Entity}DTO`, or take the storage key from the property
+  itself and fetch it yourself.
+</Callout>

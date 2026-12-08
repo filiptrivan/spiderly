@@ -1,0 +1,48 @@
+---
+title: File Storage
+description: Configure file uploads in Spiderly — built-in storage adapters, custom adapters, validation, processing hooks, and automatic cleanup.
+---
+
+## Overview
+
+Spiderly's file-storage model is **per-property**: every blob property on an entity declares its storage adapter via a `StorageAttribute` subclass. The source generator emits the upload pipeline (controller endpoint, validation, optimization hooks, save-time cleanup) and resolves the right `IFileManager` adapter from DI for that property only — there is no global storage registration.
+
+## Built-in Adapters
+
+The three storage adapters that Spiderly ships, and the attribute of each. Read it on [Configuration](/docs/file-storage/configuration#built-in-adapters).
+
+## Entity Configuration
+
+How to put a storage attribute on a blob property: public CDN, private S3 and local disk. Read it on [Configuration](/docs/file-storage/configuration#entity-configuration).
+
+## File Validation Attributes
+
+The attributes that limit the type and the size of an uploaded file. Read it on [Configuration](/docs/file-storage/configuration#file-validation-attributes).
+
+## Provider Setup
+
+The settings and services that S3 storage and local disk storage need. Read it on [Configuration](/docs/file-storage/configuration#provider-setup).
+
+## Custom Adapters
+
+How to write, register and use your own storage adapter. Read it on [Configuration](/docs/file-storage/configuration#custom-adapters).
+
+## Generated Upload Pipeline
+
+The steps of the generated upload endpoint, its dry run, its rate limit and its default image processing. Read it on [Upload Pipeline](/docs/file-storage/upload-pipeline#generated-upload-pipeline).
+
+## File Processing Hooks
+
+The hooks that change or name a file before Spiderly stores it, with examples. Read it on [Upload Pipeline](/docs/file-storage/upload-pipeline#file-processing-hooks).
+
+## Displaying Files
+
+The `{Property}Data` field of a generated DTO, what it holds and where Spiderly fills it in. Read it on [Displaying Files](/docs/file-storage/displaying-files#displaying-files).
+
+## Descriptive, SEO-friendly Keys
+
+The key prefix, the descriptive name hook, the naming policy and the file extension of a stored file. Read it on [Storage Keys](/docs/file-storage/storage-keys#descriptive-seo-friendly-keys).
+
+## Storage Lifecycle and Orphan Cleanup
+
+The staging prefix on insert, the cleanup on update, and how to keep replaced files. Read it on [Lifecycle and Cleanup](/docs/file-storage/lifecycle-and-cleanup#storage-lifecycle-and-orphan-cleanup).

@@ -1,0 +1,205 @@
+---
+title: Configuration
+description: Choose a storage adapter for each blob property, validate its files, set up its provider, and write your own adapter.
+---
+
+## Built-in Adapters
+
+Spiderly ships three built-in storage classes and matching attributes. Anything else (Cloudinary, Azure Blob, Backblaze, on-prem MinIO, …) is implemented by the consumer (see [Custom Adapters](#custom-adapters)).
+
+| Adapter                   | Attribute            | Returns      | Best For                                    |
+| ------------------------- | -------------------- | ------------ | ------------------------------------------- |
+| `DiskStorageService`      | `[DiskStorage]`      | File key     | Local development                           |
+| `S3PublicStorageService`  | `[S3PublicStorage]`  | Full CDN URL | Public images/assets with CloudFront/R2 CDN |
+| `S3PrivateStorageService` | `[S3PrivateStorage]` | S3 key       | Private documents, signed-URL access        |
+
+All three implement `Spiderly.Shared.Interfaces.IFileManager`.
+
+## Entity Configuration
+
+Decorate a `string` property with a storage attribute. The attribute itself marks the property as a blob — there is no separate marker attribute.
+
+### Public CDN file
+
+The column stores the full public URL. Ideal for images served directly from a CDN:
+
+```csharp
+public class Brand : BusinessObject<int>
+{
+    [S3PublicStorage]
+    [AcceptedFileTypes("image/jpeg", "image/png", "image/webp", "image/avif")]
+    [MaxFileSize(2_000_000)]
+    [StringLength(1000, MinimumLength = 1)]
+    public string LogoUrl { get; set; }
+}
+```
+
+### Private S3 file (signed-URL access)
+
+The column stores an opaque S3 key; access is mediated via signed URLs or a backend proxy. Use for personal data, compliance-sensitive uploads, etc.:
+
+```csharp
+public class WarrantyRegistration : BusinessObject<long>
+{
+    [S3PrivateStorage]
+    [AcceptedFileTypes("image/jpeg", "image/png", "application/pdf")]
+    [MaxFileSize(10_000_000)]
+    [StringLength(1000, MinimumLength = 1)]
+    public string ReceiptImageUrl { get; set; }
+}
+```
+
+### Local disk (development)
+
+```csharp
+public class User : BusinessObject<long>
+{
+    [DiskStorage]
+    [AcceptedFileTypes("image/*")]
+    [StringLength(1000, MinimumLength = 1)]
+    public string ProfilePicture { get; set; }
+}
+```
+
+## File Validation Attributes
+
+These attributes add both server-side and client-side validation. See the [Validation](/docs/validation) page for details.
+
+| Attribute                                | Description                           | Default                                                                                                 |
+| ---------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `[AcceptedFileTypes("image/*", ".pdf")]` | Allowed MIME types or extensions      | **Required.** No default — build error [`SPIDERLY014`](/docs/build-diagnostics#spiderly014) if missing. |
+| `[MaxFileSize(5_000_000)]`               | Max file size in bytes                | 20 MB                                                                                                   |
+| `[ImageWidth(800)]`                      | Required exact image width in pixels  | No validation                                                                                           |
+| `[ImageHeight(600)]`                     | Required exact image height in pixels | No validation                                                                                           |
+
+### Example with all validation attributes
+
+```csharp
+public class Brand : BusinessObject<int>
+{
+    [DisplayName]
+    [Required]
+    [StringLength(100, MinimumLength = 1)]
+    public string Name { get; set; }
+
+    [S3PublicStorage]
+    [AcceptedFileTypes("image/*")]
+    [MaxFileSize(2_000_000)]
+    [ImageWidth(400)]
+    [ImageHeight(400)]
+    [StringLength(1000, MinimumLength = 1)]
+    public string Logo { get; set; }
+}
+```
+
+## Provider Setup
+
+### S3 (public or private)
+
+Both `S3PublicStorageService` and `S3PrivateStorageService` share a single `IAmazonS3` registration.
+
+**appsettings.json:**
+
+```json
+{
+  "AppSettings": {
+    "Spiderly.Shared": {
+      "S3BucketName": "my-bucket",
+      "S3PublicEndpoint": "https://cdn.example.com"
+    }
+  }
+}
+```
+
+`S3PublicEndpoint` is the base URL `S3PublicStorageService` uses to format returned URLs as `{S3PublicEndpoint}/{key}`. The setting is unused by `S3PrivateStorageService`. S3 credentials (`S3AccessKey`, `S3SecretKey`, `S3ServiceUrl`) live in your application's settings, not in `Spiderly.Shared`.
+
+**DI registration (your `AppServiceExtensions` or equivalent):**
+
+```csharp
+services.AddSingleton<IAmazonS3>(sp =>
+{
+    IConfiguration configuration = sp.GetRequiredService<IConfiguration>();
+    AmazonS3Config s3Config = new AmazonS3Config
+    {
+        ServiceURL = configuration.GetValue<string>($"{Spiderly.Shared.Settings.ConfigurationSection}:S3ServiceUrl"),
+        ForcePathStyle = true,
+        AuthenticationRegion = "auto",
+    };
+
+    return new AmazonS3Client(
+        new BasicAWSCredentials(
+            configuration.GetValue<string>($"{Spiderly.Shared.Settings.ConfigurationSection}:S3AccessKey"),
+            configuration.GetValue<string>($"{Spiderly.Shared.Settings.ConfigurationSection}:S3SecretKey")
+        ),
+        s3Config
+    );
+});
+
+services.AddTransient<S3PublicStorageService>();
+services.AddTransient<S3PrivateStorageService>();
+```
+
+The source generator emits `_deps.ServiceProvider.GetRequiredService<TConcrete>()` per blob property, so each adapter you reference must be registered by its concrete type.
+
+<Callout>
+  `S3PublicStorageService` sets `Cache-Control: public, max-age=31536000, immutable` and disables
+  payload signing for Cloudflare R2 compatibility.
+</Callout>
+
+### Disk (local development)
+
+No appsettings entries needed. Files are stored under `{CurrentDirectory}/FileStorage`.
+
+```csharp
+services.AddTransient<DiskStorageService>();
+```
+
+`DiskStorageService` is intended for development. In a Linux/Docker production deployment the host filesystem is ephemeral and not shared across replicas; switch to `S3PublicStorage` / `S3PrivateStorage` (or a custom adapter) for production.
+
+## Custom Adapters
+
+Spiderly ships only the three adapters above. Other backends (Cloudinary, Azure Blob, Backblaze B2, on-prem MinIO, …) are written by the consumer.
+
+### Step 1 — Implement `IFileManager`
+
+```csharp
+public class CloudinaryStorageService : IFileManager
+{
+    public Task<string> UploadFileAsync(...)             { /* impl */ }
+    public Task DeleteNonActiveBlobs(...)                { /* impl */ }
+    public Task<string> GetFileDataAsync(string key)     { /* impl */ }
+    public Task<string> MoveBlobToEntityPathAsync(...)   { /* impl */ }
+    public Task DeleteNonActiveEditorImages(...)         { /* impl */ }
+}
+```
+
+### Step 2 — Subclass `StorageAttribute`
+
+Pass your service type to the base constructor:
+
+```csharp
+public sealed class CloudinaryStorageAttribute : StorageAttribute
+{
+    public CloudinaryStorageAttribute() : base(typeof(CloudinaryStorageService)) { }
+}
+```
+
+### Step 3 — Register the service
+
+```csharp
+services.AddTransient<CloudinaryStorageService>();
+```
+
+### Step 4 — Use the attribute on entity properties
+
+```csharp
+public class User : BusinessObject<long>
+{
+    [CloudinaryStorage]
+    [AcceptedFileTypes("image/*")]
+    [StringLength(500, MinimumLength = 1)]
+    public string Photo { get; set; }
+}
+```
+
+The source generator detects custom storage attributes by the convention "attribute simple name ends with `Storage`" and treats the property as a blob automatically. Field-name resolution in the generator is currently hard-coded for the three built-ins; for custom adapters in auto-generated CRUD, you may need to inject your custom service directly into hand-written upload paths until Spiderly's source generator gains symbol-level resolution of `StorageAttribute.ServiceType`.

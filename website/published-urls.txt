@@ -29,6 +29,11 @@
 /docs/excel-export
 /docs/exceptions
 /docs/file-storage
+/docs/file-storage/configuration
+/docs/file-storage/displaying-files
+/docs/file-storage/lifecycle-and-cleanup
+/docs/file-storage/storage-keys
+/docs/file-storage/upload-pipeline
 /docs/filtering-and-pagination
 /docs/frontend-customization
 /docs/getting-started

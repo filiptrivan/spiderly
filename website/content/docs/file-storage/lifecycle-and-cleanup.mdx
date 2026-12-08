@@ -1,0 +1,47 @@
+---
+title: Lifecycle and Cleanup
+description: How a stored file moves from staging to its permanent key, and how a save deletes the files it replaces.
+---
+
+## Storage Lifecycle and Orphan Cleanup
+
+### Insert flow — staging prefix
+
+When a user uploads a file for an entity that doesn't exist yet (insert), the entity ID is `0`. Spiderly routes these uploads to a temporary staging prefix:
+
+```
+{KeyPrefix}/_tmp/{UploadGuid}/{BlobGuid}.{ext}
+```
+
+Once the entity is saved and has a real ID, the generated save code calls `IFileManager.MoveBlobToEntityPathAsync(...)`, which copies the blob to its permanent key (`{KeyPrefix}/{realId}/{FileSegment}.{ext}` — this is where the [descriptive name](/docs/file-storage/storage-keys#descriptive-file-names--the-getblobdescriptivename-hook) is applied, since no trusted entity existed at upload time), deletes the staging source, and updates the DB column. The client never sees the staged path.
+
+<Callout>
+  Configure a storage lifecycle rule to auto-expire objects under the `_tmp/` prefix after 7 days
+  (S3/R2 lifecycle rule, etc.). This cleans up uploads that were abandoned before the entity was
+  saved — no cron needed.
+</Callout>
+
+### Update flow — replace and clean
+
+When a user replaces a file on an existing entity:
+
+1. User uploads a new file → new key/URL is returned
+2. User saves the entity with the new key/URL
+3. After `SaveChangesAsync()`, the generated code calls `DeleteNonActiveBlobs()` on the storage adapter
+4. The adapter lists all files under `{KeyPrefix}/{id}/` and deletes everything except the active file
+
+This design is intentional — files are uploaded **before** the entity is saved (so the upload endpoint works independently). Cleanup only happens at save time, which means refreshing the page without saving won't lose the old file.
+
+### Opting out — `[RetainReplacedBlobs]`
+
+Save-time cleanup assumes the entity is the only holder of the blob's URL. When copies of the URL outlive the entity's current value — order-line snapshots, sent emails, exports — deleting the replaced bytes breaks those historical references. Put `[RetainReplacedBlobs]` on the property to keep every replaced blob:
+
+```csharp
+[S3PublicStorage(KeyPrefix = "products")]
+[RetainReplacedBlobs] // order lines snapshot this URL at checkout
+[AcceptedFileTypes("image/*")]
+[StringLength(1000, MinimumLength = 1)]
+public string Url { get; set; }
+```
+
+An orphaned blob costs fractions of a cent and is invisible; a deleted-but-referenced blob breaks a customer-facing record. When one side of the trade is cents, don't optimize the cents.

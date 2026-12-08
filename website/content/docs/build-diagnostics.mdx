@@ -345,7 +345,7 @@ This diagnostic only fires for projects on `<Nullable>enable</Nullable>`. In a n
 
 **Invalid or colliding blob `KeyPrefix`.**
 
-A blob property's key prefix (the custom `KeyPrefix` where declared, the `{Entity}/{Property}` default otherwise — see [File Storage](/docs/file-storage#descriptive-seo-friendly-keys)) is the listing scope for save-time cleanup and staging promotion. Two properties sharing an effective prefix — or one prefix nested under another — would list and delete each other's stored objects, so the model is rejected at build time.
+A blob property's key prefix (the custom `KeyPrefix` where declared, the `{Entity}/{Property}` default otherwise — see [File Storage](/docs/file-storage/storage-keys#descriptive-seo-friendly-keys)) is the listing scope for save-time cleanup and staging promotion. Two properties sharing an effective prefix — or one prefix nested under another — would list and delete each other's stored objects, so the model is rejected at build time.
 
 A custom prefix is also rejected when it cannot work as a storage key: whitespace or non-ASCII characters (they percent-encode in the public URL), a leading, trailing or doubled slash (an empty path segment changes the depth cleanup lists by), or a segment equal to the reserved `_tmp` staging marker (permanent blobs under it read as not-yet-promoted uploads). Uppercase letters and underscores are **not** rejected — they are legal keys everywhere Spiderly stores blobs, and are reported as [SPIDERLY031](#spiderly031) instead.
 
