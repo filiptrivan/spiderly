@@ -1,0 +1,86 @@
+---
+title: Backend Customization
+description: Learn how to customize and extend Spiderly's generated backend code using service inheritance, partial classes, and interface replacement.
+---
+
+## Overview
+
+Spiderly is built on the **Template Method Pattern**, providing multiple extension mechanisms:
+
+1. **Service Inheritance** - Extend generated base classes and override virtual methods
+2. **Partial Classes** - Add custom members to generated partial classes (DTOs, Mapper, PermissionCodes)
+3. **Interface Replacement** - Implement Spiderly interfaces and register your own services in DI for complete behavior replacement
+
+Services follow this inheritance pattern:
+
+```
+Spiderly Framework Base Classes (e.g., ServiceBase)
+        ↓
+Generated Classes - readonly (e.g., ProductServiceGenerated)
+        ↓
+Your Classes (e.g., ProductService) - override virtual methods here
+```
+
+Each entity gets its own generated service class. When you run `spiderly init`, the CLI creates skeleton files for your customizations:
+
+```
+Backend\YourAppName.Business\
+├── Services\
+│   ├── EntityServices\       ← Your entity service overrides (e.g., ProductService.cs)
+│   ├── AuthorizationService.cs
+│   └── SecurityService.cs
+│
+├── DataMappers\
+│   └── Mapper.cs                ← Partial class
+│
+└── Enums\
+    └── PermissionCodes.cs       ← Partial class
+
+Backend\YourAppName.WebAPI\Controllers\
+├── SecurityController.cs
+└── UserController.cs
+```
+
+## Entity Services
+
+The lifecycle, save, get, blob and query hooks of an entity service, with an example and its DI registration. See [Entity Services](/docs/backend-customization/services#entity-services).
+
+## Security Service
+
+The hooks of `SecurityServiceBase<TUser>`, with an example. See [Security Service](/docs/backend-customization/services#security-service).
+
+## Authorization Service
+
+Custom permission checks in `AuthorizationService`, with an example. See [Authorization Service](/docs/backend-customization/services#authorization-service).
+
+## Partial Classes
+
+Custom mappings, permission codes and DTO properties in the generated partial classes. See [Partial Classes](/docs/backend-customization/partial-classes#partial-classes).
+
+## Controller Overrides
+
+Overriding a generated controller method, the controller's `[Route]`, `string` parameters, `[Controller]`, `[SkipSpinner]` and `[ShowSpinner]`. See [Controller Overrides](/docs/backend-customization/controllers#controller-overrides).
+
+## Customizing What Gets Generated
+
+The attributes `[IncludeInDTO]`, `[ExcludeFromDTO]`, `[ReadOnly]`, `[ExcludeFromExcelExport]` and `[ExcludeServiceMethodsFromGeneration]`. See [Customizing What Gets Generated](/docs/backend-customization/generated-code#customizing-what-gets-generated).
+
+## Replacing Services via Interfaces
+
+The `Spiderly.Security` interfaces you can implement and register in DI, with a custom token storage example. See [Replacing Services via Interfaces](/docs/backend-customization/services#replacing-services-via-interfaces).
+
+## Transaction Management
+
+How generated save and delete methods and their hooks share one transaction. See [Transaction Management](/docs/backend-customization/runtime#transaction-management).
+
+## Exception Types
+
+The exception types that Spiderly maps to HTTP status codes. See [Exception Types](/docs/backend-customization/runtime#exception-types).
+
+## Controlling the clock
+
+The `TimeProvider` that Spiderly reads the time from, and how a test fixes it. See [Controlling the clock](/docs/backend-customization/runtime#controlling-the-clock).
+
+## Common Pitfalls
+
+PostgreSQL and Multiple Active Result Sets (MARS). See [Common Pitfalls](/docs/backend-customization/runtime#common-pitfalls).

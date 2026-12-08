@@ -46,7 +46,7 @@ throw new BusinessException("A shipped order cannot be cancelled.");
 
 Always returns `400 Bad Request`. Use a different exception type if you need a different status — that's the whole point of semantic exceptions.
 
-Do not throw it to refuse the body of a generated save. Do not throw it from a write hook such as `OnBeforeProductInsert`. Return each error from `Validate{Entity}Async` under the pointer of its field ([Save Operation Hooks](/docs/backend-customization#save-operation-hooks)). Then the admin shows it at the field, and a dry run shows it too.
+Do not throw it to refuse the body of a generated save. Do not throw it from a write hook such as `OnBeforeProductInsert`. Return each error from `Validate{Entity}Async` under the pointer of its field ([Save Operation Hooks](/docs/backend-customization/services#save-operation-hooks)). Then the admin shows it at the field, and a dry run shows it too.
 
 ## ExpiredVerificationException
 
@@ -56,7 +56,7 @@ Returns `400 Bad Request` with the exception message, logged at `Information` le
 
 Returns `422 Unprocessable Entity` with a `fieldErrors` dictionary the client can render inline next to the offending inputs. Each key is a JSON Pointer ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)) into the request body, as [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) suggests. For example, `/orderedItemsSaveBodyDTO/2/itemDTO/code` for the third item of an ordered list; the empty key is the whole body.
 
-In a generated save, don't throw it: return the errors from `Validate{Entity}Async` (see [Save Operation Hooks](/docs/backend-customization#save-operation-hooks)), and the save and its dry run answer them. Elsewhere, build them with `FieldErrors` and `JsonPointer`:
+In a generated save, don't throw it: return the errors from `Validate{Entity}Async` (see [Save Operation Hooks](/docs/backend-customization/services#save-operation-hooks)), and the save and its dry run answer them. Elsewhere, build them with `FieldErrors` and `JsonPointer`:
 
 ```csharp
 FieldErrors fieldErrors = new();
@@ -70,7 +70,7 @@ Standard FluentValidation failures (`ValidateAndThrow()` from generated validato
 
 ## UnauthorizedException
 
-For custom authorization checks — returns `401 Unauthorized` with your message. See the [Authorization Service](/docs/backend-customization#authorization-service) section for a usage example.
+For custom authorization checks — returns `401 Unauthorized` with your message. See the [Authorization Service](/docs/backend-customization/services#authorization-service) section for a usage example.
 
 ## SecurityTokenException
 

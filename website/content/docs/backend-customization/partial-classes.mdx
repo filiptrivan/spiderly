@@ -1,0 +1,114 @@
+---
+title: Partial Classes
+description: "Add custom mappings, permission codes and DTO properties to the partial classes Spiderly generates."
+---
+
+## Partial Classes
+
+Some generated classes use the partial class pattern, allowing you to add custom members in a separate file.
+
+### Custom Mappings (Mapper)
+
+The `Mapper` class is generated as a partial class. You can add your own custom mapping methods here.
+
+**Adding mappings — `Customize*` partial hooks.** Every generated config method declares a matching `static partial void Customize{MethodName}(TypeAdapterConfig config)` hook and calls it before returning. Implement it to add custom mappings on top of the generated ones, in real compiler-checked C# — including the null guards that projections through optional navigations require:
+
+```csharp
+[SpiderlyDataMapper]
+public static partial class Mapper
+{
+    static partial void CustomizeOrderItemProjectToConfig(TypeAdapterConfig config)
+    {
+        // ProductVariant is an optional navigation — the null guard is mandatory:
+        // unguarded access LEFT JOINs to NULL and crashes EF's materializer.
+        config.ForType<OrderItem, OrderItemDTO>()
+            .Map(dest => dest.ProductId, src => src.ProductVariant != null ? (int?)src.ProductVariant.ProductId : null);
+    }
+}
+```
+
+Use `config.ForType<...>()` (get-or-extend) in hooks, never `NewConfig` (replace) — the generated mappings are already on the config when the hook runs. An unimplemented hook compiles away to nothing.
+
+Precedence: `.Map` is *first-registration-wins* — a hook `.Map` targeting a member the generator already mapped is a silent no-op, while `.Ignore` does suppress it. Hooks add and suppress; to *replace* how a generated member is mapped, use the same-name full-method override below.
+
+Generated configs also disable Mapster's convention *flattening*: a DTO property named like a navigation chain (e.g. `ShippingTierIsBulky`) is **not** silently resolved through `ShippingTier.IsBulky` — an unmapped property stays at its default until you wire it deliberately through a hook.
+
+**Replacing mappings — same-name override.** If you define a method with the same name as a generated one (e.g., `{Entity}DTOToEntityConfig`, `{Entity}ToDTOConfig`, `{Entity}ProjectToConfig`), the generator will skip that method and use yours instead.
+
+```csharp
+// File: Backend\YourAppName.Business\DataMappers\Mapper.cs
+using Mapster;
+using Spiderly.Shared.Attributes;
+using YourAppName.Business.DTO;
+using YourAppName.Business.Entities;
+
+namespace YourAppName.Business.DataMappers
+{
+    [SpiderlyDataMapper]
+    public static partial class Mapper
+    {
+        // Custom mapping method for your own use
+        public static ProductSummaryDTO ToSummaryDTO(this Product product)
+        {
+            return new ProductSummaryDTO
+            {
+                Id = product.Id,
+                Name = product.Name,
+                Price = product.Price
+            };
+        }
+
+        // Override the generated mapping configuration for Product -> ProductDTO
+        // This method won't be generated because you defined it here
+        public static TypeAdapterConfig ProductToDTOConfig()
+        {
+            TypeAdapterConfig config = new();
+
+            config
+                .NewConfig<Product, ProductDTO>()
+                .Map(dest => dest.FullName, src => $"{src.Name} - {src.Category}")
+                ;
+
+            return config;
+        }
+    }
+}
+```
+
+### Custom Permission Codes
+
+The `PermissionCodes` class is generated as a partial class. Add custom permission codes in your `PermissionCodes.cs`:
+
+```csharp
+// File: Backend\YourAppName.Business\Enums\PermissionCodes.cs
+namespace YourAppName.Business.Enums
+{
+    public static partial class PermissionCodes
+    {
+        // Add custom permission codes here
+        public static string ExportReports { get; } = "ExportReports";
+        public static string ManageSettings { get; } = "ManageSettings";
+    }
+}
+```
+
+### Custom DTO Properties
+
+DTOs are generated as partial classes. Create a matching partial class to add custom properties or methods:
+
+```csharp
+// File: Backend\YourAppName.Business\DTO\ProductDTO.cs
+namespace YourAppName.Business.DTO
+{
+    public partial class ProductDTO
+    {
+        // Add custom computed properties
+        public decimal PriceWithTax => Price * 1.2m;
+
+        // Add custom methods
+        public string GetDisplayName() => $"{Name} (${Price})";
+    }
+}
+```
+
+These members are merged into the generated `ProductDTO` automatically — **no `[SpiderlyDTO]` needed** on the extension. Custom **properties** flow through to every generated artifact, including the Angular entity type (`entities.generated.ts`) and validators; **methods** stay server-side (only properties become TypeScript fields).

@@ -82,6 +82,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'weekly',
       priority: 0.7,
     },
+    ...['services', 'partial-classes', 'controllers', 'generated-code', 'runtime'].map((page) => ({
+      url: `${baseUrl}/docs/backend-customization/${page}`,
+      lastModified: new Date(),
+      changeFrequency: 'weekly' as const,
+      priority: 0.7,
+    })),
     {
       url: `${baseUrl}/docs/frontend-customization`,
       lastModified: new Date(),

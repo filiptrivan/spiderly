@@ -17,6 +17,11 @@
 /docs/attributes/ui
 /docs/authorization
 /docs/backend-customization
+/docs/backend-customization/controllers
+/docs/backend-customization/generated-code
+/docs/backend-customization/partial-classes
+/docs/backend-customization/runtime
+/docs/backend-customization/services
 /docs/background-jobs
 /docs/build-diagnostics
 /docs/claude-code
