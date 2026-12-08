@@ -1,0 +1,27 @@
+@use "filter-menu";
+
+// No box of its own: its popover's empty host stays an item of the bar's flex row, as it was
+// before the menu became a component.
+:host {
+  display: contents;
+}
+
+// Teleported with its popover into document.body, so TOP LEVEL like the shared menu rules
+// (_filter-menu.scss, .claude/rules/library-scss.md); pinned by the "sort menu styles survive the
+// body teleport" spec. Inherits .filter-add-option for the row look, so these rules come after it.
+.sort-menu-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.sort-menu-direction {
+  color: var(--p-primary-color);
+}
+
+.sort-menu-reset {
+  border-top: 1px solid var(--p-content-border-color);
+  border-radius: 0;
+  color: var(--p-text-muted-color);
+}

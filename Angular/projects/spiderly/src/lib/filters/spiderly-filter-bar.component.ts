@@ -1,67 +1,29 @@
-import { CommonModule, formatDate } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { CommonModule } from '@angular/common';
 import {
   Component,
   computed,
-  inject,
   input,
-  LOCALE_ID,
   output,
   QueryList,
   signal,
-  TemplateRef,
+  viewChild,
 } from '@angular/core';
-import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
+import { TranslocoDirective } from '@jsverse/transloco';
 import { SortMeta } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { CheckboxModule } from 'primeng/checkbox';
-import { DatePickerModule } from 'primeng/datepicker';
-import { InputTextModule } from 'primeng/inputtext';
-import { MultiSelectModule } from 'primeng/multiselect';
-import { PopoverModule } from 'primeng/popover';
-import { SelectModule } from 'primeng/select';
 
 import { SpiderlyFilterTemplateDirective } from '../directives/spiderly-filter-template.directive';
-import { MatchModeCodes } from '../enums/match-mode-enum-codes';
-import { FilterValueKind } from './allowed-operators';
+import { SpiderlyFilterAddMenuComponent } from './filter-add-menu.component';
+import { SpiderlyFilterChipsComponent } from './filter-chips.component';
+import { SpiderlyFilterEditorComponent } from './filter-editor.component';
 import {
-  AppliedFilter,
   FilterBarSource,
   FilterHandle,
-  FilterOption,
   SortKeyLabel,
   SortPickOption,
 } from './filter-store';
+import { SpiderlySortMenuComponent } from './sort-menu.component';
 import { provideSpiderlyScope } from '../i18n/spiderly-scope';
-
-/** One option's word for one value — the honest raw value when no option matches (failed lookup). */
-function spellOptionValue(
-  options: FilterOption[] | undefined,
-  value: unknown,
-): string {
-  return String(options?.find((option) => option.value === value)?.label ?? value);
-}
-
-/**
- * Lowercased and stripped of diacritics for matching. NFD decomposition handles č/ć/š/ž, but NOT
- * đ — it is its own letter (U+0111), not a d carrying a mark, so it decomposes to nothing and has
- * to be mapped by hand.
- *
- * It maps to "dj", which is what a consuming app's own search already does (its place-name
- * normalizers, on the client and on the backend) and what someone
- * without a Serbian layout actually types. Mapping it to "d" — as this first shipped — folds
- * "Đorđe" to "dorde", so typing "djordje" finds nothing: the exact case the comment claimed to
- * fix, and one no spec covered because the test used "drzava", which has no đ in it.
- */
-export function foldForSearch(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\u0111/g, 'dj')
-    .replace(/\u0110/g, 'Dj')
-    .toLowerCase()
-    .trim();
-}
 
 /**
  * The visible home of every applied constraint. This is what licenses a hidden column keeping its
@@ -77,15 +39,12 @@ export function foldForSearch(value: string): string {
   providers: [provideSpiderlyScope()],
   imports: [
     CommonModule,
-    FormsModule,
     TranslocoDirective,
     ButtonModule,
-    CheckboxModule,
-    DatePickerModule,
-    InputTextModule,
-    MultiSelectModule,
-    PopoverModule,
-    SelectModule,
+    SpiderlyFilterAddMenuComponent,
+    SpiderlyFilterChipsComponent,
+    SpiderlyFilterEditorComponent,
+    SpiderlySortMenuComponent,
   ],
   styleUrl: 'spiderly-filter-bar.component.scss',
   template: `
@@ -97,45 +56,10 @@ export function foldForSearch(value: string): string {
            persistence keys changes them in the same commit. A stale helper fails as a 30 s
            Playwright timeout on an element that no longer exists. -->
       <div class="filter-bar" data-testid="filter-bar">
-        @for (chip of filters().applied(); track chip.id) {
-          <span class="filter-chip" data-testid="filter-chip">
-            <!-- The chip body reopens the filter. Once applied it is no longer offered under
-                 "+ Filter", so without this the only way to narrow Elektromont to Elektro is to
-                 delete the filter and rebuild it. -->
-            <button
-              type="button"
-              class="filter-chip-edit"
-              data-testid="filter-chip-edit"
-              (click)="startEditing(chip.id)"
-            >
-              <!-- &ngsp; is a space the template parser keeps. Angular collapses whitespace
-                   between elements by default, which glued these three into
-                   "FirmacontainsElektromont" — how a screen reader reads the chip and how it
-                   lands when copied, not merely how the spec saw it. The flex gap only spaced
-                   them visually. -->
-              <span class="filter-chip-label">{{ chip.label }}</span>&ngsp;
-              <span class="filter-chip-operator">{{
-                t(chip.operatorPhraseKey)
-              }}</span>&ngsp;
-              <span class="filter-chip-value">{{
-                chip.kind === 'boolean'
-                  ? chip.value
-                    ? t('spiderly.Yes')
-                    : t('spiderly.No')
-                  : chipValue(chip)
-              }}</span>
-            </button>
-            <button
-              type="button"
-              class="filter-chip-remove"
-              data-testid="filter-chip-remove"
-              [attr.aria-label]="t('spiderly.RemoveFilter')"
-              (click)="filters().reset(chip.id)"
-            >
-              &times;
-            </button>
-          </span>
-        }
+        <spiderly-filter-chips
+          [filters]="filters()"
+          (edit)="startEditing($event)"
+        ></spiderly-filter-chips>
 
         @if (sortOptions().length) {
           <!-- The chip is the PICKER's trigger (2026-09-06, grilled) — Polaris's always-present
@@ -150,8 +74,8 @@ export function foldForSearch(value: string): string {
             type="button"
             class="sort-chip"
             data-testid="sort-chip"
-            [attr.aria-expanded]="isSortOpen()"
-            (click)="sortMenu.toggle($event); isSortOpen.set(!isSortOpen())"
+            [attr.aria-expanded]="sortMenu.isOpen()"
+            (click)="sortMenu.toggle($event)"
           >
             <ng-container *ngTemplateOutlet="sortChipBody"></ng-container>
             <i class="pi pi-chevron-down sort-chip-caret" aria-hidden="true"></i>
@@ -203,8 +127,8 @@ export function foldForSearch(value: string): string {
             icon="pi pi-plus"
             [label]="t('spiderly.AddFilter')"
             data-testid="add-filter"
-            [attr.aria-expanded]="isAddOpen()"
-            (click)="addMenu.toggle($event); isAddOpen.set(!isAddOpen())"
+            [attr.aria-expanded]="addMenu.isOpen()"
+            (click)="addMenu.toggle($event)"
           ></button>
         }
 
@@ -224,73 +148,20 @@ export function foldForSearch(value: string): string {
           ></button>
         }
 
-        <p-popover #sortMenu (onHide)="isSortOpen.set(false)">
-          <div class="filter-add-menu" role="menu">
-            @for (option of sortRows(); track option.field) {
-              <!-- Click sorts ascending; clicking the already-ascending option flips it. One
-                   gesture, look, one gesture back — the header's cycle without needing the
-                   header, so a hidden column's ordering is reachable too. -->
-              <button
-                type="button"
-                role="menuitem"
-                class="filter-add-option sort-menu-option"
-                data-testid="sort-menu-option"
-                (click)="pickSort(option); sortMenu.hide()"
-              >
-                <!-- &ngsp; keeps a real space between label and arrow — same collapse the
-                     filter chip documents: without it the copied/read text is "Naziv↓". -->
-                <span>{{ option.label }}</span>&ngsp;
-                @if (option.arrow) {
-                  <span class="sort-menu-direction" aria-hidden="true">{{
-                    option.arrow
-                  }}</span>
-                }
-              </button>
-            }
+        <spiderly-sort-menu
+          #sortMenu
+          [sort]="sort()"
+          [sortOptions]="sortOptions()"
+          [sortIsDefault]="sortIsDefault()"
+          (pick)="sortPick.emit($event)"
+          (reset)="sortReset.emit()"
+        ></spiderly-sort-menu>
 
-            @if (!sortIsDefault()) {
-              <!-- Only while there is an override to undo: at the default there is nothing to
-                   reset, and a row that does nothing teaches people to stop reading the menu. -->
-              <button
-                type="button"
-                role="menuitem"
-                class="filter-add-option sort-menu-reset"
-                data-testid="sort-menu-reset"
-                (click)="sortReset.emit(); sortMenu.hide()"
-              >
-                {{ t('spiderly.ResetSort') }}
-              </button>
-            }
-          </div>
-        </p-popover>
-
-        <p-popover #addMenu (onHide)="isAddOpen.set(false); addSearch.set('')">
-          <div class="filter-add-menu" role="menu">
-            <input
-              pInputText
-              pSize="small"
-              type="search"
-              class="filter-add-search"
-              data-testid="add-filter-search"
-              [value]="addSearch()"
-              [attr.aria-label]="t('spiderly.AddFilter')"
-              [placeholder]="t('spiderly.Search')"
-              (input)="addSearch.set($any($event.target).value)"
-            />
-
-            @for (option of offered(); track option.id) {
-              <button
-                type="button"
-                role="menuitem"
-                class="filter-add-option"
-                data-testid="add-filter-option"
-                (click)="startEditing(option.id); addMenu.hide()"
-              >
-                {{ option.label }}
-              </button>
-            }
-          </div>
-        </p-popover>
+        <spiderly-filter-add-menu
+          #addMenu
+          [addable]="addable()"
+          (pick)="startEditing($event)"
+        ></spiderly-filter-add-menu>
 
       </div>
 
@@ -304,90 +175,11 @@ export function foldForSearch(value: string): string {
            NO BACKTICKS IN THIS TEMPLATE: it is a JS template literal and one terminates it, with
            the error landing lines away. This is the second time. -->
       @if (editing(); as handle) {
-        <div class="filter-editor" data-testid="filter-editor">
-            <span class="filter-editor-label">{{ handle.label }}</span>
-
-            @if (handle.operators.length > 1) {
-              <p-select
-                size="small"
-                styleClass="filter-editor-operator"
-                data-testid="filter-editor-operator"
-                [options]="operatorChoices()"
-                optionLabel="label"
-                optionValue="value"
-                [ngModel]="handle.operator() ?? handle.defaultOperator"
-                (onChange)="pickOperator(handle, $event.value)"
-              ></p-select>
-            }
-
-            @if (controlTemplateFor(handle); as projected) {
-              <!-- The consumer's own control for this filter. Read the QueryList live rather than
-                   indexing it into a Map: a QueryList already updates itself, and a template
-                   declared inside a @for or an @if would go stale in a cached index. Same
-                   reasoning as getCellTemplate. -->
-              <ng-container
-                *ngTemplateOutlet="projected; context: { $implicit: handle }"
-              ></ng-container>
-            } @else if (handle.options) {
-              <p-multiSelect
-                size="small"
-                styleClass="filter-editor-value"
-                data-testid="filter-editor-value"
-                [options]="handle.options"
-                optionLabel="label"
-                optionValue="value"
-                [placeholder]="t('spiderly.All')"
-                [ngModel]="handle.value()"
-                (onChange)="draftValue(handle, $event.value)"
-              ></p-multiSelect>
-            } @else if (handle.kind === 'boolean') {
-              <p-checkbox
-                styleClass="filter-editor-value"
-                data-testid="filter-editor-value"
-                [binary]="true"
-                [ngModel]="handle.value() === true"
-                (onChange)="draftValue(handle, $event.checked)"
-              ></p-checkbox>
-            } @else if (handle.kind === 'date') {
-              <p-datepicker
-                size="small"
-                styleClass="filter-editor-value"
-                data-testid="filter-editor-value"
-                [ngModel]="handle.value()"
-                (ngModelChange)="draftValue(handle, $event)"
-              ></p-datepicker>
-            } @else if (handle.kind === 'text' || handle.kind === 'number') {
-              <!-- A DOM control's raw value is always a string. It is coerced on the way into
-                   the store (see coerce), which is the one place the value type can be got
-                   right. Backticks are forbidden in this template: it is a JS template literal
-                   and one terminates it, with the error landing lines away. -->
-              <input
-                pInputText
-                pSize="small"
-                [type]="handle.kind === 'number' ? 'number' : 'text'"
-                class="filter-editor-value"
-                data-testid="filter-editor-value"
-                [value]="handle.value() ?? ''"
-                (input)="draft(handle, $event)"
-              />
-            } @else {
-              <!-- No control for this kind yet. A text box would write the wrong VALUE TYPE into
-                   the store, which nothing checks at runtime — the operator is checked, the value
-                   is not. Visibly missing beats silently wrong. -->
-              <span data-testid="filter-editor-unsupported">{{
-                t('spiderly.FilterControlNotAvailable')
-              }}</span>
-            }
-
-          <button
-            pButton
-            type="button"
-            class="p-button-sm filter-editor-apply"
-            [label]="t('spiderly.Apply')"
-            data-testid="filter-editor-apply"
-            (click)="apply(handle)"
-          ></button>
-        </div>
+        <spiderly-filter-editor
+          [handle]="handle"
+          [controlTemplates]="controlTemplates()"
+          (applied)="editing.set(null)"
+        ></spiderly-filter-editor>
       }
     </ng-container>
   `,
@@ -423,11 +215,6 @@ export class SpiderlyFilterBarComponent {
   /** Back to the owner's default ordering — the owner knows what that resolves to, not the bar. */
   readonly sortReset = output<void>();
 
-  private readonly transloco = inject(TranslocoService);
-
-  /** For the chip's date wording — the same locale mechanism the table's cells format with. */
-  private readonly locale = inject(LOCALE_ID);
-
   /**
    * Controls a consumer projected for specific filters, collected by whoever hosts this bar. A
    * filter with no template keeps the control the bar draws for its kind, so a table opts in one
@@ -437,29 +224,8 @@ export class SpiderlyFilterBarComponent {
     QueryList<SpiderlyFilterTemplateDirective> | undefined
   >(undefined);
 
-  readonly isAddOpen = signal(false);
-
-  readonly isSortOpen = signal(false);
-
-  /** Cleared when the popover closes, so reopening never starts inside someone's old query. */
-  readonly addSearch = signal('');
-
   /** The filter whose control is open. One at a time: the bar edits, it is not a form. */
   readonly editing = signal<FilterHandle | null>(null);
-
-  /**
-   * `addable` narrowed by the search box. Matching is unaccented and case-folded because that is
-   * how the label gets typed: "drzava" for "Država" on any keyboard without a Serbian layout. The
-   * backend's own product search is unaccented for the same reason.
-   */
-  readonly offered = computed(() => {
-    const needle = foldForSearch(this.addSearch());
-    if (!needle) return this.addable();
-
-    return this.addable().filter((option) =>
-      foldForSearch(option.label).includes(needle),
-    );
-  });
 
   /**
    * What "+ Filter" offers: every declared filter that is not already on the bar. Sourced from the
@@ -478,142 +244,11 @@ export class SpiderlyFilterBarComponent {
       .map(([id, definition]) => ({ id, ...definition }));
   });
 
+  private readonly addMenu = viewChild.required(SpiderlyFilterAddMenuComponent);
+
   /** Opens a filter's control. Where it renders, and why not a popover: the template comment. */
   startEditing(id: string): void {
-    this.isAddOpen.set(false);
+    this.addMenu().isOpen.set(false);
     this.editing.set(this.filters().get(id));
-  }
-
-  /**
-   * The menu's rows: each option decorated with its ACTIVE direction's arrow (any key, not
-   * just the primary), or null. A `computed`, not a per-row method call in the binding — the
-   * popover's content is projected, so it change-detects even while closed, and a `find` per
-   * option per pass is exactly what `operatorChoices` documents against.
-   */
-  readonly sortRows = computed(() => {
-    const active = new Map(
-      this.sort().map((key) => [key.field, key.descending] as const),
-    );
-
-    return this.sortOptions().map((option) => {
-      const descending = active.get(option.field);
-      return {
-        ...option,
-        arrow: descending == null ? null : descending ? '↓' : '↑',
-      };
-    });
-  });
-
-  /**
-   * Ascending first; picking the already-ascending primary flips it. The direction is decided
-   * HERE so the owner applies exactly what the menu showed — an owner guessing "toggle" from its
-   * own state could disagree with a stale menu after a concurrent header click.
-   */
-  pickSort(option: SortPickOption): void {
-    const primary = this.sort()[0];
-    const order =
-      primary?.field === option.field && !primary.descending ? -1 : 1;
-
-    this.sortPick.emit({ field: option.field, order });
-  }
-
-  /** The raw-string controls only. Nothing reaches the bar or the query until `apply`. */
-  draft(handle: FilterHandle, event: Event): void {
-    this.draftValue(
-      handle,
-      this.coerce(handle.kind, (event.target as HTMLInputElement).value),
-    );
-  }
-
-  controlTemplateFor(handle: FilterHandle): TemplateRef<unknown> | null {
-    const match = this.controlTemplates()?.find(
-      (candidate) => candidate.filterId === handle.id,
-    );
-
-    return match?.template ?? null;
-  }
-
-  /**
-   * The open editor's operator options, already translated — p-select takes labels, not keys.
-   *
-   * A `computed`, not a method in the binding: both inputs are fixed for the life of an open
-   * editor, and PrimeNG's `Select.options` setter deep-compares whatever it is handed — so a
-   * freshly mapped array per change-detection pass paid for a recursive structural compare to
-   * conclude nothing had changed.
-   */
-  readonly operatorChoices = computed(() => {
-    const handle = this.editing();
-    if (!handle) return [];
-
-    return handle.operators.map((option) => ({
-      label: this.transloco.translate(option.labelKey),
-      value: option.value,
-    }));
-  });
-
-  /**
-   * The ONE write path, whatever the control. Every PrimeNG control here hands back a value of
-   * the right type already — a Date from the datepicker, a boolean from the checkbox, the whole
-   * array from the multiselect — so only the raw string ones need coercing, and only they go
-   * through `draft`.
-   */
-  draftValue(handle: FilterHandle, value: unknown): void {
-    handle.set({
-      operator: handle.operator() ?? handle.defaultOperator,
-      value,
-    });
-  }
-
-  /**
-   * Changing the direction re-commits nothing on its own — it rewrites the draft, so the operator
-   * survives until Apply like the value does.
-   */
-  pickOperator(handle: FilterHandle, operator: MatchModeCodes): void {
-    handle.set({ operator, value: handle.value() });
-  }
-
-  /**
-   * A DOM control hands back a string; the store holds the value type the filter declared.
-   *
-   * The empty case is the trap and it is not symmetric: `Number('')` is 0, so an emptied number
-   * box would apply a filter for zero and draw a chip over a control the operator had just
-   * cleared. `NaN` is folded in for the same reason — the store's `isBlank` cannot recognise
-   * either of them as "nothing was entered", because by then they are perfectly good numbers.
-   */
-  private coerce(kind: FilterValueKind, raw: string): unknown {
-    if (kind !== 'number') return raw;
-    if (raw.trim() === '') return null;
-
-    const parsed = Number(raw);
-
-    return Number.isNaN(parsed) ? null : parsed;
-  }
-
-  apply(handle: FilterHandle): void {
-    handle.commit();
-    this.editing.set(null);
-  }
-
-  /**
-   * `In` is the multi-valued operator, so its chip reads as a list — in the OPTIONS' words, not
-   * the wire's: "Status is one of 2, 3" narrates ids nobody chose by number. The lookup is live
-   * off the definition rather than snapshotted at commit, because option lists can be filled
-   * asynchronously (an admin/backend deploy race): a chip restored before the lookup answers
-   * upgrades from ids to labels the moment the options land, and a failed lookup degrades to the
-   * honest raw value.
-   */
-  chipValue(chip: AppliedFilter): string {
-    // `String(date)` is the full JS toString — a GMT offset and a timezone name on a chip an
-    // operator scans. Same formatDate + LOCALE_ID mechanism the table's cells use; mediumDate,
-    // because shortDate's two-digit year reads badly on a chip claiming a boundary.
-    if (chip.value instanceof Date) {
-      return formatDate(chip.value, 'mediumDate', this.locale);
-    }
-
-    const options = this.filters().definitions[chip.id]?.options;
-
-    return Array.isArray(chip.value)
-      ? chip.value.map((value) => spellOptionValue(options, value)).join(', ')
-      : spellOptionValue(options, chip.value);
   }
 }
