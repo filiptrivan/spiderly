@@ -67,6 +67,19 @@ public class MapperGeneratorTests
         }
     }
 
+    // A TypeAdapterConfig keeps Mapster's projection cache on the instance, so a config built per call
+    // rebuilds every projection expression tree per request (issue #359). The emitted config is built once.
+    [Fact]
+    public void GeneratedConfigs_AreBuiltOnce_AndReturnTheSameInstance()
+    {
+        var driver = GeneratorTestHarness.Run<MapperGenerator>(M2OSource);
+        string mapper = driver.GetRunResult().Results.Single().GeneratedSources
+            .Single(s => s.HintName == "Mapper.generated.cs").SourceText.ToString();
+
+        Assert.Contains("private static readonly TypeAdapterConfig _productProjectToConfig = BuildProductProjectToConfig();", mapper);
+        Assert.Contains("public static TypeAdapterConfig ProductProjectToConfig() => _productProjectToConfig;", mapper);
+    }
+
     [Fact]
     public Task EntityWithM2OAndDataMapper_EmitsMapperConfigs()
     {
