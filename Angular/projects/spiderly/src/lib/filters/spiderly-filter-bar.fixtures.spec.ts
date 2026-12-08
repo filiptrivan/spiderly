@@ -5,7 +5,7 @@ import { TranslocoTestingModule } from '@jsverse/transloco';
 import { Popover } from 'primeng/popover';
 
 import { translocoTesting } from '../testing/spec-support.spec';
-import { FilterBarSource } from './filter-store';
+import { FilterBarSource } from './filter-source';
 import { SpiderlyFilterBarComponent } from './spiderly-filter-bar.component';
 
 // The builders every spec of the filter bar renders it with: the bar, its two popovers, its

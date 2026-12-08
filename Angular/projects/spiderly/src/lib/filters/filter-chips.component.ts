@@ -2,7 +2,8 @@ import { formatDate } from '@angular/common';
 import { Component, inject, input, LOCALE_ID, output } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 
-import { AppliedFilter, FilterBarSource, FilterOption } from './filter-store';
+import { FilterOption } from './filter-definitions';
+import { AppliedFilter, FilterBarSource } from './filter-source';
 import { provideSpiderlyScope } from '../i18n/spiderly-scope';
 
 /** One option's word for one value — the honest raw value when no option matches (failed lookup). */

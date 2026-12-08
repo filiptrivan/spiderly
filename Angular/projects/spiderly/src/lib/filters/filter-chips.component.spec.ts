@@ -1,11 +1,7 @@
 
 import { MatchModeCodes } from '../enums/match-mode-enum-codes';
-import {
-  dateFilter,
-  createFilterStore,
-  numberFilter,
-  textFilter,
-} from './filter-store';
+import { dateFilter, numberFilter, textFilter } from './filter-definitions';
+import { createFilterStore } from './filter-store';
 import {
   renderBar,
   startEditing,

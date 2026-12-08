@@ -4,12 +4,8 @@ import { MultiSelect } from 'primeng/multiselect';
 import { Select } from 'primeng/select';
 
 import { MatchModeCodes } from '../enums/match-mode-enum-codes';
-import {
-  booleanFilter,
-  dateFilter,
-  createFilterStore,
-  numberFilter,
-} from './filter-store';
+import { booleanFilter, dateFilter, numberFilter } from './filter-definitions';
+import { createFilterStore } from './filter-store';
 import {
   renderBar,
   editor,

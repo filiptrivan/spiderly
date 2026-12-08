@@ -1,9 +1,6 @@
 
-import {
-  createFilterStore,
-  numberFilter,
-  textFilter,
-} from './filter-store';
+import { numberFilter, textFilter } from './filter-definitions';
+import { createFilterStore } from './filter-store';
 import {
   renderBar,
   addMenu,

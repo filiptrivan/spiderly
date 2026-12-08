@@ -20,7 +20,7 @@ import { SelectModule } from 'primeng/select';
 import { SpiderlyFilterTemplateDirective } from '../directives/spiderly-filter-template.directive';
 import { MatchModeCodes } from '../enums/match-mode-enum-codes';
 import { FilterValueKind } from './allowed-operators';
-import { FilterHandle } from './filter-store';
+import { FilterHandle } from './filter-source';
 import { provideSpiderlyScope } from '../i18n/spiderly-scope';
 
 /**

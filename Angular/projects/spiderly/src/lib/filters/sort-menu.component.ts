@@ -3,7 +3,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { SortMeta } from 'primeng/api';
 import { Popover, PopoverModule } from 'primeng/popover';
 
-import { SortKeyLabel, SortPickOption } from './filter-store';
+import { SortKeyLabel, SortPickOption } from './sort-pick-option';
 import { provideSpiderlyScope } from '../i18n/spiderly-scope';
 
 /**

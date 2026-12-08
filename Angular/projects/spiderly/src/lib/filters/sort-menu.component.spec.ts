@@ -1,12 +1,9 @@
 import { ComponentFixture } from '@angular/core/testing';
 import { SortMeta } from 'primeng/api';
 
-import {
-  createFilterStore,
-  SortKeyLabel,
-  SortPickOption,
-  textFilter,
-} from './filter-store';
+import { textFilter } from './filter-definitions';
+import { createFilterStore } from './filter-store';
+import { SortKeyLabel, SortPickOption } from './sort-pick-option';
 import { SpiderlyFilterBarComponent } from './spiderly-filter-bar.component';
 import {
   renderBar,
