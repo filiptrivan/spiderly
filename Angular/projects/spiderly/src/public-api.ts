@@ -58,6 +58,7 @@ export {
 } from './lib/filters/filter-operators';
 export * from './lib/filters/filter-source';
 export * from './lib/filters/filter-store';
+export * from './lib/filters/fold-for-search';
 export * from './lib/filters/sort-pick-option';
 export * from './lib/filters/spiderly-filter-bar.component';
 export * from './lib/components/spiderly-data-view/spiderly-data-view.component';

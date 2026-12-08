@@ -1,0 +1,55 @@
+@use "../styles/layout/mixins" as *;
+
+// No box of its own: each chip is an item of the bar's flex row, so the bar's gap and wrap
+// space the chips exactly as they space the bar's other items.
+:host {
+  display: contents;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 999px;
+  background: var(--p-content-background);
+  // The chip is two buttons in one pill; the padding lives on them so both halves are fully
+  // clickable rather than leaving a dead ring around the text.
+  padding: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.filter-chip-edit {
+  @include bare-button();
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 999px 0 0 999px;
+
+  &:hover .filter-chip-value {
+    text-decoration: underline;
+  }
+}
+
+.filter-chip-label {
+  color: var(--p-text-muted-color);
+}
+
+.filter-chip-value {
+  font-weight: 600;
+}
+
+.filter-chip-remove {
+  @include bare-button();
+  color: var(--p-text-muted-color);
+  font-size: 1.05rem;
+  line-height: 1;
+  padding: 4px 9px 5px 4px;
+  border-radius: 0 999px 999px 0;
+
+  &:hover {
+    color: var(--p-primary-color);
+  }
+}

@@ -3,7 +3,8 @@
 // Not teleported, so `:host` scoping holds here — unlike the column chooser, whose rules must sit
 // at top level because PrimeNG moves its popover into document.body
 // (.claude/rules/library-scss.md). Colours come from the PrimeNG theme's variables so the bar
-// follows the admin's theme rather than carrying a second palette.
+// follows the admin's theme rather than carrying a second palette. The chips, the two menus and
+// the editor are components of their own, each styled in its own .scss.
 :host {
   display: block;
 }
@@ -17,119 +18,9 @@
   padding: 8px 0 0;
 }
 
-.filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  border: 1px solid var(--p-content-border-color);
-  border-radius: 999px;
-  background: var(--p-content-background);
-  // The chip is two buttons in one pill; the padding lives on them so both halves are fully
-  // clickable rather than leaving a dead ring around the text.
-  padding: 0;
-  font-size: 0.875rem;
-  line-height: 1.4;
-}
-
-.filter-chip-edit {
-  @include bare-button();
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 4px 4px 10px;
-  border-radius: 999px 0 0 999px;
-
-  &:hover .filter-chip-value {
-    text-decoration: underline;
-  }
-}
-
-.filter-chip-label {
-  color: var(--p-text-muted-color);
-}
-
-.filter-chip-value {
-  font-weight: 600;
-}
-
-.filter-chip-remove {
-  @include bare-button();
-  color: var(--p-text-muted-color);
-  font-size: 1.05rem;
-  line-height: 1;
-  padding: 4px 9px 5px 4px;
-  border-radius: 0 999px 999px 0;
-
-  &:hover {
-    color: var(--p-primary-color);
-  }
-}
-
 // PrimeNG's button owns the look; only placement belongs here.
 .filter-add {
   flex: none;
-}
-
-// The add menu is teleported into document.body with its popover, so its rules must sit at TOP
-// LEVEL — `:host` nesting dies on teleport, exactly as the column chooser's do
-// (.claude/rules/library-scss.md). The editor is in-template and could be nested, but the two are
-// kept together so nobody has to remember which is which.
-.filter-add-menu {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-  min-width: 14rem;
-  // Nineteen filters is taller than a popover should ever be; the list scrolls and the search box
-  // above it does not move with it.
-  max-height: 20rem;
-  overflow-y: auto;
-}
-
-.filter-add-search {
-  margin-bottom: 4px;
-  position: sticky;
-  top: 0;
-}
-
-.filter-add-option {
-  @include bare-button();
-  text-align: left;
-  padding: 6px 10px;
-  border-radius: var(--p-content-border-radius);
-
-  &:hover {
-    background: var(--p-content-hover-background);
-  }
-}
-
-// Its own row under the chips, full width, so the controls have room and always appear in one
-// predictable place.
-// Every control here is sized through its own `size="small"` input, never a hand-written
-// `p-inputtext-sm`: each PrimeNG component has its OWN small class (p-select-sm,
-// p-multiselect-sm), so the input class silently did nothing on a select and left it a head
-// taller than the box beside it.
-.filter-editor {
-  display: flex;
-  margin-top: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--p-content-border-color);
-  border-radius: var(--p-content-border-radius);
-  background: var(--p-content-background);
-  padding: 8px;
-}
-
-.filter-editor-label {
-  font-weight: 600;
-}
-
-.filter-editor-tick {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
 }
 
 .filter-bar-count {
@@ -168,26 +59,6 @@ button.sort-chip {
   // The direction arrow is the non-colour channel; the priority is the reading order, which is
   // the thing the scattered header icons could never show.
   color: var(--p-text-color);
-}
-
-// Teleported with its popover into document.body, so TOP LEVEL like the add menu above it
-// (.claude/rules/library-scss.md); pinned by the "sort menu styles survive the body
-// teleport" spec. Inherits .filter-add-option for the row look.
-.sort-menu-option {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.sort-menu-direction {
-  color: var(--p-primary-color);
-}
-
-.sort-menu-reset {
-  border-top: 1px solid var(--p-content-border-color);
-  border-radius: 0;
-  color: var(--p-text-muted-color);
 }
 
 .filter-bar-clear {
