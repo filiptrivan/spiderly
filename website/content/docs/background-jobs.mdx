@@ -72,10 +72,10 @@ Hangfire's own `Enqueue<T>` and `AddOrUpdate<T>` accept any type. If you want th
 
 The jobs Spiderly schedules for you are registered by the features that schedule them, whether or not you call `AddJobs`:
 
-| Feature                          | Jobs                                                                                                 |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `spiderly.AddOutbox<TOutbox>()`  | outbox dispatcher, retention and health, scheduled by `app.SpiderlyUseOutboxRecurringJob<TOutbox>()` |
-| `spiderly.AddNotifications(...)` | `NotificationDeliveryJob`, enqueued for each `FireNow` notification                                  |
+| Feature                          | Jobs                                                                                                                                               |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spiderly.AddOutbox<TOutbox>()`  | outbox dispatcher, retention and health, scheduled by `app.SpiderlyUseOutboxRecurringJob<TOutbox>()`; the instant sender, a hosted service (below) |
+| `spiderly.AddNotifications(...)` | `NotificationDeliveryJob`, enqueued for each `FireNow` notification                                                                                |
 
 `SpiderlyUseOutboxRecurringJob` schedules through the container's `IRecurringJobManager`, so it needs `services.AddHangfire(...)`, which every app that runs jobs already has.
 
