@@ -12,6 +12,9 @@ namespace Spiderly.Shared.Services
         private readonly string _bucketName;
         private readonly BlobKeyOptions _blobKeyOptions;
 
+        /// <summary>How long a URL from <see cref="SignUploadUrlAsync"/> accepts its PUT.</summary>
+        public static readonly TimeSpan UploadUrlLifetime = TimeSpan.FromMinutes(15);
+
         public S3PrivateStorageService(IAmazonS3 s3Client, IOptions<S3Options> s3Options, IOptions<BlobKeyOptions>? blobKeyOptions = null)
         {
             _blobKeyOptions = blobKeyOptions?.Value ?? BlobKeyOptions.Default;
@@ -48,38 +51,47 @@ namespace Spiderly.Shared.Services
         }
 
         /// <summary>
-        /// Signs a link that lets a browser PUT one file straight to the bucket, valid for
-        /// <see cref="UploadLinkLifetime"/>. The link signs the content type and the exact size,
-        /// so the bucket refuses a PUT of another type or another size. A presigned PUT cannot
-        /// carry a size range: only a POST policy can, and Cloudflare R2 has none (its presigned
-        /// URLs page, read 2026-12-09). So the caller checks its own size limit before it signs.
-        /// That page names a signed Content-Type as enforced, and says nothing of Content-Length.
-        /// R2 checks the signature over every signed header, but no run against R2 has measured it.
+        /// Signs a URL that lets a browser PUT one file straight to the bucket, valid for
+        /// <see cref="UploadUrlLifetime"/>. The URL signs the content type and the exact size.
+        /// So the bucket refuses a PUT of another type or another size.
+        /// <para>
+        /// A presigned PUT cannot carry a size range. Only a POST policy can, and Cloudflare R2
+        /// has none (R2's presigned URLs page, read 2026-12-09). So the caller checks its own
+        /// limit before it signs (<see cref="Helper.ValidateFileSize"/>).
+        /// </para>
+        /// <para>
+        /// The signed type is only the type the browser declares. So the caller checks it against
+        /// its allowed types before it signs. After the PUT, the caller reads the bytes back and
+        /// checks them (<see cref="Helper.ValidateFileSignature"/>), before it moves the key
+        /// (<see cref="MoveBlobToEntityPathAsync"/>).
+        /// </para>
+        /// <para>
+        /// R2's page says that R2 enforces a signed Content-Type. It says nothing of
+        /// Content-Length. R2 checks the signature over each signed header, but no run against
+        /// R2 has measured the size refusal.
+        /// </para>
         /// </summary>
         /// <param name="key">The object key the PUT writes.</param>
         /// <param name="contentType">The <c>Content-Type</c> the PUT must send, e.g. <c>image/jpeg</c>.</param>
         /// <param name="contentLength">The file's size in bytes: the <c>Content-Length</c> the PUT must send.</param>
-        public async Task<string> SignUploadLinkAsync(string key, string contentType, long contentLength)
+        public async Task<string> SignUploadUrlAsync(string key, string contentType, long contentLength)
         {
             ArgumentException.ThrowIfNullOrEmpty(key);
             ArgumentException.ThrowIfNullOrEmpty(contentType);
             ArgumentOutOfRangeException.ThrowIfLessThan(contentLength, 1);
 
-            GetPreSignedUrlRequest request = new GetPreSignedUrlRequest
+            var request = new GetPreSignedUrlRequest
             {
                 BucketName = _bucketName,
                 Key = key,
                 Verb = HttpVerb.PUT,
                 ContentType = contentType,
-                Expires = DateTime.UtcNow.Add(UploadLinkLifetime),
+                Expires = DateTime.UtcNow.Add(UploadUrlLifetime),
             };
             request.Headers.ContentLength = contentLength;
 
             return await _s3Client.GetPreSignedURLAsync(request);
         }
-
-        /// <summary>How long a link from <see cref="SignUploadLinkAsync"/> accepts its PUT.</summary>
-        public static readonly TimeSpan UploadLinkLifetime = TimeSpan.FromMinutes(15);
 
         public async Task DeleteNonActiveBlobs(
             string? activeKey,

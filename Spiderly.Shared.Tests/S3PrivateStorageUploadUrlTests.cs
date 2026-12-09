@@ -3,83 +3,77 @@ using System.Text;
 using System.Web;
 using Amazon.Runtime;
 using Amazon.S3;
-using Microsoft.Extensions.Options;
 using Spiderly.Shared.Services;
 
 namespace Spiderly.Shared.Tests
 {
     /// <summary>
-    /// Pins <see cref="S3PrivateStorageService.SignUploadLinkAsync"/>. The bucket checks a signed link
-    /// the way <see cref="SigV4Bucket"/> does here: it signs the PUT it receives again with the
-    /// secret key, and refuses the PUT when the two signatures differ. So a PUT passes only when
-    /// each signed header carries the value the link was signed with.
+    /// Pins <see cref="S3PrivateStorageService.SignUploadUrlAsync"/>. The bucket checks a signed URL
+    /// the way <see cref="SigV4Bucket"/> does here. It signs the PUT it receives again, with the
+    /// secret key. It refuses the PUT when the two signatures differ. So a PUT passes only when each
+    /// signed header carries the value the service signed into the URL.
     /// </summary>
-    public class S3PrivateStorageUploadLinkTests
+    public class S3PrivateStorageUploadUrlTests
     {
         private const string AccessKey = "test-access-key";
         private const string SecretKey = "test-secret-key";
         private const string Bucket = "warranty-receipts";
         private const string Key = "garancije/_tmp/0b1c/receipt.jpg";
+        private const string ContentType = "image/jpeg";
+        private const long Size = 48_213;
 
         [Fact]
-        public async Task SignUploadLink_NamesTheKeyTheContentTypeAndAnExpiry_SignedWithTheServiceBucketSettings()
+        public async Task SignUploadUrl_NamesTheKeyTheContentTypeAndAnExpiry_SignedWithTheServiceBucketSettings()
         {
-            S3PrivateStorageService service = CreateService();
+            Uri url = await SignAsync();
+            var query = HttpUtility.ParseQueryString(url.Query);
 
-            Uri link = new(await service.SignUploadLinkAsync(Key, "image/jpeg", 48_213));
-            var query = HttpUtility.ParseQueryString(link.Query);
-
-            Assert.Equal($"/{Bucket}/{Key}", Uri.UnescapeDataString(link.AbsolutePath));
+            Assert.Equal($"/{Bucket}/{Key}", Uri.UnescapeDataString(url.AbsolutePath));
             Assert.StartsWith($"{AccessKey}/", query["X-Amz-Credential"]);
             Assert.Equal("AWS4-HMAC-SHA256", query["X-Amz-Algorithm"]);
             Assert.Equal(["content-length", "content-type", "host"], query["X-Amz-SignedHeaders"]!.Split(';'));
             Assert.InRange(int.Parse(query["X-Amz-Expires"]!), 15 * 60 - 5, 15 * 60);
 
-            Assert.True(SigV4Bucket.AcceptsPut(link, "image/jpeg", 48_213, SecretKey));
-            Assert.False(SigV4Bucket.AcceptsPut(link, "image/jpeg", 48_213, "another-secret-key"));
+            Assert.True(SigV4Bucket.AcceptsPut(url, ContentType, Size, SecretKey));
+            Assert.False(SigV4Bucket.AcceptsPut(url, ContentType, Size, "another-secret-key"));
         }
 
         [Fact]
-        public async Task SignUploadLink_RefusesAPutWithAnotherContentType()
+        public async Task SignUploadUrl_RefusesAPutWithAnotherContentType()
         {
-            S3PrivateStorageService service = CreateService();
+            Uri url = await SignAsync();
 
-            Uri link = new(await service.SignUploadLinkAsync(Key, "image/jpeg", 48_213));
-
-            Assert.False(SigV4Bucket.AcceptsPut(link, "text/html", 48_213, SecretKey));
+            Assert.False(SigV4Bucket.AcceptsPut(url, "text/html", Size, SecretKey));
         }
 
         [Fact]
-        public async Task SignUploadLink_RefusesAPutOfAnotherSize()
+        public async Task SignUploadUrl_RefusesAPutOfAnotherSize()
         {
-            S3PrivateStorageService service = CreateService();
+            Uri url = await SignAsync();
 
-            Uri link = new(await service.SignUploadLinkAsync(Key, "image/jpeg", 48_213));
-
-            Assert.False(SigV4Bucket.AcceptsPut(link, "image/jpeg", 9_000_000, SecretKey));
+            Assert.False(SigV4Bucket.AcceptsPut(url, ContentType, 9_000_000, SecretKey));
         }
 
         [Theory]
         [InlineData(0)]
         [InlineData(-1)]
-        public async Task SignUploadLink_RefusesASizeBelowOneByte(long contentLength)
+        public async Task SignUploadUrl_RefusesASizeBelowOneByte(long contentLength)
         {
-            S3PrivateStorageService service = CreateService();
-
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-                () => service.SignUploadLinkAsync(Key, "image/jpeg", contentLength));
+                () => CreateService().SignUploadUrlAsync(Key, ContentType, contentLength));
         }
 
         [Theory]
-        [InlineData("", "image/jpeg")]
+        [InlineData("", ContentType)]
         [InlineData(Key, "")]
-        public async Task SignUploadLink_RefusesAnEmptyKeyOrContentType(string key, string contentType)
+        public async Task SignUploadUrl_RefusesAnEmptyKeyOrContentType(string key, string contentType)
         {
-            S3PrivateStorageService service = CreateService();
-
             await Assert.ThrowsAsync<ArgumentException>(
-                () => service.SignUploadLinkAsync(key, contentType, 48_213));
+                () => CreateService().SignUploadUrlAsync(key, contentType, Size));
         }
+
+        private static async Task<Uri> SignAsync() =>
+            new(await CreateService().SignUploadUrlAsync(Key, ContentType, Size));
 
         private static S3PrivateStorageService CreateService()
         {
@@ -98,19 +92,20 @@ namespace Spiderly.Shared.Tests
 
         /// <summary>
         /// Checks a presigned PUT as an S3 bucket does (AWS Signature Version 4, query
-        /// authentication): it builds the canonical request from the PUT it receives and signs it
-        /// with the secret key. See https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html
+        /// authentication). It builds the canonical request from the PUT it receives. Then it signs
+        /// that request with the secret key.
+        /// See https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html
         /// </summary>
         private static class SigV4Bucket
         {
-            public static bool AcceptsPut(Uri link, string contentType, long contentLength, string secretKey)
+            public static bool AcceptsPut(Uri url, string contentType, long contentLength, string secretKey)
             {
-                var query = HttpUtility.ParseQueryString(link.Query);
+                var query = HttpUtility.ParseQueryString(url.Query);
                 Dictionary<string, string> sentHeaders = new()
                 {
                     ["content-length"] = contentLength.ToString(),
                     ["content-type"] = contentType,
-                    ["host"] = link.Host,
+                    ["host"] = url.Host,
                 };
 
                 string[] signedHeaders = query["X-Amz-SignedHeaders"]!.Split(';');
@@ -122,7 +117,7 @@ namespace Spiderly.Shared.Tests
 
                 string canonicalRequest = string.Join("\n",
                     "PUT",
-                    link.AbsolutePath,
+                    url.AbsolutePath,
                     canonicalQuery,
                     canonicalHeaders,
                     string.Join(";", signedHeaders),
