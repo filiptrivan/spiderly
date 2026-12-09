@@ -2,9 +2,9 @@ name: Renovate
 
 # Renovate keeps the .NET pins current. Its config is .github/renovate.json5.
 #
-# It runs on GitHub's runners and never as Mend's hosted app. It writes with the pacms-renovate GitHub
-# App's token (pacms-workspace#3002), not with GITHUB_TOKEN. A push made with GITHUB_TOKEN starts no workflow,
-# so CI would not check the branch.
+# It runs on GitHub's runners and never as Mend's hosted app. It writes with a GitHub App's token,
+# not with GITHUB_TOKEN. A push made with GITHUB_TOKEN starts no workflow, so CI would not check the
+# branch.
 #
 # It starts three ways:
 # - the weekly cron, which is the one schedule line;
@@ -42,9 +42,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      # The pacms-renovate GitHub App's token, made for this run and gone in an hour. A fine-grained
-      # personal access token cannot read check runs, so Renovate saw no green Build in pa-cms
-      # (pacms-workspace#3002, debug run pa-cms 48303492691).
+      # The GitHub App's token, made for this run and gone in an hour. A fine-grained personal access
+      # token cannot read check runs in a private repo, so one App serves each repo Renovate runs in.
       - name: Token
         id: token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
