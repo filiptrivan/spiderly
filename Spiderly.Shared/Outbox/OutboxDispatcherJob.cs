@@ -54,13 +54,11 @@ namespace Spiderly.Shared.Outbox
         /// <summary>Reads a batch of due messages with no live lease (oldest first) and sends each through its lease.</summary>
         public async Task ProcessAsync()
         {
-            // A message out of tries parks NextAttemptAt at NeverRetry, so the time gate is the one eligibility filter.
-            // TrySendAsync's atomic update repeats the lease filter, and that update is the one that counts.
+            // A message out of tries parks NextAttemptAt at NeverRetry, so it is never takeable. This read only picks
+            // the batch: TrySendAsync's atomic update applies the same filter, and that update is the one that counts.
             DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
             List<long> due = await _context.DbSet<TOutbox>()
-                .Where(x => x.DispatchedAt == null
-                    && (x.NextAttemptAt == null || x.NextAttemptAt <= now)
-                    && (x.LeasedUntil == null || x.LeasedUntil <= now))
+                .Where(OutboxMessageSender<TOutbox>.Takeable(now))
                 .OrderBy(x => x.CreatedAt)
                 .Select(x => x.Id)
                 .Take(BatchSize)
@@ -70,11 +68,6 @@ namespace Spiderly.Shared.Outbox
                 return;
 
             _logger.LogDebug("Outbox sweep: {Count} pending messages", due.Count);
-
-            // Validate handler registration once, up front, so a duplicate Code fails loud (propagates out of the
-            // sweep) instead of being saved as each message's failed try.
-            using (IServiceScope validationScope = _scopeFactory.CreateScope())
-                OutboxMessageSender<TOutbox>.BuildHandlerLookup(validationScope.ServiceProvider.GetServices<IOutboxHandler>());
 
             foreach (long id in due)
             {

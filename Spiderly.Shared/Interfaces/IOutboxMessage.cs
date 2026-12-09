@@ -38,7 +38,7 @@ namespace Spiderly.Shared.Interfaces
         /// <summary>Truncated exception/error message from the last failed attempt. <c>null</c> until an attempt fails, and again after an operator's Retry.</summary>
         string? LastError { get; set; }
 
-        /// <summary>"Not before": when set, the sweep skips this row until this time. <c>OutboxDispatcherJob</c> sets it for the exponential backoff between failed attempts, and code that stages a row may set it to schedule a fresh row for later. <c>null</c> means eligible immediately. The row is due from this time (or from <see cref="CreatedAt"/> when <c>null</c>), and <see cref="Outbox.OutboxHealthJob{TOutbox}"/> measures lateness from there.</summary>
+        /// <summary>"Not before": when set, the sweep skips this row until this time. <c>OutboxMessageSender</c> sets it for the exponential backoff between failed attempts, and code that stages a row may set it to schedule a fresh row for later. <c>null</c> means eligible immediately. The row is due from this time (or from <see cref="CreatedAt"/> when <c>null</c>), and <see cref="Outbox.OutboxHealthJob{TOutbox}"/> measures lateness from there.</summary>
         DateTime? NextAttemptAt { get; set; }
 
         /// <summary>The lease: while this time is in the future, the message belongs to the sender that took it, and no other sender runs its handler. <c>null</c> (the default) when no sender holds it. <see cref="Outbox.OutboxMessageSender{TOutbox}"/> sets it with one atomic update and clears it in its bookkeeping save; a crashed sender's lease ends by itself, and the sweep then takes the message.</summary>

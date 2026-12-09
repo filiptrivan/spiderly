@@ -16,8 +16,11 @@ namespace Spiderly.Shared.Outbox
     /// <item><description>A save with no explicit transaction commits in its own, so the ids go at once.</description></item>
     /// <item><description>A save inside an explicit transaction (<c>WithTransactionAsync</c>, <c>BeginTransaction</c>)
     /// holds the ids until that transaction commits. A rollback drops them, so a rolled-back message is never sent.</description></item>
-    /// <item><description>A transaction EF does not see commit (a <c>UseTransaction</c> of an outside
-    /// <see cref="DbTransaction"/>) hands nothing; the minute sweep sends its messages.</description></item>
+    /// <item><description>A save on a <c>UseTransaction</c> of an outside <see cref="DbTransaction"/> hands nothing,
+    /// since EF does not see that commit; the minute sweep sends its messages.</description></item>
+    /// <item><description>A save inside an ambient <see cref="System.Transactions.TransactionScope"/> looks like a save
+    /// with no transaction, so the ids go before the scope commits. The sender then finds no committed row and takes
+    /// nothing, and the minute sweep sends the message. Spiderly's own seam is <c>WithTransactionAsync</c>.</description></item>
     /// </list>
     ///
     /// <para>A singleton shared by every context, so each context's notes live in a <see cref="ConditionalWeakTable{TKey, TValue}"/>

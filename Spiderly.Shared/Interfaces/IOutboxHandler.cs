@@ -43,7 +43,7 @@ namespace Spiderly.Shared.Interfaces
         /// a crash between handling and marking the row dispatched can replay it.
         /// </summary>
         /// <param name="payload">The row's <see cref="IOutboxMessage.Payload"/> (handler-specific JSON).</param>
-        /// <param name="cancellationToken">Cancels at <c>OutboxMessageSender&lt;TOutbox&gt;.HandlerTimeout</c>, before the message's lease ends. A handler that ignores it may outlive the lease, and then the sweep may run it again.</param>
+        /// <param name="cancellationToken">Cancels at <c>OutboxMessageSender&lt;TOutbox&gt;.HandlerTimeout</c>, before the message's lease ends. Honor it: a handler that outlives the lease may run again.</param>
         Task HandleAsync(string payload, CancellationToken cancellationToken);
     }
 }

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -71,10 +72,8 @@ namespace Spiderly.Shared.Outbox
             DateTime leasedUntil = now + LeaseDuration;
 
             int taken = await _context.DbSet<TOutbox>()
-                .Where(x => x.Id == messageId
-                    && x.DispatchedAt == null
-                    && (x.NextAttemptAt == null || x.NextAttemptAt <= now)
-                    && (x.LeasedUntil == null || x.LeasedUntil <= now))
+                .Where(x => x.Id == messageId)
+                .Where(Takeable(now))
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.LeasedUntil, leasedUntil));
 
             if (taken == 0)
@@ -89,6 +88,12 @@ namespace Spiderly.Shared.Outbox
             return true;
         }
 
+        /// <summary>A message a sender may take at <paramref name="now"/>: not sent, due, and with no live lease.</summary>
+        internal static Expression<Func<TOutbox, bool>> Takeable(DateTime now) =>
+            x => x.DispatchedAt == null
+                && (x.NextAttemptAt == null || x.NextAttemptAt <= now)
+                && (x.LeasedUntil == null || x.LeasedUntil <= now);
+
         private async Task RunHandlerAsync(TOutbox msg)
         {
             // Default until the handler is resolved below: when the row's HandlerCode has no registered handler, the
@@ -101,7 +106,7 @@ namespace Spiderly.Shared.Outbox
                 // Built for each message by design: handlers are scoped to this message's scope, which isolates each
                 // try's DbContext, so their instances cannot be reused across messages.
                 Dictionary<string, IOutboxHandler> handlersByCode =
-                    BuildHandlerLookup(scope.ServiceProvider.GetServices<IOutboxHandler>());
+                    OutboxHandlers.ByCode(scope.ServiceProvider.GetServices<IOutboxHandler>());
 
                 if (!handlersByCode.TryGetValue(msg.HandlerCode, out IOutboxHandler? handler))
                     throw new InvalidOperationException(
@@ -188,21 +193,6 @@ namespace Spiderly.Shared.Outbox
         {
             double minutes = Math.Min(Math.Pow(2, attemptCount - 1), maxBackoff.TotalMinutes);
             return TimeSpan.FromMinutes(minutes);
-        }
-
-        // A duplicate Code is a registration bug: fail loud with the offending code rather than letting ToDictionary
-        // throw an opaque "same key" ArgumentException.
-        internal static Dictionary<string, IOutboxHandler> BuildHandlerLookup(IEnumerable<IOutboxHandler> handlers)
-        {
-            Dictionary<string, IOutboxHandler> map = new();
-            foreach (IOutboxHandler handler in handlers)
-            {
-                if (!map.TryAdd(handler.Code, handler))
-                    throw new InvalidOperationException(
-                        $"Duplicate IOutboxHandler.Code '{handler.Code}' registered " +
-                        $"({map[handler.Code].GetType().Name} and {handler.GetType().Name}). Codes must be unique.");
-            }
-            return map;
         }
     }
 }

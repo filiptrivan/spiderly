@@ -10,7 +10,7 @@ using Spiderly.Shared.Outbox;
 namespace Spiderly.Shared.Tests
 {
     /// <summary>
-    /// The send right after the commit (umbrella ADR 0301, decision 2): <see cref="OutboxCommitInterceptor{TOutbox}"/>
+    /// The send right after the commit: <see cref="OutboxCommitInterceptor{TOutbox}"/>
     /// hands each committed message to <see cref="OutboxInstantSender{TOutbox}"/>, which sends it with no sweep run; a
     /// rollback hands nothing; an explicit transaction hands only at its commit; and the lease keeps the instant sender
     /// and the sweep from both running one message's handler. Over <see cref="OutboxHarness"/>, a real SQLite database.
@@ -18,7 +18,7 @@ namespace Spiderly.Shared.Tests
     public class OutboxInstantSendTests
     {
         [Fact]
-        public void AddOutbox_wires_the_commit_interceptor_and_runs_the_one_instant_sender_as_a_hosted_service()
+        public void AddOutbox_wires_the_commit_interceptor_the_one_instant_sender_and_the_handler_code_check()
         {
             ServiceCollection services = new();
             services.AddLogging();
@@ -27,6 +27,7 @@ namespace Spiderly.Shared.Tests
 
             Assert.Contains(provider.GetServices<ISaveChangesInterceptor>(), i => i is OutboxCommitInterceptor<TestOutboxMessage>);
             Assert.Contains(provider.GetRequiredService<OutboxInstantSender<TestOutboxMessage>>(), provider.GetServices<IHostedService>());
+            Assert.Contains(provider.GetServices<IHostedService>(), s => s is OutboxHandlerRegistrationValidator);
             using IServiceScope scope = provider.CreateScope();
             Assert.NotNull(scope.ServiceProvider.GetService<OutboxMessageSender<TestOutboxMessage>>());
         }

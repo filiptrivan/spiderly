@@ -74,6 +74,11 @@ schedules; `AddNotifications(...)` registers `NotificationDeliveryJob`. They are
 `AddJobs`. `SpiderlyUseOutboxRecurringJob` schedules through the container's `IRecurringJobManager`, so it needs
 `services.AddHangfire(...)`.
 
+`AddOutbox<TOutbox>()` also registers `OutboxInstantSender<TOutbox>`, a hosted service that sends each outbox message
+right after its commit; the dispatcher job is the minute backstop. Both take a message through its lease,
+`IOutboxMessage.LeasedUntil` (`OutboxMessageSender<TOutbox>` tells the rules). Your outbox entity needs
+`public DateTime? LeasedUntil { get; set; }` and a migration for the column.
+
 ## Generic jobs
 
 A marked open generic class (`ImportJob<TSource> : ISpiderlyJob`) is registered as an open generic. The container

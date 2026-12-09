@@ -54,6 +54,8 @@ namespace Spiderly.Shared.Tests
 
         public IServiceScope CreateScope() => _services.CreateScope();
 
+        public IServiceScopeFactory ScopeFactory => _services.GetRequiredService<IServiceScopeFactory>();
+
         public async Task StartInstantSenderAsync()
         {
             await InstantSender.StartAsync(CancellationToken.None);

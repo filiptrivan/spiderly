@@ -60,12 +60,21 @@ namespace Spiderly.Shared.Tests
         }
 
         [Fact]
-        public async Task Duplicate_handler_codes_fail_loud()
+        public async Task Duplicate_handler_codes_fail_the_boot()
         {
             await using OutboxHarness outbox = new(new RecordingHandler("Email"), new ThrowingHandler("Email"));
-            await outbox.SeedAsync("Email");
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => outbox.SweepAsync());
+            InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => new OutboxHandlerRegistrationValidator(outbox.ScopeFactory).StartAsync(CancellationToken.None));
+            Assert.Contains("'Email'", ex.Message);
+        }
+
+        [Fact]
+        public async Task Unique_handler_codes_pass_the_boot()
+        {
+            await using OutboxHarness outbox = new(new RecordingHandler("Email"), new ThrowingHandler("Erp"));
+
+            await new OutboxHandlerRegistrationValidator(outbox.ScopeFactory).StartAsync(CancellationToken.None);
         }
 
         [Fact]

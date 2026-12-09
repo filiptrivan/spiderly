@@ -22,10 +22,12 @@ namespace Spiderly.Shared.Outbox
     public class OutboxInstantSender<TOutbox> : BackgroundService
         where TOutbox : class, IOutboxMessage, new()
     {
-        // At most this many handlers run at the same time, so one slow vendor does not hold a login code behind it.
+        // At most this many handlers run at the same time, so one slow handler does not hold every other message
+        // behind it. Chosen, not measured (2026-12-09).
         private const int Concurrency = 4;
 
-        // Ids waiting to be sent. A burst past this goes to the sweep instead of holding memory.
+        // Ids waiting to be sent. A burst past this goes to the sweep instead of holding memory. Chosen, not
+        // measured (2026-12-09).
         private const int Capacity = 10_000;
 
         private readonly Channel<long> _queue = Channel.CreateBounded<long>(
