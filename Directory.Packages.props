@@ -33,7 +33,7 @@
   <ItemGroup>
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
-    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
     <PackageVersion Include="Swashbuckle.AspNetCore" Version="6.4.0" />
     <PackageVersion Include="BCrypt.Net-Next" Version="4.0.3" />
   </ItemGroup>
@@ -58,14 +58,14 @@
     <PackageVersion Include="CodegenCS.Core" Version="3.3.1" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.7.0" />
-    <PackageVersion Include="System.IO.Pipelines" Version="10.0.1" />
-    <PackageVersion Include="System.Text.Json" Version="10.0.1" />
+    <PackageVersion Include="System.IO.Pipelines" Version="10.0.15" />
+    <PackageVersion Include="System.Text.Json" Version="10.0.15" />
   </ItemGroup>
 
   <!-- CLI (spiderly.cli tool) -->
   <ItemGroup>
     <PackageVersion Include="Spectre.Console" Version="0.54.0" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.CommandLine" Version="9.0.3" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.CommandLine" Version="9.0.23" />
   </ItemGroup>
 
   <!-- Storage / media / files -->
@@ -83,7 +83,7 @@
 
   <!-- Caching -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.15" />
   </ItemGroup>
 
   <!-- Serialization / util -->
@@ -94,7 +94,7 @@
 
   <!-- Test-only -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
     <PackageVersion Include="xunit" Version="2.9.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
     <PackageVersion Include="coverlet.collector" Version="6.0.2" />
