@@ -21,6 +21,12 @@ on:
     types: [completed]
     branches: ['renovate/**']
   workflow_dispatch:
+    inputs:
+      log_level:
+        description: Renovate's log level. A manual run at debug shows why Renovate stops or skips a branch.
+        type: choice
+        options: [info, debug]
+        default: info
 
 # One run at a time, so two runs never merge the same branch.
 concurrency:
@@ -44,4 +50,4 @@ jobs:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_ONBOARDING: 'false'
           RENOVATE_REQUIRE_CONFIG: required
-          LOG_LEVEL: info
+          LOG_LEVEL: ${{ inputs.log_level || 'info' }}
