@@ -78,3 +78,25 @@ The jobs Spiderly schedules for you are registered by the features that schedule
 | `spiderly.AddNotifications(...)` | `NotificationDeliveryJob`, enqueued for each `FireNow` notification                                  |
 
 `SpiderlyUseOutboxRecurringJob` schedules through the container's `IRecurringJobManager`, so it needs `services.AddHangfire(...)`, which every app that runs jobs already has.
+
+## How the outbox sends a message
+
+A message you stage with `IOutbox.Enqueue` commits with your business write. Spiderly then sends it right after the commit, in the background, never inside the request:
+
+- A save with no explicit transaction hands the message to the sender when the save ends.
+- A save inside `WithTransactionAsync` (or any transaction you begin on the context) hands it over when that transaction commits. A rollback hands over nothing, so a rolled-back message is never sent.
+- The sender runs in your app's process, as a hosted service that `spiderly.AddOutbox<TOutbox>()` registers. It runs each message's handler in its own scope, as `SpiderlyPrincipal.System`, with the handler's retry policy, as the sweep does.
+
+The outbox dispatcher job stays every minute, as the backstop. It sends a retry whose backoff ended, and a message the instant send missed: one staged before a restart, or one whose sender crashed.
+
+**The lease.** Each outbox row has a `LeasedUntil` time, empty by default. A sender takes a message with one atomic update, which sets `LeasedUntil` only when the message is not sent and no other sender holds it. So the instant sender and the sweep never run one message's handler at the same time, also across several app instances. A lease lasts 5 minutes. The handler's `CancellationToken` cancels after 4 minutes, so the bookkeeping saves while the lease still holds. When a sender crashes, its lease ends, and the next sweep sends the message.
+
+Delivery stays **at least once**: a crash after the handler's side effect and before its bookkeeping save runs the handler again. Keep every `IOutboxHandler` idempotent.
+
+**Logging.** A failed try that the outbox retries is a warning. Only the try that reaches the handler's retry cap is an error, so one failed vendor call is not an alert.
+
+<Callout type="info">
+  Your outbox entity (the scaffolded `OutboxMessage`) implements `IOutboxMessage`, which now has
+  `DateTime? LeasedUntil`. Add `public DateTime? LeasedUntil { get; set; }` to the entity, then
+  add a migration for the new column.
+</Callout>
