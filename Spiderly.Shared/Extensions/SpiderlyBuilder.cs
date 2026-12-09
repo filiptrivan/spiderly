@@ -205,8 +205,9 @@ namespace Spiderly.Shared.Extensions
         /// <summary>
         /// Enables the transactional outbox over the consumer's scaffolded outbox entity
         /// <typeparamref name="TOutbox"/> (a <c>[SpiderlyEntity]</c> implementing <see cref="IOutboxMessage"/>).
-        /// Registers <see cref="IOutbox"/> and the three outbox jobs (dispatcher, retention, health); schedule them in the
-        /// Configure phase with <c>app.SpiderlyUseOutboxRecurringJob&lt;TOutbox&gt;()</c>. Register one <see cref="IOutboxHandler"/>
+        /// Registers <see cref="IOutbox"/>, the send right after each commit (<see cref="Outbox.OutboxInstantSender{TOutbox}"/>,
+        /// a hosted service) and the three outbox jobs (the dispatcher sweep as the backstop, retention, health); schedule
+        /// the jobs in the Configure phase with <c>app.SpiderlyUseOutboxRecurringJob&lt;TOutbox&gt;()</c>. Register one <see cref="IOutboxHandler"/>
         /// per <see cref="IOutboxMessage.HandlerCode"/> you enqueue.
         /// <example>
         /// <code>

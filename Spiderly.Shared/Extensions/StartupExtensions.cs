@@ -246,6 +246,16 @@ namespace Spiderly.Shared.Extensions
                 services.AddScoped(typeof(OutboxDispatcherJob<>).MakeGenericType(outboxType));
                 services.AddScoped(typeof(OutboxRetentionJob<>).MakeGenericType(outboxType));
                 services.AddScoped(typeof(OutboxHealthJob<>).MakeGenericType(outboxType));
+
+                // The send right after the commit: the one send path both senders share, the in-process sender (one
+                // instance, as itself and as the hosted service that runs it), and the interceptor that hands it each
+                // committed message. SpiderlyAddDbContext wires every ISaveChangesInterceptor into the context, and EF
+                // calls this one's IDbTransactionInterceptor half too.
+                services.AddScoped(typeof(OutboxMessageSender<>).MakeGenericType(outboxType));
+                Type instantSenderType = typeof(OutboxInstantSender<>).MakeGenericType(outboxType);
+                services.AddSingleton(instantSenderType);
+                services.AddSingleton(typeof(IHostedService), sp => sp.GetRequiredService(instantSenderType));
+                services.AddSingleton(typeof(ISaveChangesInterceptor), typeof(OutboxCommitInterceptor<>).MakeGenericType(outboxType));
             }
 
             if (builder.NotificationsEnabled)

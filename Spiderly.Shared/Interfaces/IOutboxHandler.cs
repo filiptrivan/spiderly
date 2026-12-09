@@ -3,8 +3,8 @@ using Spiderly.Shared.Outbox;
 namespace Spiderly.Shared.Interfaces
 {
     /// <summary>
-    /// Consumes one kind of outbox row. The framework sweep (<c>OutboxDispatcherJob&lt;TOutbox&gt;</c>)
-    /// resolves the handler whose <see cref="Code"/> matches the row's <see cref="IOutboxMessage.HandlerCode"/>
+    /// Consumes one kind of outbox row. The outbox's sender (<c>OutboxMessageSender&lt;TOutbox&gt;</c>, run right
+    /// after the commit and by the minute sweep) resolves the handler whose <see cref="Code"/> matches the row's <see cref="IOutboxMessage.HandlerCode"/>
     /// and hands it the row's payload.
     ///
     /// <para>Register one implementation per code in DI (e.g. <c>services.AddScoped&lt;IOutboxHandler, MyHandler&gt;()</c>).
@@ -43,7 +43,7 @@ namespace Spiderly.Shared.Interfaces
         /// a crash between handling and marking the row dispatched can replay it.
         /// </summary>
         /// <param name="payload">The row's <see cref="IOutboxMessage.Payload"/> (handler-specific JSON).</param>
-        /// <param name="cancellationToken">Cancellation token for the sweep.</param>
+        /// <param name="cancellationToken">Cancels at <c>OutboxMessageSender&lt;TOutbox&gt;.HandlerTimeout</c>, before the message's lease ends. A handler that ignores it may outlive the lease, and then the sweep may run it again.</param>
         Task HandleAsync(string payload, CancellationToken cancellationToken);
     }
 }
