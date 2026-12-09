@@ -146,21 +146,23 @@ The source generator emits `_deps.ServiceProvider.GetRequiredService<TConcrete>(
   payload signing for Cloudflare R2 compatibility.
 </Callout>
 
-### Signed upload link (private S3)
+### Signed upload URL (private S3)
 
-`S3PrivateStorageService.SignUploadLinkAsync` signs a link that lets a browser upload one file straight to the private bucket. The file then never passes through your backend. The link uses the service's own `IAmazonS3` client and `S3BucketName`.
+`S3PrivateStorageService.SignUploadUrlAsync` signs a URL that lets a browser upload one file straight to the private bucket. So the file never passes through your backend. The URL uses the service's own `IAmazonS3` client and `S3BucketName`.
 
 ```csharp
-string link = await privateStorage.SignUploadLinkAsync(
+string url = await privateStorage.SignUploadUrlAsync(
     key: "receipts/_tmp/3f2a.../receipt.jpg",
     contentType: "image/jpeg",
     contentLength: file.Size);
 ```
 
-- The link accepts a `PUT` to that key for 15 minutes (`S3PrivateStorageService.UploadLinkLifetime`).
+- The URL accepts a `PUT` to that key for `S3PrivateStorageService.UploadUrlLifetime` (15 minutes).
 - It signs the `Content-Type` and the exact `Content-Length`. The bucket refuses a `PUT` with another type or another size.
-- A presigned `PUT` cannot carry a size range: only a `POST` policy can, and Cloudflare R2 has none ([R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)). Check your own size limit before you sign, and sign the file's size that the browser sends you.
-- The browser sends the file as the body, with the same `Content-Type`: `fetch(link, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: file })`. The browser sets `Content-Length` itself.
+- A presigned `PUT` cannot carry a size range. Only a `POST` policy can, and Cloudflare R2 has none ([R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)).
+- Before you sign, check the size against your limit (`Helper.ValidateFileSize`), and the type against your allowed types. Then sign the size that the browser sends you.
+- The signed type is only the type the browser declares. After the `PUT`, read the file back and check its bytes (`Helper.ValidateFileSignature`). Then move it to its entity path (`MoveBlobToEntityPathAsync`).
+- The browser sends the file as the body, with the same `Content-Type`: `fetch(url, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: file })`. The browser sets `Content-Length` itself.
 - The bucket's CORS rules must allow a `PUT` with the `Content-Type` header from your site's origin.
 
 ### Disk (local development)
