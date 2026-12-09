@@ -47,6 +47,40 @@ namespace Spiderly.Shared.Services
             return newFileName;
         }
 
+        /// <summary>
+        /// Signs a link that lets a browser PUT one file straight to the bucket, valid for
+        /// <see cref="UploadLinkLifetime"/>. The link signs the content type and the exact size,
+        /// so the bucket refuses a PUT of another type or another size. A presigned PUT cannot
+        /// carry a size range: only a POST policy can, and Cloudflare R2 has none (its presigned
+        /// URLs page, read 2026-12-09). So the caller checks its own size limit before it signs.
+        /// That page names a signed Content-Type as enforced, and says nothing of Content-Length.
+        /// R2 checks the signature over every signed header, but no run against R2 has measured it.
+        /// </summary>
+        /// <param name="key">The object key the PUT writes.</param>
+        /// <param name="contentType">The <c>Content-Type</c> the PUT must send, e.g. <c>image/jpeg</c>.</param>
+        /// <param name="contentLength">The file's size in bytes: the <c>Content-Length</c> the PUT must send.</param>
+        public async Task<string> SignUploadLinkAsync(string key, string contentType, long contentLength)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(key);
+            ArgumentException.ThrowIfNullOrEmpty(contentType);
+            ArgumentOutOfRangeException.ThrowIfLessThan(contentLength, 1);
+
+            GetPreSignedUrlRequest request = new GetPreSignedUrlRequest
+            {
+                BucketName = _bucketName,
+                Key = key,
+                Verb = HttpVerb.PUT,
+                ContentType = contentType,
+                Expires = DateTime.UtcNow.Add(UploadLinkLifetime),
+            };
+            request.Headers.ContentLength = contentLength;
+
+            return await _s3Client.GetPreSignedURLAsync(request);
+        }
+
+        /// <summary>How long a link from <see cref="SignUploadLinkAsync"/> accepts its PUT.</summary>
+        public static readonly TimeSpan UploadLinkLifetime = TimeSpan.FromMinutes(15);
+
         public async Task DeleteNonActiveBlobs(
             string? activeKey,
             string keyPrefix,
