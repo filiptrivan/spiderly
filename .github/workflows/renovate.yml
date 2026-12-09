@@ -2,9 +2,9 @@ name: Renovate
 
 # Renovate keeps the .NET pins current. Its config is .github/renovate.json5.
 #
-# It runs on GitHub's runners and never as Mend's hosted app. It writes with RENOVATE_TOKEN, a repo
-# secret that Filip creates, not with GITHUB_TOKEN. A push made with GITHUB_TOKEN starts no workflow,
-# so CI would not check the branch.
+# It runs on GitHub's runners and never as Mend's hosted app. It writes with a GitHub App's token,
+# not with GITHUB_TOKEN. A push made with GITHUB_TOKEN starts no workflow, so CI would not check the
+# branch.
 #
 # It starts three ways:
 # - the weekly cron, which is the one schedule line;
@@ -42,10 +42,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      # The GitHub App's token, made for this run and gone in an hour. A fine-grained personal access
+      # token cannot read check runs in a private repo, so one App serves each repo Renovate runs in.
+      - name: Token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
       - name: Renovate
         uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
         with:
-          token: ${{ secrets.RENOVATE_TOKEN }}
+          token: ${{ steps.token.outputs.token }}
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_ONBOARDING: 'false'
