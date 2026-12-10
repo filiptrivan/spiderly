@@ -21,6 +21,8 @@ Spiderly ships three built-in adapters and matching attributes:
 
 All three implement `Spiderly.Shared.Interfaces.IFileManager`.
 
+`S3PrivateStorageService.SignUploadUrlAsync` also signs a URL for a browser's direct PUT to the private bucket. Its XML doc and the website's "Signed upload URL" section tell its rules.
+
 ## Entity property declaration
 
 ```csharp
