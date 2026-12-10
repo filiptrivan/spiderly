@@ -1,9 +1,16 @@
+import { fileURLToPath } from 'node:url';
 import { createMDX } from 'fumadocs-mdx/next';
 
 const withMDX = createMDX();
 
+// spiderly's root: the site imports the framework metadata from there (src/lib/reference-table-data.ts).
+// Turbopack resolves no file outside its root, and Vercel traces the build from this root too.
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  turbopack: { root: repoRoot },
+  outputFileTracingRoot: repoRoot,
   images: {
     remotePatterns: [
       {

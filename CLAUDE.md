@@ -10,4 +10,4 @@ Each row is a branch only some sessions reach: its trigger, then its home.
 
 | Key | When, and where |
 |---|---|
-| Documentation updates | A change that affects public API, attributes, generated output, or behavior: update the documentation in the `spiderly-website/` sibling repo. |
+| Documentation updates | A change that affects public API, attributes, generated output, or behavior: update the docs site in `website/content/docs/`, in the same change. |

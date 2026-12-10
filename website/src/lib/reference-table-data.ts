@@ -1,10 +1,10 @@
-import metadata from './framework-metadata.json';
+import metadata from '../../../framework-metadata.json';
 
-// Single source of truth for the docs reference tables. The data is generated from the Spiderly codebase
-// on each release (see that repo's docs/framework-metadata-ssot.md), so these tables can't drift. The
-// build-time remark plugin (remark-reference-table.ts) consumes buildTable to render Markdown tables that
-// feed both the rendered docs page and the copied / llms.txt markdown. Unknown kinds/names throw, so a typo
-// in MDX fails the build rather than rendering an empty table.
+// Single source of truth for the docs reference tables. The data is spiderly's own framework-metadata.json
+// at the repo's root, which CI regenerates from the code (docs/framework-metadata-ssot.md), so these tables
+// can't drift. The build-time remark plugin (remark-reference-table.ts) consumes buildTable to render
+// Markdown tables that feed both the rendered docs page and the copied / llms.txt markdown. Unknown
+// kinds/names throw, so a typo in MDX fails the build rather than rendering an empty table.
 
 type EnumMember = { name: string; value?: string; summary: string };
 type EnumModel = { name: string; kind: string; summary?: string; members: EnumMember[] };

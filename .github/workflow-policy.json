@@ -37,6 +37,8 @@
     "ci.yml": {
       "deploy": false,
       "requiredJobs": [
+        "changes",
+        "website",
         "unit-test",
         "angular-unit-test",
         "workflow-policy",

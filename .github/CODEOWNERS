@@ -17,3 +17,12 @@
 # Release pipeline + framework-metadata SSOT
 /.github/workflows/release.yml                                @filiptrivan
 /framework-metadata.json                                      @filiptrivan
+
+# The docs site: SEO-load-bearing config (a change ripples to every page and indexed URL)
+# Redirects of renamed or moved docs pages
+/website/next.config.mjs                                      @filiptrivan
+# The build checks each published URL here, and it only adds lines. The owner reviews a change
+# that removes one.
+/website/published-urls.txt                                   @filiptrivan
+# The site's SEO metadata
+/website/src/utils/functions/metadata.ts                      @filiptrivan

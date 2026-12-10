@@ -1,0 +1,89 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 3227aed3..83da3d26 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -17,10 +17,72 @@ env:
+   TEST_APP_NAME: "TestApp"
+ 
+ jobs:
++  # Which areas the change reaches (tools/ci-areas.mjs): a website/-only change runs no framework
++  # job, and a framework change that leaves framework-metadata.json alone runs no site job.
++  changes:
++    name: Changed areas
++    runs-on: ubuntu-24.04
++    timeout-minutes: 5
++    outputs:
++      framework: ${{ steps.areas.outputs.framework }}
++      website: ${{ steps.areas.outputs.website }}
++
++    steps:
++      - name: Checkout repository
++        uses: actions/checkout@v6
++        with:
++          fetch-depth: 0
++
++      # The runner image's own Node: the script and its test import only Node's built-ins.
++      - name: Test the areas
++        run: node --test tools/ci-areas.test.mjs
++
++      # A push compares with the tip it moved from, a pull request with where it left its base.
++      # A manual run passes no base, so every area is due.
++      - name: Name the areas the change reaches
++        id: areas
++        env:
++          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
++          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
++        run: |
++          if [ -n "$BASE" ] && [ "${{ github.event_name }}" = "pull_request" ]; then
++            BASE=$(git merge-base "$BASE" "$HEAD")
++          fi
++          node tools/ci-areas.mjs "$BASE" "$HEAD"
++
++  website:
++    name: Docs site
++    needs: changes
++    if: needs.changes.outputs.website == 'true'
++    runs-on: ubuntu-24.04
++    timeout-minutes: 15
++
++    steps:
++      - name: Checkout repository
++        uses: actions/checkout@v6
++
++      - name: Setup Node.js
++        uses: actions/setup-node@v6
++        with:
++          node-version-file: '.nvmrc'
++          cache: npm
++          cache-dependency-path: website/package-lock.json
++
++      - name: Install dependencies
++        run: cd website && npm ci
++
++      - name: Lint the site
++        run: cd website && npm run lint
++
++      # The build runs the site's tests first, and checks each published URL last (package.json).
++      - name: Test and build the site
++        run: cd website && npm run build
++
+   unit-test:
+     name: Unit Tests (.NET)
++    needs: changes
+     runs-on: ubuntu-24.04
+-    if: "!startsWith(github.event.head_commit.message, 'chore: bump version')"
++    if: "needs.changes.outputs.framework == 'true' && !startsWith(github.event.head_commit.message, 'chore: bump version')"
+     timeout-minutes: 10
+ 
+     steps:
+@@ -77,8 +139,9 @@ jobs:
+ 
+   angular-unit-test:
+     name: Unit Tests (Angular)
++    needs: changes
+     runs-on: ubuntu-24.04
+-    if: "!startsWith(github.event.head_commit.message, 'chore: bump version')"
++    if: "needs.changes.outputs.framework == 'true' && !startsWith(github.event.head_commit.message, 'chore: bump version')"
+     timeout-minutes: 10
+ 
+     steps:

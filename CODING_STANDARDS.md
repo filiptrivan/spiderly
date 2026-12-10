@@ -1,6 +1,6 @@
 # Coding standards
 
-The rules a reviewer judges from a change in Spiderly or in its website, spiderly-website, which
+The rules a reviewer judges from a change in Spiderly or in its docs site, `website/`, which
 keeps none of its own. A rule a lint or test pins is named by its pin.
 
 ## Design (Filip, 2026-10-25)
@@ -112,13 +112,13 @@ template, and every freshly init'd app crashed on the first save of a `[DiskStor
 
 ## A docs page keeps its URL
 
-Search engines and other sites link to spiderly-website's published pages, so a docs page that
-answers 404 loses its search rank and the readers those links bring. A spiderly-website diff that
-renames, moves or deletes a page under `content/docs/` adds a permanent redirect from its old URL in
-`next.config.mjs` `redirects()`, to the page that now holds its content, or for a page deleted
+Search engines and other sites link to the docs site's published pages, so a docs page that
+answers 404 loses its search rank and the readers those links bring. A diff that renames, moves or
+deletes a page under `website/content/docs/` adds a permanent redirect from its old URL in
+`website/next.config.mjs` `redirects()`, to the page that now holds its content, or for a page deleted
 outright to the nearest one on its subject (`/docs/entity-validation` → `/docs/validation`).
-spiderly-website's build fails on a URL in its `published-urls.txt` that neither renders a page nor
-redirects (`scripts/published-urls.mjs`). A review judges only the redirect's target.
+The site's build fails on a URL in `website/published-urls.txt` that neither renders a page nor
+redirects (`website/scripts/published-urls.mjs`). A review judges only the redirect's target.
 
 ## Versions
 

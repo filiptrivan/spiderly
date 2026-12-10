@@ -6,7 +6,7 @@ Several framework facts are duplicated across three places that drift independen
 
 - **Code** — the authoritative C# / TS definitions (enums, attributes, controller endpoints, helpers).
 - **Docs** — markdown tables in `claude-plugins/docs/**`.
-- **Website docs** — MDX in the separate `spiderly-website` repo.
+- **Website docs** — MDX in `website/content/docs/`.
 
 A 2026-05 audit found this is already real (e.g. the `authorization` skill's endpoint table was missing ~8 actions, `MatchModeCodes` was hand-listed in `filtering-patterns`, `ApiErrorCodes` was documented nowhere). The fix is to derive the docs from the code instead of hand-maintaining copies.
 
@@ -17,7 +17,7 @@ Spiderly.MetadataExporter (C#)  ─┐
   reflects shipped assemblies +  │
   reads their .xml doc summaries │
                                  ├─► framework-metadata.json ─┬─► tools/gen-skill-docs.mjs ─► claude-plugins/docs/*/references/*.generated.md
-tools/extract-ts-metadata.mjs   │     (committed; self-guarded) └─► (planned) spiderly-website imports + renders <ReferenceTable>
+tools/extract-ts-metadata.mjs   │     (committed; self-guarded) └─► website/ imports + renders <ReferenceTable>
   ts-morph over the Angular lib ─┘
   MERGES TS facts into the JSON
 ```
@@ -87,12 +87,12 @@ Either way: add the doc placement in `tools/gen-skill-docs.mjs` (it fails loud i
 
 `ApiErrorCodes` and `MatchModeCodes` are hand-maintained in TypeScript too (`api-error-codes.ts`, `match-mode-enum-codes.ts`); the Angular admin and storefronts switch on the wire values. Rather than *generate* those (which would reorder the enums away from their readable declaration order for no functional gain on a string contract), `Spiderly.Shared.Tests/TsContractMirrorTests` asserts the C# ↔ TS member sets match, so any divergence fails CI. The same class requires an English value in the library's `i18n/en.json` for every `OPERATOR_WORDS` key in `filters/filter-operators.ts`. A consuming app that keeps its own copy keeps it in its own repo, out of scope here, same as the website.
 
-## Distribution to spiderly-website
+## The docs site reads it
 
-The metadata deliberately carries **no `version` field** — it's decoupled from the release version bump so the byte-diff guard stays stable across `chore: bump version` commits (which the CI guard already skips); consumers stamp the version from the release tag instead.
+The metadata deliberately carries **no `version` field**, so the byte-diff guard stays stable from one release to the next; consumers stamp the version from the release tag instead.
 
-On a **stable** release, `release.yml`'s `finalize` job pushes the committed `framework-metadata.json` into `spiderly-website` at `src/lib/framework-metadata.json` (reusing `PAT_TOKEN`, just before the existing develop→master merge so it ships in the same release; `continue-on-error` so a docs-sync hiccup never fails the release). No regeneration is needed in the release — the committed JSON is release-accurate.
+The docs site in `website/` imports the committed `framework-metadata.json` from the repo's root (`website/src/lib/reference-table-data.ts`), so a change to it and the docs that show it are one commit. CI builds the site when a change reaches `website/` or this file (`tools/ci-areas.mjs`), and Vercel builds it on the same rule (`website/scripts/vercel-ignored-build.mjs`).
 
 ## Roadmap (remaining)
 
-- **Slice 4 (consume side)** — in `spiderly-website`, a `<ReferenceTable>` component imports `@/lib/framework-metadata.json` and renders the reference tables in the MDX docs. No drift guard needed there — it renders from committed data.
+- **Slice 4 (consume side)** — in `website/`, a `<ReferenceTable>` component imports the root `framework-metadata.json` and renders the reference tables in the MDX docs. No drift guard needed there — it renders from committed data.

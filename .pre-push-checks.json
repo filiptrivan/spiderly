@@ -4,14 +4,30 @@
       "name": ".NET tests",
       "fast": false,
       "command": "dotnet test -c Release",
+      "reaches": ["^(?!website/)"],
       "ci": ["Unit Tests (.NET)"]
     },
     {
       "name": "Angular tests",
       "fast": false,
       "command": "cd Angular && npm ci && npx ng test spiderly --watch=false --browsers=ChromeHeadlessNoSandbox",
+      "reaches": ["^(?!website/)"],
       "browser": true,
       "ci": ["Unit Tests (Angular)"]
+    },
+    {
+      "name": "docs site",
+      "fast": false,
+      "command": "cd website && npm ci && npm run lint && npm run build",
+      "reaches": ["^website/", "^framework-metadata\\.json$"],
+      "ci": ["Docs site"]
+    },
+    {
+      "name": "CI areas",
+      "fast": true,
+      "command": "node --test tools/ci-areas.test.mjs",
+      "reaches": ["^tools/ci-areas", "^\\.pre-push-checks\\.json$", "^\\.github/workflows/ci\\.yml$", "^\\.afk/workflows/ci\\.yml\\.patch$"],
+      "ci": ["Changed areas"]
     },
     {
       "name": "size cap",
