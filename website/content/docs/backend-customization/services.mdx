@@ -149,7 +149,7 @@ Your `SecurityService` class inherits from `SecurityServiceBase<TUser>` from the
 
 ### Available Hooks
 
-- `CreateLoginEmailTemplate(string verificationCode)` - Customize the login verification email
+- `CreateLoginEmailTemplate(string verificationCode)` - Customize the login verification email. The outbox sends the subject and body it gives ([The Login Code Email](/docs/set-up-emailing#the-login-code-email)).
 - `OnAfterLogin(AuthResultDTO authResultDTO)` - Execute logic after successful login
 
 ### Example: Overriding Security Service Hooks

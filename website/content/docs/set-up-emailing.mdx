@@ -70,7 +70,7 @@ On the `AddSpiderly` builder in your `Startup.ConfigureServices`, call:
 spiderly.AddBrevoEmailing();
 ```
 
-This registers `BrevoEmailingService` as the `IEmailingService` implementation and configures the named Brevo `HttpClient` with the API key from settings.
+This registers `BrevoEmailingService` as the `IEmailingService` implementation and configures the named Brevo `HttpClient` with the API key from settings. A call to Brevo times out after 10 seconds, so a slow Brevo fails one try of an outbox message, and the outbox retries it.
 
 That's it — all emails (verification, exception alerts, background jobs) will now be sent through the Brevo API.
 
@@ -103,3 +103,35 @@ protected override async Task AfterSendAsync(InvoiceSent notification, INotifica
 The email is already sent when `AfterSendAsync` runs. The channel logs an exception from it and does not throw it, so the outbox never sends the email a second time.
 
 To get the id outside a notification, call `IEmailingService.SendEmailWithResultAsync`. It takes the same arguments as `SendEmailAsync`, with optional attachments.
+
+## The Login Code Email
+
+The login code email goes through the [outbox](/docs/background-jobs#how-the-outbox-sends-a-message). `SendLoginVerificationEmail` saves the code, stages a `LoginVerificationEmailNotification` in its own transaction, and answers. The request never waits for the email provider, and the outbox sends the email right after the commit.
+
+When a send fails, the code stays valid, and the outbox sends the same email again. A second email is harmless, because it carries the same code. The limit on codes for one address stays as it was.
+
+The subject and body are the ones your `CreateLoginEmailTemplate` gives ([Security Service](/docs/backend-customization/services#security-service)). Spiderly routes `LoginVerificationEmailNotification` to the Email channel, so you add no route of your own.
+
+Authentication turns on the notifications by itself. With emailing, it also needs the outbox. Call it in `AddSpiderly`, as a new app does:
+
+```csharp
+spiderly.AddOutbox<OutboxMessage>();
+```
+
+Without it, the app fails at startup.
+
+<Callout type="info">
+  Since the login code email went through the outbox (2026-12-10), `SecurityServiceBase`'s
+  constructor takes an `INotifier`: your `SecurityService` takes it and passes it on.
+  `IEmailingService.SendVerificationEmailAsync` and
+  `IJwtAuthManager.RemoveLoginVerificationTokensByEmailAsync` were deleted then: an own
+  implementation deletes them too.
+</Callout>
+
+### A notification that names its own address
+
+`LoginVerificationEmailNotification` goes to a person who may have no account yet, so it has no recipient row. Such a notification implements `IEmailRecipient` itself, and you send it with `INotifier.Notify(notification)`. The Email channel then sends it to the notification's own `EmailAddress`. `NotifyAdmins` refuses such a notification, and `Notify(notification)` refuses one with no address of its own.
+
+```csharp
+_notifier.Notify(new LoginVerificationEmailNotification { EmailAddress = email, Subject = subject, Body = body });
+```
