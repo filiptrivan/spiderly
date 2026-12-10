@@ -218,7 +218,7 @@ export class AuthService extends AuthServiceBase {
 
 Extend `LayoutServiceBase` in `Frontend\src\app\business\services\layout\layout.service.ts`. Its `initTopBarData` gives the profile avatar its data. By default, `userProfilePath` is `/administration/users/<id>`: the profile dropdown shows "Your profile", and a click on the large avatar opens that path.
 
-An app with no user details page gives an empty `userProfilePath`. The dropdown then shows no "Your profile" entry, and the large avatar has no click:
+An app with no user details page leaves `userProfilePath` out. The dropdown then shows no "Your profile" entry, and the large avatar has no click:
 
 ```typescript
 export class LayoutService extends LayoutServiceBase {
@@ -226,7 +226,6 @@ export class LayoutService extends LayoutServiceBase {
     this.authService.user$.pipe(
       map((currentUser) => new InitTopBarData({
         companyName: this.config.companyName,
-        userProfilePath: '',
         showProfileIcon: true,
         currentUser,
       })),
