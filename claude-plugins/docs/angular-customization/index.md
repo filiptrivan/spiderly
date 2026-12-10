@@ -484,13 +484,19 @@ Key observables: `user$` (current user), `currentUserPermissionCodes$` (permissi
 
 ```typescript
 export class LayoutService extends LayoutServiceBase {
-  override initTopBarData(): Observable<InitTopBarData> {
-    return this.apiService.getTopBarData().pipe(
-      map(data => new InitTopBarData({ ... }))
+  override initTopBarData = (): Observable<InitTopBarData> =>
+    this.authService.user$.pipe(
+      map(currentUser => new InitTopBarData({
+        companyName: this.config.companyName,
+        userProfilePath: `/users/${currentUser?.id}`,
+        showProfileIcon: true,
+        currentUser,
+      }))
     );
-  }
 }
 ```
+
+`initTopBarData` is an arrow property, so an override is one too. The default `userProfilePath` is `/administration/users/<id>`. An app with no user details page leaves `userProfilePath` out: the profile dropdown then draws no "Your profile" entry, and the large avatar has no click.
 
 #### Theme Configuration (AppConfig)
 

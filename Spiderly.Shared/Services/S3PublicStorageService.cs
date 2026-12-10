@@ -3,6 +3,7 @@ using Amazon.S3.Model;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Spiderly.Shared.Extensions;
 using Spiderly.Shared.Helpers;
 using Spiderly.Shared.Interfaces;
 using System.Diagnostics.CodeAnalysis;
@@ -70,29 +71,11 @@ namespace Spiderly.Shared.Services
             string keyPrefix,
             string objectId)
         {
-            if (BlobKeyConventions.IsStagingObjectId(objectId))
-                return;
-
             // Nullable in step with the parameter: no active blob means every object under the prefix is
-            // stale, and the != comparison below already treats null as "matches nothing".
+            // stale, and the == comparison below already treats null as "matches nothing".
             string? activeKey = ExtractS3KeyFromUrl(url);
 
-            string prefix = $"{keyPrefix}/{objectId}/";
-
-            ListObjectsV2Request listRequest = new ListObjectsV2Request
-            {
-                BucketName = _bucketName,
-                Prefix = prefix
-            };
-
-            ListObjectsV2Response response = await _s3Client.ListObjectsV2Async(listRequest);
-
-            List<S3Object> s3Objects = response.S3Objects ?? [];
-
-            foreach (S3Object obj in s3Objects.Where(o => o.Key != activeKey))
-            {
-                await _s3Client.DeleteObjectAsync(_bucketName, obj.Key);
-            }
+            await _s3Client.DeleteEntityBlobsExceptAsync(_bucketName, keyPrefix, objectId, key => key == activeKey);
         }
 
         public async Task<string?> GetFileDataAsync(string url)
@@ -134,29 +117,11 @@ namespace Spiderly.Shared.Services
             string keyPrefix,
             string objectId)
         {
-            if (BlobKeyConventions.IsStagingObjectId(objectId))
-                return;
-
             HashSet<string?> activeKeys = activeImageUrls
                 .Select(ExtractS3KeyFromUrl)
                 .ToHashSet();
 
-            string prefix = $"{keyPrefix}/{objectId}/";
-
-            ListObjectsV2Request listRequest = new ListObjectsV2Request
-            {
-                BucketName = _bucketName,
-                Prefix = prefix
-            };
-
-            ListObjectsV2Response response = await _s3Client.ListObjectsV2Async(listRequest);
-
-            List<S3Object> s3Objects = response.S3Objects ?? [];
-
-            foreach (S3Object obj in s3Objects.Where(o => !activeKeys.Contains(o.Key)))
-            {
-                await _s3Client.DeleteObjectAsync(_bucketName, obj.Key);
-            }
+            await _s3Client.DeleteEntityBlobsExceptAsync(_bucketName, keyPrefix, objectId, activeKeys.Contains);
         }
 
         public async Task<string> MoveBlobToEntityPathAsync(
