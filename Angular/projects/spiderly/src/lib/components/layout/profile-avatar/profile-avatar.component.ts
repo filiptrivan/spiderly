@@ -59,7 +59,7 @@ export class ProfileAvatarComponent {
   userProfilePath: string;
   avatarLabel: string;
   showProfileIcon = false;
-  private useDefaultMenuItems = false;
+  private defaultMenuItems: ProfileAvatarModalMenuItem[] = [];
 
   @ViewChild('topbarmenu') menu!: ElementRef;
 
@@ -75,9 +75,7 @@ export class ProfileAvatarComponent {
   ) {}
 
   async ngOnInit() {
-    // An app that passes its own entries keeps them; the default entries wait for the top bar
-    // data, since "Your profile" shows only when the app has a user details page.
-    this.useDefaultMenuItems = this.menuItems.length === 0;
+    this.defaultMenuItems = this.buildDefaultMenuItems();
 
     this.router.events
       .pipe(filter((event) => event instanceof NavigationEnd))
@@ -93,9 +91,7 @@ export class ProfileAvatarComponent {
       .initTopBarData()
       .subscribe((initTopBarData) => {
         this.userProfilePath = initTopBarData.userProfilePath;
-        if (this.useDefaultMenuItems) {
-          this.menuItems = this.defaultMenuItems();
-        }
+        this.defaultMenuItems = this.buildDefaultMenuItems();
         this.showProfileIcon = initTopBarData.showProfileIcon;
         this.currentUser = initTopBarData.currentUser;
         this.avatarLabel = initTopBarData.currentUser?.email
@@ -104,23 +100,32 @@ export class ProfileAvatarComponent {
       });
   };
 
-  /**
-   * An empty `userProfilePath` from `initTopBarData` means the app has no user details page:
-   * the dropdown draws no "Your profile" entry, and the large avatar has no click.
-   */
-  get largeAvatarRoutes(): boolean {
-    return this.routeOnLargeProfileAvatarClick && !!this.userProfilePath;
+  /** The app's own `menuItems`, else the default entries. */
+  get shownMenuItems(): ProfileAvatarModalMenuItem[] {
+    return this.menuItems.length > 0 ? this.menuItems : this.defaultMenuItems;
   }
 
-  private defaultMenuItems(): ProfileAvatarModalMenuItem[] {
-    const profileItems: ProfileAvatarModalMenuItem[] = this.userProfilePath
+  get routesOnLargeProfileAvatarClick(): boolean {
+    return this.routeOnLargeProfileAvatarClick && this.hasUserProfilePage;
+  }
+
+  /**
+   * An empty or absent `userProfilePath` from `initTopBarData` means the app has no user details
+   * page: the dropdown draws no "Your profile" entry, and the large avatar has no click.
+   */
+  private get hasUserProfilePage(): boolean {
+    return !!this.userProfilePath;
+  }
+
+  private buildDefaultMenuItems(): ProfileAvatarModalMenuItem[] {
+    const profileItems: ProfileAvatarModalMenuItem[] = this.hasUserProfilePage
       ? [
           {
             label: this.translocoService.translate('spiderly.YourProfile'),
             icon: 'pi-user',
             showSeparator: true,
             onClick: () => {
-              this.router.navigateByUrl(this.userProfilePath);
+              this.openUserProfilePage();
             },
           },
         ]
@@ -148,9 +153,13 @@ export class ProfileAvatarComponent {
   }
 
   routeToUserPage() {
-    if (this.largeAvatarRoutes) {
-      this.router.navigateByUrl(this.userProfilePath);
+    if (this.routesOnLargeProfileAvatarClick) {
+      this.openUserProfilePage();
     }
+  }
+
+  private openUserProfilePage() {
+    this.router.navigateByUrl(this.userProfilePath);
   }
 
   loginButtonClick() {

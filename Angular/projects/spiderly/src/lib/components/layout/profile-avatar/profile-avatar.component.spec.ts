@@ -11,7 +11,6 @@ import { ConfigServiceBase } from '../../../services/config.service.base';
 import { translocoTesting } from '../../../testing/spec-support.spec';
 import { ProfileAvatarComponent } from './profile-avatar.component';
 
-// An app with no user details page gives `initTopBarData` an empty `userProfilePath`.
 class NoProfilePageLayoutService extends LayoutServiceBase {
   override initTopBarData = () =>
     this.authService.user$.pipe(
@@ -31,6 +30,12 @@ describe('ProfileAvatarComponent — the user details page entry', () => {
 
   function render(
     layoutServiceClass: typeof LayoutServiceBase,
+    inputs: Partial<
+      Pick<
+        ProfileAvatarComponent,
+        'menuItems' | 'routeOnLargeProfileAvatarClick'
+      >
+    > = {},
   ): ComponentFixture<ProfileAvatarComponent> {
     const authService = {
       user$: of(user),
@@ -58,6 +63,9 @@ describe('ProfileAvatarComponent — the user details page entry', () => {
     });
 
     const fixture = TestBed.createComponent(ProfileAvatarComponent);
+    for (const [name, value] of Object.entries(inputs)) {
+      fixture.componentRef.setInput(name, value);
+    }
     fixture.detectChanges();
     return fixture;
   }
@@ -67,15 +75,17 @@ describe('ProfileAvatarComponent — the user details page entry', () => {
     fixture.detectChanges();
   }
 
+  const el = (fixture: ComponentFixture<ProfileAvatarComponent>) =>
+    fixture.nativeElement as HTMLElement;
+
+  const entries = (fixture: ComponentFixture<ProfileAvatarComponent>) =>
+    Array.from(el(fixture).querySelectorAll<HTMLElement>('.hover-card'));
+
   const entryLabels = (fixture: ComponentFixture<ProfileAvatarComponent>) =>
-    Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('.hover-card'),
-    ).map((entry) => entry.textContent!.trim());
+    entries(fixture).map((entry) => entry.textContent!.trim());
 
   const largeAvatar = (fixture: ComponentFixture<ProfileAvatarComponent>) =>
-    (fixture.nativeElement as HTMLElement).querySelector(
-      'p-avatar[size="xlarge"]',
-    ) as HTMLElement;
+    el(fixture).querySelector('p-avatar[size="xlarge"]') as HTMLElement;
 
   it('with an empty userProfilePath, draws no "Your profile" entry, and the large avatar navigates nowhere', () => {
     const fixture = render(NoProfilePageLayoutService);
@@ -101,5 +111,28 @@ describe('ProfileAvatarComponent — the user details page entry', () => {
 
     expect(navigate).toHaveBeenCalledOnceWith('/administration/users/7');
     expect(largeAvatar(fixture).style.cursor).toBe('pointer');
+  });
+
+  it('"Your profile" opens the path even when the large avatar does not route', () => {
+    const fixture = render(LayoutServiceBase, {
+      routeOnLargeProfileAvatarClick: false,
+    });
+    const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl');
+    openDropdown(fixture);
+
+    largeAvatar(fixture).click();
+    expect(navigate).not.toHaveBeenCalled();
+
+    entries(fixture)[0].click();
+    expect(navigate).toHaveBeenCalledOnceWith('/administration/users/7');
+  });
+
+  it("an app's own menuItems replace the default entries", () => {
+    const fixture = render(LayoutServiceBase, {
+      menuItems: [{ label: 'Settings', icon: 'pi-cog' }],
+    });
+    openDropdown(fixture);
+
+    expect(entryLabels(fixture)).toEqual(['Settings']);
   });
 });
