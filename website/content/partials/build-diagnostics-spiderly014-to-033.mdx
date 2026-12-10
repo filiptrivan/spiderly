@@ -1,0 +1,237 @@
+## SPIDERLY014
+
+**Blob property missing `[AcceptedFileTypes]` attribute.**
+
+Every blob property (any property decorated with a `StorageAttribute` subclass like `[S3PublicStorage]`, `[S3PrivateStorage]`, `[DiskStorage]`, or a custom one) must declare `[AcceptedFileTypes("mime/type", ...)]` with at least one MIME-typed value. There is no implicit default — the old images-only fallback has been removed so every blob property's upload whitelist is an explicit, auditable decision at the source level.
+
+An attribute that contains only extension values (e.g. `[AcceptedFileTypes(".pdf")]`) also trips this because the generator filters to MIME-typed entries (values containing `/`) when emitting the server-side validator.
+
+**Fix:** add `[AcceptedFileTypes(...)]` with one or more MIME types. Examples:
+
+```csharp
+[S3PublicStorage]
+[AcceptedFileTypes("image/jpeg", "image/png", "image/webp", "image/avif")]
+public string ImageUrl { get; set; }
+
+[S3PublicStorage]
+[AcceptedFileTypes("application/pdf", ".pdf")]
+public string PdfFile { get; set; }
+```
+
+## SPIDERLY015
+
+**Many-to-one navigation missing `[WithMany]` attribute.**
+
+A virtual navigation property on a `[SpiderlyEntity]` class targets another entity (a many-to-one relationship), but is missing the required `[WithMany(nameof(Target.Collection))]` attribute. Without it, `ApplicationDbContext` cannot configure the `HasOne(...).WithMany(...)` relationship and the parent collection it points at.
+
+**Fix:** add `[WithMany(nameof(Target.Collection))]` to the navigation, and declare `public virtual List<Source> Collection { get; } = new();` on the target entity if it doesn't exist yet. If the relationship really should be unidirectional, drop the virtual navigation property entirely and configure the relationship manually via a partial `OnModelCreating` — see [Relationships](/docs/relationships) for the worked pattern.
+
+## SPIDERLY016
+
+**`[WithMany]` target collection does not exist on the related entity.**
+
+`[WithMany("OrderItems")]` (or `[WithMany(nameof(Order.OrderItems))]`) is declared on a many-to-one navigation, but the named collection property doesn't exist on the target entity. EF Core would die mid-`OnModelCreating` with a generic "no such navigation" error; this diagnostic surfaces it at build time with the offending file and line.
+
+**Fix:** add the named collection (`public virtual List<Source> OrderItems { get; } = new();`) on the target entity, or correct the `[WithMany]` argument to match an existing collection name.
+
+## SPIDERLY017
+
+**`[WithMany]` target collection has the wrong element type.**
+
+`[WithMany("OrderItems")]` resolves to an existing property on the target entity, but the property's collection element type doesn't match the source entity. For example: `[WithMany(nameof(User.OrderItems))]` on `OrderItem.User`, but `User.OrderItems` is declared as `List<Order>` rather than `List<OrderItem>`. Typical cause: a copy-paste mistake or a rename that updated one side but not the other.
+
+**Fix:** align the back-collection's element type with the source entity (`List<OrderItem>`), or change the `[WithMany]` target to a collection of the correct element type.
+
+## SPIDERLY018
+
+**Entity primary key type must be `int`, `long`, or `byte`.**
+
+An entity inherits `BusinessObject<T>` or `ReadonlyObject<T>` where `T` is something other than `int`, `long`, or `byte` (e.g. `Guid`, `decimal`, `short`, `DateTime`). The C# generic constraint on the base class is `where T : struct`, which technically admits any value type — but the rest of Spiderly (audit/versioning in `ApplicationDbContext`, `FilterDTO.AdditionalFilterIdInt/Long/Byte`, Angular type mapping) only handles the three documented types. Allowing anything else would silently produce broken generated code or, worse, dropped audit rows at runtime.
+
+**Fix:** change `T` to `int`, `long`, or `byte`. If you need a public, non-enumerable identifier (UUID-style URLs for security/anti-enumeration), keep the numeric `Id` as the primary key and add a separate `Guid PublicId` property alongside it — `Guid` is a fully supported non-PK base data type.
+
+```csharp
+// ✗ Rejected by SPIDERLY018
+public class Order : BusinessObject<Guid> { }
+
+// ✓ Recommended pattern for public-facing identifiers
+public class Order : BusinessObject<long>
+{
+    public Guid PublicId { get; set; }
+}
+```
+
+## SPIDERLY019
+
+**`[WithOne]` declared on both sides of a one-to-one.**
+
+A one-to-one is declared by placing `[WithOne]` on the **dependent** (foreign-key-holding) side only — that single placement is what designates which side owns the FK. If both navigations carry `[WithOne]`, the dependent side is ambiguous.
+
+**Fix:** keep `[WithOne]` on the dependent and make the principal a plain single-valued navigation with no attribute.
+
+## SPIDERLY020
+
+**`[WithOne]` inverse navigation does not exist on the principal.**
+
+`[WithOne(nameof(Principal.InverseNav))]` names the back-navigation on the principal entity, but the named property doesn't exist (or isn't a single-valued navigation of the dependent's type).
+
+**Fix:** add `public virtual {Dependent} {InverseNav} { get; set; }` on the principal, or use the parameterless `[WithOne]` for a unidirectional one-to-one.
+
+## SPIDERLY021
+
+**`[Required]` on the principal navigation of a one-to-one is unenforceable.**
+
+A unique foreign-key index guarantees *at most one* dependent per principal — never *at least one*. "Every principal has a dependent" cannot be enforced by the schema, so `[Required]` on the principal-side navigation is meaningless.
+
+**Fix:** configure requiredness on the dependent (`[WithOne]`) side — a non-nullable FK means the dependent must have a principal. If you genuinely need "every principal has a dependent", create the dependent in the principal's `OnAfter{Entity}Insert` hook.
+
+## SPIDERLY022
+
+**Self-referential one-to-one is not supported.**
+
+A `[WithOne]` navigation whose target type is the declaring entity itself is rejected in this version.
+
+**Fix:** model it differently (e.g. a self-referential many-to-one), or split the data into two entities.
+
+## SPIDERLY023
+
+**`[ComplexManyToManyList]` junction has no additional data columns.**
+
+The junction entity named by `[ComplexManyToManyList]` holds nothing but its two foreign keys. The generated grid tells a linked row apart from an empty placeholder row by whether its data columns are filled, so a junction with no data columns has no way to express "not linked" — every row would be saved as a link.
+
+**Fix:** use a plain collection (a simple many-to-many) if the relationship carries no extra data, or add the data column the junction exists to hold.
+
+## SPIDERLY024
+
+**A Spiderly source generator faulted.**
+
+A generator threw an unexpected exception, so it contributed **no output** and everything it generates is missing from the compilation — which usually shows up as a cascade of "type or member does not exist" errors in code that references the missing output. The message names the generator, the exception type, and its message.
+
+This is a bug in Spiderly, not in your code. It is reported instead of the compiler's own `CS8785` so that the build fails loudly and names what died, rather than silently omitting generated code.
+
+**Fix:** please [open an issue](https://github.com/filiptrivan/spiderly/issues) with the entity shape that triggered it — the exception message plus the entity's attributes and property types is usually enough to reproduce.
+
+## SPIDERLY025
+
+**`[DisplayName]` on an entity requires a property path.**
+
+`[DisplayName]` means two different things depending on where it sits. On a **property** the bare form is correct — it marks that property as the entity's display value. On an **entity** it must name the path to use, because there is no single property for it to refer to.
+
+```csharp
+// Reported: bare [DisplayName] on the entity.
+[DisplayName]
+[SpiderlyEntity]
+public class ProjectTask : BusinessObject<long> { }
+
+// Correct: name the path.
+[DisplayName(nameof(Title))]
+[SpiderlyEntity]
+public class ProjectTask : BusinessObject<long>
+{
+    public string Title { get; set; } = null!;
+}
+```
+
+**Fix:** pass the property path — `[DisplayName(nameof(Name))]`, or a dotted path through a navigation such as `[DisplayName("Category.Name")]`.
+
+## SPIDERLY026
+
+**`[UITableColumn]` field does not exist.**
+
+`[UITableColumn("...")]` names a property found on neither the entity nor its generated DTO. Since the column is resolved by name at generation time, the grid would reference a field that does not exist.
+
+**Fix:** check the spelling, or update the attribute — this most often fires after a property is renamed and the attribute string is left behind.
+
+## SPIDERLY027
+
+**Generic type argument could not be resolved for a base-class property.**
+
+A property inherited from a base class is typed as that base's generic parameter `T`, and the concrete type argument could not be resolved. A generic base entity declared inside your own project is not supported.
+
+**Fix:** declare the property with a concrete type, or inherit `BusinessObject<T>` directly rather than through your own generic base.
+
+## SPIDERLY028
+
+**Nullable annotation disagrees with `[Required]`.**
+
+`[Required]` is the source of truth for a column's nullability. When your nullable annotation contradicts it, the C# type lies — and the two kinds of property lie about different things, which is why both are reported.
+
+For **navigations** the attribute decides outright: Spiderly configures `.IsRequired([Required] != null)` after `.HasForeignKey()`, so the annotation cannot move the column. What it does instead is claim non-null over a nullable foreign key, and EF then materializes `null` into a non-nullable property — a `NullReferenceException` exactly where the type promised there could not be one.
+
+For **scalars** Spiderly configures nothing and EF's own conventions decide, so which side wins depends on the direction of the disagreement. `[Required]` on a nullable-annotated property still produces `NOT NULL` (`RequiredPropertyAttributeConvention` is a DataAnnotation source and outranks the nullable-reference convention). A non-nullable annotation with **no** `[Required]` has nothing opposing `NonNullableReferencePropertyConvention`, so it silently makes the column `NOT NULL`: your next migration alters the schema, and a save that legitimately omits the value writes a default instead of `NULL`.
+
+That last case is the only one where the annotation wins, and rejecting it here is what keeps `[Required]` authoritative for scalars too. Either way the two must tell the same story.
+
+```csharp
+// Reported: no [Required], so the relationship is optional, but the annotation
+// claims the value is always there.
+[WithMany(nameof(TaskCategory.ProjectTasks))]
+public virtual TaskCategory TaskCategory { get; set; } = null!;
+
+// Reported the other way: [Required] says mandatory, the annotation says optional.
+[Required]
+public string? Name { get; set; }
+```
+
+**Fix:** make the two agree. Annotate the property nullable (`?`) if it really is optional, or add `[Required]` if it really is mandatory — the latter changes the schema, so generate and review the migration.
+
+Value types are never reported: `int` and `int?` carry their nullability in the CLR type, so there is nothing for `[Required]` to contradict. Collections are never reported either — they are initialized `= new()` and are never null.
+
+This diagnostic only fires for projects on `<Nullable>enable</Nullable>`. In a nullable-oblivious project `public virtual TaskCategory TaskCategory { get; set; }` is the *absence* of an annotation rather than a claim of non-nullability, so nothing can disagree.
+
+## SPIDERLY030
+
+**Invalid or colliding blob `KeyPrefix`.**
+
+A blob property's key prefix (the custom `KeyPrefix` where declared, the `{Entity}/{Property}` default otherwise — see [File Storage](/docs/file-storage/storage-keys#descriptive-seo-friendly-keys)) is the listing scope for save-time cleanup and staging promotion. Two properties sharing an effective prefix — or one prefix nested under another — would list and delete each other's stored objects, so the model is rejected at build time.
+
+A custom prefix is also rejected when it cannot work as a storage key: whitespace or non-ASCII characters (they percent-encode in the public URL), a leading, trailing or doubled slash (an empty path segment changes the depth cleanup lists by), or a segment equal to the reserved `_tmp` staging marker (permanent blobs under it read as not-yet-promoted uploads). Uppercase letters and underscores are **not** rejected — they are legal keys everywhere Spiderly stores blobs, and are reported as [SPIDERLY031](#spiderly031) instead.
+
+```csharp
+// Reported: two properties claim the same prefix.
+public class ProductMedia : BusinessObject<long>
+{
+    [S3PublicStorage(KeyPrefix = "products")]
+    public string Url { get; set; }
+}
+
+public class Catalog : BusinessObject<int>
+{
+    [S3PublicStorage(KeyPrefix = "products")] // collides with ProductMedia.Url
+    public string File { get; set; }
+}
+```
+
+**Fix:** give every blob property a distinct, non-nested prefix (`"products"` and `"product-thumbs"` are fine together; `"products"` and `"products/thumbs"` are not).
+
+## SPIDERLY031
+
+**Blob `KeyPrefix` departs from the lowercase kebab-case convention.**
+
+The prefix works, but it contains uppercase letters or underscores while the rest of the key — the slugified file segment — is lowercase kebab-case, so a mixed convention reads as a mistake in a public URL.
+
+This is a **warning, deliberately**. Both forms are valid keys in every storage provider Spiderly targets, so if your prefix has to match an existing bucket layout, suppress it and keep the real guard armed:
+
+```xml
+<PropertyGroup>
+  <NoWarn>$(NoWarn);SPIDERLY031</NoWarn>
+</PropertyGroup>
+```
+
+That is the whole reason this is a separate id from [SPIDERLY030](#spiderly030): suppressing a naming preference must not also switch off the check that stops one property deleting another property's blobs.
+
+## SPIDERLY033
+
+**The Angular client cannot read the controller's `[Route]` template.**
+
+The generated Angular client builds each controller's URL from its class-level `[Route]` template (see [The Angular client reads the controller's `[Route]`](/docs/backend-customization/controllers#the-angular-client-reads-the-controllers-route)). It reads a template of this form: `api/` or `/api/`, then one or more segments, then `/[action]`. A segment is literal text or `[controller]`. The `[Route]` must have no other argument. For any other template, the client calls the class-name URL. The backend may not serve that URL, so the call fails with 404 at run time. This warning names the controller at build time.
+
+```csharp
+// Reported: a route value, a named argument, no [action], or no leading api.
+[Route("/api/Order/{id}/[action]")]
+[Route("/api/Order/[action]", Name = "orders")]
+[Route("/api/Order")]
+[Route("/v2/Order/[action]")]
+```
+
+**Fix:** change the template to a form the client reads, or mark the controller with `[UIDoNotGenerate]` and write its client by hand.

@@ -1,6 +1,5 @@
 // global
 import AnimationContainer from './global/animation-container';
-import { Icons } from './global/icons';
 import { SectionContainer } from './global/section-container';
 // navigation
 import Footer from './navigation/footer';
@@ -12,4 +11,4 @@ import Providers from './providers/providers';
 // ui
 import Glow from './ui/glow';
 
-export { AnimationContainer, Footer, Glow, Icons, Navbar, Providers, SectionContainer };
+export { AnimationContainer, Footer, Glow, Navbar, Providers, SectionContainer };
