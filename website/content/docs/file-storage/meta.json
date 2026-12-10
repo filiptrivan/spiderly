@@ -1,0 +1,10 @@
+{
+  "title": "File Storage",
+  "pages": [
+    "configuration",
+    "upload-pipeline",
+    "displaying-files",
+    "storage-keys",
+    "lifecycle-and-cleanup"
+  ]
+}

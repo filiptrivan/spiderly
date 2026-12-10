@@ -1,0 +1,157 @@
+---
+title: Add New Entity
+description: Learn how to create a new entity in your project, including adding it to the backend, updating the database, and generating the corresponding frontend code.
+---
+
+## Overview
+
+The EF Core entity and its attributes form the foundation of everything in Spiderly. All other components are built and generated based on these entities.
+
+In this step-by-step guide, you'll learn how to create a new entity in your project using the Spiderly CLI, which automates the entire process including backend entity creation, frontend page generation, routing, and navigation menu setup.
+
+## Add New Entity
+
+Run the following command from the root of your application:
+
+```bash
+spiderly add-new-entity
+```
+
+Or, if you want to generate a data view instead of a table for the list page:
+
+```bash
+spiderly add-new-entity --data-view
+```
+
+The CLI will prompt you to enter the entity name in PascalCase (e.g., `YourEntityName`).
+
+This command will automatically generate:
+
+1. **Backend Entity**:
+   - `Backend\YourAppName.Business\Entities\YourEntityName.cs`
+
+2. **List Page**:
+   - `Frontend\src\app\pages\your-entity-name\your-entity-name-list.component.ts`
+   - `Frontend\src\app\pages\your-entity-name\your-entity-name-list.component.html`
+
+3. **Details Page**:
+   - `Frontend\src\app\pages\your-entity-name\your-entity-name-details.component.ts`
+   - `Frontend\src\app\pages\your-entity-name\your-entity-name-details.component.html`
+
+4. **Routes** in `Frontend\src\app\app.routes.ts`
+
+5. **Menu Item** in `Frontend\src\app\business\layout\layout.component.ts`
+
+## Customize the Entity
+
+After generation, open the entity file at `Backend\YourAppName.Business\Entities\YourEntityName.cs` and customize it according to your needs.
+
+The entity class inherits from `BusinessObject<ID>` which supports create, read, update and delete operations. If you need a read-only entity that does not support create, update, or delete operations from the UI, change the base class to `ReadonlyObject<ID>`.
+
+### Optimistic concurrency
+
+Every `BusinessObject<ID>` carries a `[ConcurrencyCheck]` `Version` column that gives you optimistic concurrency for free — `ReadonlyObject<ID>` has none. Spiderly manages it end to end, so you never set or increment it yourself:
+
+- On insert, `Version` is set to `1`; on every update it is incremented inside `SaveChanges`, unless the update changes only [system columns](#system-columns).
+- The value round-trips to the client on the entity's DTO, so the client always holds the version it last read.
+- On update, the generated `Save{Entity}` reloads the row and compares the stored `Version` against the one the client sent back. If they differ, the write is rejected with a localized `ConcurrencyException`.
+
+This means two users editing the same record can't silently overwrite each other — the second save fails loudly instead of clobbering the first. No per-entity configuration is required. (The check runs on update only: deletes use a bulk `ExecuteDeleteAsync` and are not version-guarded, and inserts have no version to race — guard duplicate creation with a unique index instead.)
+
+#### System columns
+
+Some columns only backend code writes, and no person reads them to decide. Examples are a "last synced at" time and a queue time. A background job may write such a column often. Each write raises `Version`, so each open form on the row becomes stale. To stop this, put `[SystemColumn]` on the property:
+
+```csharp
+public class Subscription : BusinessObject<long>
+{
+    public string PlanName { get; set; }
+
+    [SystemColumn] // a sync job sets it on each read of the billing provider
+    public DateTime? LastSyncedAt { get; set; }
+}
+```
+
+- A save that changes only marked properties writes the row. It keeps `Version` and `ModifiedAt`.
+- A save that also changes an unmarked property raises `Version` and sets `ModifiedAt`, as usual.
+- A save that changes `Version` itself also raises it. An example is a guard that sets `Version`'s `OriginalValue` or `IsModified`.
+- `SaveChanges` still checks `Version` on a marked write. A person can save the row after the job reads it. Then the job's write fails with a `DbUpdateConcurrencyException`.
+- The generated `Save{Entity}` never writes a marked property, as with `[ReadOnly]`. A form that holds an old value cannot write it back.
+
+Never mark a column that a person acts on, such as a status or an amount. A change to it must raise `Version`, or a stale form can overwrite it with no error. Give each marked column one writer. Two writers of one marked column can overwrite each other, and no check finds it. Hibernate's `@OptimisticLock(excluded = true)` follows the same rule.
+
+### Audit timestamps
+
+Every `BusinessObject<ID>` also carries `CreatedAt` and `ModifiedAt` columns that Spiderly stamps inside `SaveChanges` — `ReadonlyObject<ID>` has neither.
+
+- On insert both are set to the current UTC time; on every update (except one of only [system columns](#system-columns)) `ModifiedAt` is refreshed while `CreatedAt` is left untouched (it is immutable after creation). The time comes from the app's `TimeProvider`, so a test can fix it (see [Controlling the clock](/docs/backend-customization/transactions-exceptions-and-clock#controlling-the-clock)).
+- In normal CRUD you never assign them by hand — the generated save path owns them.
+- **One exception, for imports and migrations:** set `CreatedAt` explicitly before inserting a new row and Spiderly preserves your value — it stamps `CreatedAt` only when left at its default. This lets a bulk import keep each row's real creation date from the source system. `ModifiedAt` is always stamped with the write time, so it reflects when the row entered _this_ database.
+
+### Example of a customized entity:
+
+```csharp
+namespace YourAppName.Business.Entities
+{
+    [SpiderlyEntity]
+    [DoNotAuthorize]
+    public class YourEntityName : BusinessObject<long>
+    {
+        [StringLength(75, MinimumLength = 1)]
+        [Required]
+        public string Name { get; set; }
+
+        [UIControlType(nameof(UIControlTypeCodes.TextArea))]
+        [StringLength(500, MinimumLength = 1)]
+        public string Description { get; set; }
+    }
+}
+```
+
+The `[SpiderlyEntity]` attribute is **required** — source generators only enroll classes that carry it. The CLI adds it for you; on hand-created entities, add it yourself. Hand-written DTOs use `[SpiderlyDTO]`. Generated DTOs (`{Entity}DTO`, `{Entity}SaveBodyDTO`, `{Entity}MainUIFormDTO`) are emitted by Spiderly and need no marker.
+
+### Generated DTO Nullability
+
+`[Required]` decides it for **reference types only**:
+
+| Entity property           | Generated DTO property                                       |
+| ------------------------- | ------------------------------------------------------------ |
+| `[Required] string Name`  | `string Name { get; set; } = null!;`                          |
+| `string Slug`             | `string? Slug` (plain `string` if your app is nullable-oblivious) |
+| `[Required] int Quantity` | `int? Quantity` — value types stay nullable, see below         |
+| `int Stock`               | `int? Stock`                                                   |
+| any navigation            | `long? CategoryId` + `string? CategoryDisplayName`             |
+| any collection            | unchanged, with `= new()`                                      |
+
+<Callout>
+  **Value types stay nullable even under `[Required]`, and that is deliberate.** A generated
+  `{Entity}DTO` serves four roles at once: response shape, request shape, the Angular form model (an
+  empty numeric input posts `null`), and the sparse placeholder carrier for
+  `[ComplexManyToManyList]` grids, where an all-null row *is* the "no record" sentinel. The last two
+  need `null` to be representable, and `int` cannot hold it. Reference types are safe to tighten
+  because a non-nullable `string` still accepts `null` at runtime — `= null!` is an assertion for the
+  compiler and for you, not a runtime constraint.
+</Callout>
+
+These annotations do not reach your OpenAPI document unless you opt in:
+
+```csharp
+spiderly.AddSwagger(options => options.SupportNonNullableReferenceTypes());
+```
+
+Spiderly does not turn this on for you, because it narrows your published contract — members become `required` and non-nullable, which regenerates every consumer's typed client. Treat it as its own deploy, coordinated with those consumers. Apps created by `spiderly init` have it already, since a brand-new app has no consumers to coordinate with. It is also a no-op until your app is on `<Nullable>enable</Nullable>`.
+
+`AddSwagger`'s callback runs after Spiderly's own defaults, and is the seam for any other `SwaggerGenOptions` setting you need — security definitions, schema filters, and so on.
+
+## Database Table Naming
+
+Spiderly creates database tables with the **exact same name** as your entity class — singular, PascalCase. For example, a `YourEntityName` class produces a `"YourEntityName"` table, not `"YourEntityNames"`.
+
+## Add Your Entity to the Database
+
+Open a terminal in the `Backend` folder and run the following commands to create and apply a migration:
+
+```bash
+spiderly add-migration YourMigrationName
+spiderly update-database
+```

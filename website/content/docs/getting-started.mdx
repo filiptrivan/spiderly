@@ -1,0 +1,91 @@
+---
+title: Getting Started With Spiderly
+description: Follow this quick start guide to see which prerequisites you need to install and how to initialize your Spiderly app.
+---
+
+## Install Prerequisites
+
+Before getting started with Spiderly, make sure you have the following prerequisites installed:
+
+- [Visual Studio Code](https://code.visualstudio.com/download)
+- [.NET 10.0](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+- [Docker](https://www.docker.com/get-started/) (recommended) or a direct [PostgreSQL](https://www.postgresql.org/download/)/[SQL Server](https://www.microsoft.com/en-us/sql-server/sql-server-downloads) installation — the CLI can start a database container automatically if Docker is available; see [Database Providers](/docs/database-providers) for guidance on choosing
+- [Node.js](https://nodejs.org/en/download/) — npm comes bundled with Node.js. You can also use [pnpm](https://pnpm.io/installation), [yarn](https://yarnpkg.com/getting-started/install), or [bun](https://bun.sh/docs/installation) via the `--pm` flag
+- [C# Dev Kit](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csdevkit)
+- Run the Spiderly CLI installation command from any terminal location:
+  ```bash
+  dotnet tool install -g Spiderly.CLI
+  ```
+
+## Supported Angular Version
+
+Spiderly uses [Semantic Versioning](https://semver.org/). A new Spiderly major version marks a breaking change in Spiderly. From Spiderly 20, the major version does not follow the Angular major version.
+
+| Spiderly | Angular            |
+| -------- | ------------------ |
+| 19       | 19 (19.2 or later) |
+| 20       | 19 (19.2 or later) |
+
+To upgrade from 19, read [Upgrading to 20.0](/docs/upgrading-to-20).
+
+## Initialize the App
+
+Open a terminal in the folder **where you want your app to be created** and run:
+
+```bash
+spiderly init
+```
+
+This will create a new folder with your app name containing the full Spiderly project structure.
+
+### Non-Interactive Mode
+
+For AI agents or CI pipelines, use flags to skip all interactive prompts:
+
+```bash
+spiderly init --name MyApp --db postgresql
+```
+
+With a specific package manager:
+
+```bash
+spiderly init --name MyApp --db postgresql --pm pnpm
+```
+
+With a custom database connection string:
+
+```bash
+spiderly init --name MyApp --db postgresql --db-connection-string "Host=localhost;Port=5432;Database=myapp;Username=postgres;Password=secret"
+```
+
+To skip database setup entirely:
+
+```bash
+spiderly init --name MyApp --db skip
+```
+
+When `--db postgresql` or `--db sqlserver` is specified in non-interactive mode and no running database is found, the CLI will automatically start one via Docker if Docker is available.
+
+## Open the Project
+
+Navigate into your newly created app folder and open it in VS Code:
+
+```bash
+cd your-app-name
+```
+
+```bash
+code .
+```
+
+<Callout>
+  If the `code .` command doesn’t work, open your newly created app folder manually in VS Code.
+</Callout>
+
+## Start the App
+
+Press `F5` to start the app.
+
+## Register the User
+
+Use the UI of your generated app to register a new user via email.

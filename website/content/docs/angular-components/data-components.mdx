@@ -1,0 +1,410 @@
+---
+title: Data Components
+description: Reference for Spiderly's data table and data view components — paginated lists with filtering, sorting, selection, and Excel export.
+---
+
+## Overview
+
+Spiderly provides two components for displaying entity lists:
+
+- **SpiderlyDataTable** — paginated table with server-side filtering, sorting, row selection, and Excel export.
+- **SpiderlyDataView** — card-based list with filtering, useful for visual layouts.
+
+Both support lazy loading (server-side pagination) and work with the generated API service methods.
+
+## SpiderlyDataTable
+
+Selector: `spiderly-data-table`
+
+Advanced paginated table with server-side filtering, sorting, selection, inline editing, and Excel export.
+
+### Key Inputs
+
+| Input                                 | Type                                      | Default             | Description                                                                                                                                                                       |
+| ------------------------------------- | ----------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cols`                                | `Column[]`                                | —                   | Column definitions (see [Column Configuration](#column-configuration))                                                                                                            |
+| `filters`                             | `FilterSource`                            | —                   | The page's filter store — the table's whole filter surface (see [Filtering](#filtering--the-filter-store-and-chip-bar)). Read once at init                                        |
+| `views`                               | `TableView[]`                             | —                   | Saved filter presets rendered as tabs above the filter bar, each with an optional `count` badge and its own `columns`                                                             |
+| `getPaginatedListObservableMethod`    | `(filter) => Observable<PaginatedResult>` | —                   | Server fetch method for lazy loading                                                                                                                                              |
+| `exportListToExcelObservableMethod`   | `(filter) => Observable<any>`             | —                   | Method called on "Export to Excel"                                                                                                                                                |
+| `deleteItemFromTableObservableMethod` | `(id) => Observable<any>`                 | —                   | Method called when a row is deleted                                                                                                                                               |
+| `deleteListFromTableObservableMethod` | `(ids) => Observable<any>`                | —                   | Method called when selected rows are bulk-deleted. When provided, `selectionMode` is auto-set to `'multiple'` and checkboxes appear on each row.                                  |
+| `rows`                                | `number`                                  | config default      | Page size                                                                                                                                                                         |
+| `rowsPerPageOptions`                  | `number[]`                                | `[10, 25, 50, 100]` | Page-size choices in the paginator dropdown. A custom `rows` value is merged in automatically; the user's pick persists with the table state                                      |
+| `selectionMode`                       | `'single' \| 'multiple'`                  | —                   | Row selection mode                                                                                                                                                                |
+| `readonly`                            | `boolean`                                 | `false`             | Hides all action buttons                                                                                                                                                          |
+| `hasLazyLoad`                         | `boolean`                                 | `true`              | `true` = server-side; `false` = client-side                                                                                                                                       |
+| `items`                               | `any[]`                                   | —                   | Data rows (only when `hasLazyLoad` is `false`)                                                                                                                                    |
+| `showAddButton`                       | `boolean`                                 | `true`              | Show the "Add" button                                                                                                                                                             |
+| `showExportToExcelButton`             | `boolean`                                 | `true`              | Show the "Export" button                                                                                                                                                          |
+| `showReloadTableButton`               | `boolean`                                 | `false`             | Show the reload-table button                                                                                                                                                      |
+| `showPaginator`                       | `boolean`                                 | `true`              | Show the paginator. Pass only when `hasLazyLoad` is `false`                                                                                                                       |
+| `showCardWrapper`                     | `boolean`                                 | `false`             | Wrap the table in a card container                                                                                                                                                |
+| `navigateOnRowClick`                  | `boolean`                                 | `false`             | Clicking a row navigates to details (using `idField`). Interactive cells — checkboxes, action icons, editable and `onCellClick` cells — keep their click and never navigate       |
+| `additionalFilterIdLong`              | `number`                                  | —                   | Extra filter ID appended to every request                                                                                                                                         |
+| `defaultSortField`                    | `string`                                  | —                   | Sort applied while the user has no sort of their own — shows as a normal header arrow; persisted user sort wins; un-sorting (tri-state header click, the sort menu's reset row) returns to it, and views without a sort of their own fall back to it |
+| `defaultSortOrder`                    | `1 \| -1`                                 | `1`                 | Direction for `defaultSortField`                                                                                                                                                  |
+
+### Key Outputs
+
+| Output                  | Payload         | Description                                           |
+| ----------------------- | --------------- | ----------------------------------------------------- |
+| `onLazyLoad`            | `Filter`        | Fires on every table load (sort, filter, page change) |
+| `onTotalRecordsChange`  | `number`        | Fires when the total record count changes             |
+| `onRowSelect`           | `RowClickEvent` | Fires when a row is selected                          |
+| `onRowUnselect`         | `RowClickEvent` | Fires when a row is deselected                        |
+| `onIsAllSelectedChange` | `AllClickEvent` | Fires when the "select all" checkbox changes          |
+
+### Example
+
+```typescript
+import { Component, OnInit } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
+import {
+  Column,
+  createFilterStore,
+  dateFilter,
+  numberFilter,
+  SpiderlyDataTableComponent,
+  textFilter,
+} from 'spiderly';
+import { ApiService } from 'src/app/business/services/api/api.service';
+
+function createProductFilters(t: (key: string) => string) {
+  return createFilterStore({
+    name: textFilter({ label: t('Name') }),
+    price: numberFilter({ label: t('Price') }),
+    createdAt: dateFilter({ label: t('CreatedAt') }),
+  });
+}
+
+@Component({
+  selector: 'product-list',
+  templateUrl: './product-list.component.html',
+  imports: [SpiderlyDataTableComponent],
+})
+export class ProductListComponent implements OnInit {
+  cols: Column[];
+  filters: ReturnType<typeof createProductFilters>;
+
+  getProductTableDataObservableMethod = this.apiService.getProductPaginatedList;
+  exportProductListToExcelObservableMethod = this.apiService.exportProductListToExcel;
+  deleteProductObservableMethod = this.apiService.deleteProduct;
+  deleteProductListObservableMethod = this.apiService.deleteProductList;
+
+  constructor(
+    private apiService: ApiService,
+    private translocoService: TranslocoService,
+  ) {}
+
+  ngOnInit() {
+    this.filters = createProductFilters((key) => this.translocoService.translate(key));
+    this.cols = [
+      { name: this.translocoService.translate('Name'), field: 'name', filterType: 'text' },
+      { name: this.translocoService.translate('Price'), field: 'price', filterType: 'numeric' },
+      {
+        name: this.translocoService.translate('CreatedAt'),
+        field: 'createdAt',
+        filterType: 'date',
+      },
+    ];
+  }
+}
+```
+
+```html
+<spiderly-data-table
+  [cols]="cols"
+  [filters]="filters"
+  [getPaginatedListObservableMethod]="getProductTableDataObservableMethod"
+  [exportListToExcelObservableMethod]="exportProductListToExcelObservableMethod"
+  [deleteItemFromTableObservableMethod]="deleteProductObservableMethod"
+  [deleteListFromTableObservableMethod]="deleteProductListObservableMethod"
+></spiderly-data-table>
+```
+
+## Column Configuration
+
+Columns are defined using the `Column` class. Each column maps to a data field and can have filtering, sorting, and custom actions.
+
+The table lays its columns out from these declarations rather than from the rows on screen (`table-layout: fixed`), so a column keeps its width across paging, searching and filtering. Declared widths behave as ratios: the table shares surplus space in proportion to them, and a table whose columns need more room than its container gets scrolls horizontally instead of crushing them. Because a column no longer widens to fit its text, the default cell clamps to one line with an ellipsis; a column rendering its own cell template clamps its own lines.
+
+| Property                      | Type                                                                    | Description                                                                                                                                                         |
+| ----------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                        | `string`                                                                | Column header label                                                                                                                                                 |
+| `field`                       | `string`                                                                | Data field name (key from the DTO)                                                                                                                                  |
+| `filterType`                  | `'text' \| 'date' \| 'multiselect' \| 'boolean' \| 'numeric' \| 'blob'` | The column's value shape — drives cell rendering, alignment and the default width                                                                                   |
+| `filterId`                    | `string`                                                                | Id of the filter in the table's store this column stands for; needed only when it differs from `field` (see [Filtering](#filtering--the-filter-store-and-chip-bar)) |
+| `width`                       | `string`                                                                | CSS length fixing the column's width, overriding the per-`filterType` default (e.g. `'8rem'`)                                                                       |
+| `dropdownOrMultiselectValues` | `PrimengOption[]`                                                       | Options a `multiselect` column maps its cell values through (id → label)                                                                                            |
+| `editable`                    | `boolean`                                                               | Enable inline editing for this column                                                                                                                               |
+| `showTime`                    | `boolean`                                                               | For date columns: show time portion                                                                                                                                 |
+| `decimalPlaces`               | `number`                                                                | For numeric columns: decimal formatting                                                                                                                             |
+| `triState`                    | `boolean`                                                               | For boolean columns: show null as an empty cell, not "No". Leave it off a checkbox, whose null means false                                                          |
+| `actions`                     | `Action[]`                                                              | Row action buttons (see [Actions](#actions))                                                                                                                        |
+| `visible`                     | `boolean`                                                               | Whether the column is initially rendered (default `true`; see [Column chooser](#column-chooser))                                                                    |
+| `lockVisible`                 | `boolean`                                                               | Pin the column — always rendered, shown checked and disabled in the chooser                                                                                         |
+| `onCellClick`                 | `(e: CellClickEvent) => void`                                           | Per-cell click handler (see [Cell click](#cell-click))                                                                                                              |
+
+### Filtering — the filter store and chip bar
+
+The table's whole filter surface is a **store the page owns** and hands to `[filters]`; a table given none has no filtering. Declare it with `createFilterStore` and one factory per filter — `textFilter`, `numberFilter` (accepts `options` for a pick-list), `booleanFilter`, `dateFilter` — as in the [example](#example) above. The table renders it as a **chip bar** above the header: one chip per applied filter, a **sort menu** (the "Sorted by" chip opens a popover of every sortable column — hidden ones included — with a reset-to-default row while the ordering differs from the default), the result count, a searchable **+ Filter** menu of every declared filter, and **Clear filters**, which clears only the filters — the sort is untouched.
+
+- **Filter ids are backend property names** — they go straight into the paginated request — so they normally repeat the column's `field`. A column whose filter id differs links to it with `Column.filterId`; columns never declare filters themselves.
+- **Filters live independently of columns.** A filter with no column, or a hidden one, is still offered and still narrows the grid — hiding a column keeps its filter and sort, because the chips are where both stay visible.
+- `operators` on a factory narrows what the editor offers (the first entry becomes the default; each kind's full list mirrors what the generated backend implements). `offered: false` keeps a filter out of **+ Filter** when a dedicated control on the page drives it through `filters.get(id)`.
+- Late-arriving option lists (an async lookup) go in through `store.setOptions(id, options)`; programmatic writes through `store.setAndCommit(id, { operator, value })`.
+- Applied filters persist per table under `` `${stateKey}:filters` `` in the `stateStorage` storage; a custom editor control for one filter is a projected `<ng-template spiderlyFilterTemplate="filterId" let-f>`.
+
+**Views** (`[views]`) are saved filter presets rendered as tabs: each view's `apply` receives the cleared store and writes with `setAndCommit`; a view that depends on _now_ (e.g. "received today") declares `transient: true` so selecting it re-derives instead of restoring a stale answer. A view whose question includes an ordering (e.g. "oldest shipped first") declares it as `sort: [{ field: 'statusChangedAt', order: 1 }]` — selecting the view applies it, and un-sorting returns to it instead of the table default. A view is a complete state, sort included: switching tabs never carries the previous tab's ordering along — a view with no declared sort falls back to the table's `defaultSortField`, or to unsorted when there is none. Column layout and the user's own sort persist per view.
+
+A view's tab can show a **count**: `count: 12` renders a badge beside the label (`null` or absent shows none, `0` shows one). The table never computes it — run your own count query beside each list load and rebuild `[views]` with the fresh numbers, keeping each view's `id` stable. The rebuild neither re-enters the active view nor sends a request, and the focused tab keeps focus.
+
+For a count that honors the filters the user saved on each view, send each view's **filter payload** with your count query: the table's `viewFilterPayload(viewId)` returns the `filters` that view's own list request carries, so the count equals the rows that tab lists (on screen for the active view, after a click for the others). The active view answers with the live filters; any other view with what a click would enter: its saved filters, else its `apply` (always `apply` for a transient view). It switches nothing and sends no request. `apply` runs on a scratch store for this, so it should write only into the store it receives. It returns `{}` on a table without `[filters]` and `null` for an id not in `[views]` yet. Call it beside each list load; a non-static `@ViewChild` is still unresolved during the first one, so hand the table in from a template reference:
+
+```html
+<spiderly-data-table
+  #table
+  [views]="views"
+  (onLazyLoad)="refreshCounts(table)"
+  ...
+></spiderly-data-table>
+```
+
+```typescript
+refreshCounts(table: SpiderlyDataTableComponent): void {
+  const filtersByView: Record<string, Record<string, FilterRule[]>> = {};
+  for (const view of this.views) {
+    const filters = table.viewFilterPayload(view.id);
+    if (filters) filtersByView[view.id] = filters; // null: the table does not hold this view yet
+  }
+  // send filtersByView with your count query, then rebuild [views] with the counts
+}
+```
+
+A view can also declare its **columns**, as a field → visible map that names only what the view changes: `columns: { why: true, assignedLocation: false }` shows `why` and hides `assignedLocation` in that view only, and every column it does not name keeps its `visible`. Visibility resolves per column as the user's own choice in that view ?? the view's `columns` ?? the column's `visible`; the user's choice is stored only where it differs from the view's declaration, _Reset to default_ returns to that declaration, and `lockVisible` columns always show. To swap one column for another, declare them next to each other in `cols` (the swapped-in one `visible: false`) and the view's column takes the other's place. The second type parameter of `TableView` types the field names:
+
+```typescript
+views: TableView<OrderFilters, Order>[] = [
+  { id: 'all', label: 'All' },
+  { id: 'late', label: 'Late goods', count: 3, columns: { why: true, assignedLocation: false } },
+];
+
+// after each list load
+this.views = this.views.map((view) => ({ ...view, count: counts[view.id] }));
+```
+
+### Column chooser
+
+Lazy-loaded tables render a **Columns** toolbar button that opens a checkbox list of all data columns, letting the user show or hide each one. Declare rarely-needed columns with `visible: false` so they are available in the chooser without cluttering the default view:
+
+```typescript
+{ name: this.translocoService.translate('CreatedAt'), field: 'createdAt', filterType: 'date', visible: false },
+```
+
+Behavior notes:
+
+- **Hiding a column keeps its filter and sort** — both stay visible on the chip bar, so nothing narrows the data invisibly.
+- **Choices persist per table** in `localStorage` under `` `${stateKey}:columns` `` — deliberately durable even when `stateStorage` is `'session'`, since a column layout is a preference while filters are a transient working set. Only explicit user toggles are stored, so changing a column's declared default later flows through to users who never touched it.
+- **Guards:** `lockVisible` columns can't be toggled, and the last visible data column can't be hidden. _Reset to default_ in the chooser restores the declared configuration.
+
+### Actions
+
+Use the `Action` class to add buttons to each row:
+
+```typescript
+{
+  actions: [
+    { field: 'Details', icon: 'pi pi-pencil' },
+    { field: 'Delete', icon: 'pi pi-trash' },
+    { field: 'custom', name: 'Preview', icon: 'pi pi-eye', onClick: (e) => this.preview(e.id) },
+  ],
+}
+```
+
+Built-in `field` values:
+
+- `'Details'` — navigates to the detail page
+- `'Delete'` — opens a confirmation dialog and calls `deleteItemFromTableObservableMethod`
+- Any other value — triggers the `onClick` callback
+
+#### Action click payload
+
+The `onClick` callback receives an `ActionClickEvent` carrying everything you need to react to the click — including the clicked element, so you can anchor an overlay or popover to it:
+
+| Property        | Type          | Description                                                    |
+| --------------- | ------------- | -------------------------------------------------------------- |
+| `id`            | `number`      | The clicked row's id                                           |
+| `row`           | `any`         | The full row object the action belongs to                      |
+| `element`       | `HTMLElement` | The clicked action element — use as the popover/overlay anchor |
+| `originalEvent` | `MouseEvent`  | The original DOM click event                                   |
+
+For example, to open a PrimeNG popover anchored to the clicked action:
+
+```typescript
+{
+  field: 'preview', name: 'Preview', icon: 'pi pi-eye',
+  onClick: (e) => {
+    this.selectedRow = e.row;
+    this.previewPopover.show(e.originalEvent, e.element);
+  },
+}
+```
+
+### Cell click
+
+Set a column's `onCellClick` to react to clicks on the cell **value** (as opposed to an action icon) — the mirror of [`Action.onClick`](#action-click-payload), but for plain value cells. Only columns that define it become clickable (they get a cursor + hover affordance), and the click stops propagation so it does not also trigger `navigateOnRowClick`. It is not applied to editable cells.
+
+```typescript
+{
+  field: 'total', name: 'Total', filterType: 'numeric',
+  onCellClick: (e) => {
+    this.selectedRow = e.row;
+    this.itemsPopover.show(e.originalEvent, e.element);
+  },
+}
+```
+
+#### Cell click payload
+
+The `onCellClick` callback receives a `CellClickEvent`:
+
+| Property        | Type          | Description                                            |
+| --------------- | ------------- | ------------------------------------------------------ |
+| `id`            | `number`      | The clicked row's id (`row[idField]`)                  |
+| `field`         | `string`      | The clicked column's `field`                           |
+| `row`           | `any`         | The full row object                                    |
+| `value`         | `any`         | The cell's raw value (`row[field]`)                    |
+| `displayValue`  | `string`      | The formatted text shown in the cell                   |
+| `element`       | `HTMLElement` | The clicked `<td>` — use as the popover/overlay anchor |
+| `originalEvent` | `MouseEvent`  | The original DOM click event                           |
+
+`element` is captured at click time on purpose: anchor overlays with it rather than `originalEvent.currentTarget`, which the DOM resets to `null` once dispatch ends — so it would already be null inside an async handler that opens the popover after a fetch.
+
+## Row Selection
+
+Set `selectionMode="multiple"` (or provide `deleteListFromTableObservableMethod`, which enables it automatically) to render a checkbox column. Clicking a checkbox only toggles the selection: on a `navigateOnRowClick` table it never navigates, and neither do action icons, editable cells or `onCellClick` cells.
+
+### Shift+click range selection
+
+Click one checkbox, hold **Shift**, and click another: every row between them receives the state of the checkbox you clicked. Shift+checking selects the whole range; shift+unchecking clears it, which undoes an overshoot without clicking row by row.
+
+The range anchor is the last checkbox you clicked, and a range only ever spans rows visible on the current page: if the anchor is no longer among them, the shift+click falls back to a plain toggle. A client-side sort that keeps both rows on screen ranges over the new visual order, which is the order you are looking at. Rows already in the target state are skipped, and every actual change emits `onRowSelect`/`onRowUnselect` exactly as a single click would.
+
+## SpiderlyDataView
+
+Selector: `spiderly-data-view`
+
+Card-based paginated list with custom rendering and filtering. Use this when you want a visual layout instead of a table.
+
+### Key Inputs
+
+| Input                              | Type                                      | Default | Description                                      |
+| ---------------------------------- | ----------------------------------------- | ------- | ------------------------------------------------ |
+| `filters`                          | `DataViewFilter[]`                        | `[]`    | Filter definitions displayed above the card list |
+| `getPaginatedListObservableMethod` | `(filter) => Observable<PaginatedResult>` | —       | Server fetch method                              |
+| `rows`                             | `number`                                  | `10`    | Page size                                        |
+| `items`                            | `any[]`                                   | —       | Data items (only for non-lazy mode)              |
+
+### Key Outputs
+
+| Output       | Payload  | Description                                           |
+| ------------ | -------- | ----------------------------------------------------- |
+| `onLazyLoad` | `Filter` | Fires on every lazy load (page change, filter change) |
+
+### Content Projection
+
+Render each card using an `ng-template` with the `#cardBody` reference:
+
+```html
+<spiderly-data-view
+  [getPaginatedListObservableMethod]="getProductListObservableMethod"
+  [filters]="filters"
+>
+  <ng-template #cardBody [templateType]="templateType" let-item let-index="index">
+    <div class="p-4 border rounded">
+      <h3>{{item.name}}</h3>
+      <p>{{item.price | currency}}</p>
+    </div>
+  </ng-template>
+</spiderly-data-view>
+```
+
+The template context provides `item` (the data object) and `index` (row index).
+
+### Example
+
+```typescript
+import { Component, OnInit } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
+import { ApiService } from 'src/app/business/services/api/api.service';
+import {
+  DataViewFilter,
+  DataViewCardBody,
+  SpiderlyControlsModule,
+  SpiderlyDataViewComponent,
+  SpiderlyTemplateTypeDirective,
+} from 'spiderly';
+
+@Component({
+  selector: 'product-data-view',
+  templateUrl: './product-data-view.component.html',
+  imports: [SpiderlyTemplateTypeDirective, SpiderlyDataViewComponent, SpiderlyControlsModule],
+})
+export class ProductDataViewComponent implements OnInit {
+  templateType?: DataViewCardBody<Product>;
+  filters: DataViewFilter<Product>[];
+
+  getProductListObservableMethod = this.apiService.getProductPaginatedList;
+
+  constructor(
+    private apiService: ApiService,
+    private translocoService: TranslocoService,
+  ) {}
+
+  ngOnInit() {
+    this.filters = [
+      { label: this.translocoService.translate('Name'), type: 'text', field: 'name' },
+      {
+        label: this.translocoService.translate('Price'),
+        type: 'numeric',
+        field: 'price',
+        showMatchModes: true,
+      },
+      {
+        label: this.translocoService.translate('CreatedAt'),
+        type: 'date',
+        field: 'createdAt',
+        showMatchModes: true,
+      },
+    ];
+  }
+}
+```
+
+<Callout>
+  For a quick-start version of this example, see the [Frontend
+  Customization](/docs/frontend-customization#using-the-spiderly-data-view-component) guide.
+</Callout>
+
+## DataViewFilter
+
+| Property                      | Type                                                          | Description                                           |
+| ----------------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
+| `label`                       | `string`                                                      | Filter label displayed above the input                |
+| `field`                       | `string`                                                      | Data field to filter on                               |
+| `filterField`                 | `string`                                                      | Alternate field for filtering                         |
+| `type`                        | `'text' \| 'date' \| 'multiselect' \| 'boolean' \| 'numeric'` | Filter input type                                     |
+| `showMatchModes`              | `boolean`                                                     | Show match mode dropdown (e.g., equals, greater than) |
+| `matchModes`                  | `MatchModeCodes[]`                                            | Narrows the offered match modes; first is the default |
+| `dropdownOrMultiselectValues` | `PrimengOption[]`                                             | Options for multiselect/dropdown filters              |
+
+### Filter Type Behavior
+
+| Type          | Match Modes                     | Description                       |
+| ------------- | ------------------------------- | --------------------------------- |
+| `text`        | Contains                        | Text search (contains by default) |
+| `numeric`     | Equals, Greater Than, Less Than | Number comparison                 |
+| `date`        | Equals, Greater Than, Less Than | Date comparison                   |
+| `boolean`     | Equals                          | True/false selection              |
+| `multiselect` | In                              | Multi-value selection             |

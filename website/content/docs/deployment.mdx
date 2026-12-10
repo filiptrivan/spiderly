@@ -1,0 +1,246 @@
+---
+title: Deployment
+description: Deploy your Spiderly backend to production — Dockerfile, database migrations, environment variables, and CORS.
+---
+
+## Overview
+
+This page covers deploying the Spiderly .NET backend as a Docker container to any hosting platform. The instructions are platform-generic — they work on Cloud Run, ECS, Azure App Service, Railway, and similar container-based services.
+
+## Dockerfile
+
+Create a `Dockerfile` in your `Backend/` directory:
+
+```dockerfile
+# Build stage
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+
+WORKDIR /src
+
+COPY ["YourApp.WebAPI/YourApp.WebAPI.csproj", "YourApp.WebAPI/"]
+COPY ["YourApp.Business/YourApp.Business.csproj", "YourApp.Business/"]
+COPY ["YourApp.Infrastructure/YourApp.Infrastructure.csproj", "YourApp.Infrastructure/"]
+COPY ["YourApp.Shared/YourApp.Shared.csproj", "YourApp.Shared/"]
+
+RUN dotnet restore "YourApp.WebAPI/YourApp.WebAPI.csproj"
+
+COPY . .
+
+RUN dotnet build "YourApp.WebAPI/YourApp.WebAPI.csproj" -c Release -o /app/build
+
+# Publish stage
+FROM build AS publish
+RUN dotnet publish "YourApp.WebAPI/YourApp.WebAPI.csproj" -c Release -o /app/publish /p:UseAppHost=false
+
+# Runtime stage
+FROM mcr.microsoft.com/dotnet/aspnet:9.0
+WORKDIR /app
+
+COPY --from=publish /app/publish .
+
+EXPOSE 8080
+
+ENTRYPOINT ["dotnet", "YourApp.WebAPI.dll"]
+```
+
+<Callout>
+  The `.csproj` files are copied separately before `COPY . .` so that Docker can cache the NuGet restore layer. As long as the `.csproj` files don't change, subsequent builds skip the `dotnet restore` step entirely.
+</Callout>
+
+## Database Migrations
+
+EF Core migrations must be applied before (or during) deployment. There are two approaches.
+
+### Run Migrations Before Deployment (Recommended)
+
+Run `dotnet ef database update` from your CI pipeline, pointing at the production database:
+
+```bash
+dotnet ef database update \
+  --project YourApp.Infrastructure \
+  --startup-project YourApp.WebAPI \
+  --connection "Host=...;Database=...;Username=...;Password=..."
+```
+
+This keeps migrations explicit and avoids race conditions.
+
+<Callout type="warn">
+  If your database is inside a private network (VPC), the CI runner won't have direct access. Use a database proxy (e.g., Cloud SQL Auth Proxy) or a bastion host to tunnel the connection.
+</Callout>
+
+### Run Migrations at Startup
+
+Alternatively, apply migrations when the app starts by adding this to `Startup.Configure`:
+
+```csharp
+public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
+{
+    IApplicationDbContext dbContext = app.ApplicationServices
+        .CreateScope().ServiceProvider
+        .GetRequiredService<IApplicationDbContext>();
+
+    ((DbContext)dbContext).Database.Migrate();
+
+    // ... rest of Configure
+}
+```
+
+<Callout type="warn">
+  If your hosting platform runs multiple instances, they will all try to migrate simultaneously on deploy. This can cause race conditions and failed deployments. Use this approach only with single-instance deployments or if your platform supports pre-deploy hooks.
+</Callout>
+
+## Health Checks
+
+Generated apps ship with a `/health` endpoint and forwarded-headers middleware out of the box — no opt-in required.
+
+**What's wired:**
+
+- `services.AddHealthChecks().AddDbContextCheck<T>()` — `GET /health` returns `200 OK` when the app is up and the DB is reachable, and `503 Service Unavailable` when the `DbContext` cannot connect. Point your uptime probe (Cloud Run, ECS, Kubernetes, Uptime Kuma, etc.) at this path.
+- `spiderly.AddForwardedHeaders()` + `app.SpiderlyConfigureForwardedHeaders()` — so the app reports the correct scheme and host when running behind a reverse proxy or CDN (Caddy, nginx, Cloudflare).
+
+**Production tuning:**
+
+`appsettings.Production.json` ships with `ForwardLimit: 2`, which is correct when traffic flows through one CDN hop and one reverse-proxy hop. If you have a different topology (direct-to-origin, multiple CDNs), tune `ForwardLimit` and `KnownProxies` / `KnownNetworks` to match. Setting it too low truncates `X-Forwarded-For` chains; setting it too high lets clients spoof their IP.
+
+<Callout type="warn">
+  When using a Docker health check that calls `/health`, set `start_period` to at least `60s`. EF Core's first connection takes 20–30 seconds to warm up, and a too-tight start period will mark the container unhealthy before it ever goes green.
+</Callout>
+
+## Local Dev Secrets
+
+For local development, real secrets (database connection, JWT key, API tokens) live in `Backend/YourApp.WebAPI/appsettings.Development.local.json`. This file is **gitignored** and written automatically by `spiderly init`.
+
+Load order for the running app:
+
+1. `appsettings.json` — committed, safe defaults.
+2. `appsettings.Development.json` — committed, dev-only overrides (e.g. local URLs).
+3. `appsettings.Development.local.json` — **gitignored**, real dev secrets.
+4. Environment variables — used in production.
+
+A committed `appsettings.Development.local.example.json` ships alongside as a template — new developers copy it to `appsettings.Development.local.json` and fill in values.
+
+## Environment Variables
+
+The generated `Program.cs` calls `config.AddEnvironmentVariables()`, so any setting from `appsettings.json` can be overridden with an environment variable. This is the standard way to configure secrets and per-environment values in production.
+
+### Mapping Convention
+
+.NET uses `__` (double underscore) as the separator for nested configuration keys. The mapping from `appsettings.json` to environment variables follows this pattern:
+
+| `appsettings.json` path | Environment variable |
+|---|---|
+| `AppSettings:Spiderly.Shared:ConnectionString` | `AppSettings__Spiderly.Shared__ConnectionString` |
+| `AppSettings:Spiderly.Shared:JwtKey` | `AppSettings__Spiderly.Shared__JwtKey` |
+| `AppSettings:Spiderly.Security:ExternalProviders:0:ClientId` | `AppSettings__Spiderly.Security__ExternalProviders__0__ClientId` |
+
+<Callout type="warn">
+  `Spiderly.Shared` is the **section name** — the dots are part of the name, not configuration separators. The correct variable is `AppSettings__Spiderly.Shared__JwtKey`. A common mistake is `AppSettings__Spiderly__Shared__JwtKey` (treating the dot as a separator), which will be silently ignored and leave the setting at its default value.
+</Callout>
+
+### Required Variables
+
+These must be set for every production deployment:
+
+| Variable | Description |
+|---|---|
+| `ASPNETCORE_ENVIRONMENT` | Set to `Production`. |
+| `AppSettings__Spiderly.Shared__ConnectionString` | Database connection string. During development this is stored in `appsettings.Development.local.json` (gitignored), written by `spiderly init`. |
+| `AppSettings__Spiderly.Shared__JwtKey` | JWT signing key. Also stored in `appsettings.Development.local.json` during development. Must be at least 32 characters. |
+| `AppSettings__Spiderly.Shared__FrontendUrl` | URL of your Angular admin panel. Used for CORS. Default: `http://localhost:4200`. |
+| `AppSettings__Spiderly.Shared__JwtIssuer` | JWT issuer claim. Default: `https://localhost:7260;` — **must** be changed for production. |
+| `AppSettings__Spiderly.Shared__JwtAudience` | JWT audience claim. Default: `https://localhost:7260;` — **must** be changed for production. |
+
+<Callout type="warn">
+  The default `JwtIssuer` and `JwtAudience` are `https://localhost:7260;`. If you don't override them in production, every authenticated request will fail with a 401 because the token's issuer/audience won't match.
+</Callout>
+
+### Optional Variables
+
+| Variable | Description |
+|---|---|
+| `AppSettings__Spiderly.Shared__EmailSender`, `AppSettings__Spiderly.Shared__EmailSenderPassword` | Email sending credentials. See [Set Up Emailing](/docs/set-up-emailing). |
+| `AppSettings__Spiderly.Security__ExternalProviders__0__Code`, `AppSettings__Spiderly.Security__ExternalProviders__0__ClientId`, `AppSettings__Spiderly.Security__ExternalProviders__0__ClientSecret` | External auth provider config (one entry per provider). See [Set Up Google Authentication](/docs/set-up-google-authentication). |
+| `AppSettings__Spiderly.Shared__CookieDomain` | Cookie domain for cross-subdomain sharing (e.g., `.example.com`). See [Cookie Configuration](#cookie-configuration). |
+| `AppSettings__Spiderly.Shared__CookieSameSite` | Cookie SameSite attribute (`None`, `Lax`, `Strict`, `Unspecified`). Default: `None`. See [Cookie Configuration](#cookie-configuration). |
+| File storage variables (`S3BucketName`, `S3PublicEndpoint`, plus your own S3 credentials / custom-adapter settings) | Depends on the `StorageAttribute` subclasses your entities use. See [File Storage — Provider Setup](/docs/file-storage/configuration#provider-setup). |
+
+## CORS
+
+The generated `Startup.cs` reads `FrontendUrl` from `Spiderly.Shared` settings and passes it to `.WithOrigins()`:
+
+```csharp
+builder
+    .AllowAnyMethod()
+    .AllowAnyHeader()
+    .AllowCredentials()
+    .WithOrigins(new[] { Configuration.GetValue<string>($"{Spiderly.Shared.Settings.ConfigurationSection}:FrontendUrl") });
+```
+
+If you have additional frontends (e.g., a Next.js storefront), you can add more origins by overriding the CORS configuration in your `Startup.Configure`:
+
+```csharp
+app.UseCors(builder =>
+{
+    builder
+        .AllowAnyMethod()
+        .AllowAnyHeader()
+        .AllowCredentials()
+        .WithOrigins(new[]
+        {
+            Configuration.GetValue<string>($"{Spiderly.Shared.Settings.ConfigurationSection}:FrontendUrl"),
+            Configuration.GetValue<string>("AppSettings:StorefrontUrl"),
+        })
+        .WithExposedHeaders("Content-Disposition");
+});
+```
+
+<Callout type="warn">
+  Trailing slashes matter. `https://admin.example.com/` and `https://admin.example.com` are treated as different origins. Make sure `FrontendUrl` matches exactly what the browser sends in the `Origin` header (typically without a trailing slash).
+</Callout>
+
+## Cookie Configuration
+
+When your frontend and API are on different subdomains (e.g., `admin.example.com` and `api.example.com`), you need to configure cookie settings so the browser shares cookies across both.
+
+### Settings
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `CookieDomain` | `string` | *(empty)* | Domain attribute for cookies. Set to `.example.com` to share cookies across all subdomains. Leave empty for default browser behavior. |
+| `CookieSameSite` | `enum` | `None` | SameSite attribute for cookies. Options: `None`, `Lax`, `Strict`, `Unspecified`. |
+
+### appsettings.json
+
+```json
+{
+  "AppSettings": {
+    "Spiderly.Shared": {
+      "CookieDomain": ".example.com",
+      "CookieSameSite": "Lax"
+    }
+  }
+}
+```
+
+### When to Configure
+
+- **Same-domain setup** (frontend and API on same origin): No cookie configuration needed — defaults work.
+- **Subdomain setup** (e.g., `admin.example.com` + `api.example.com`): Set `CookieDomain` to `.example.com` and `CookieSameSite` to `Lax`.
+- **Cross-domain setup** (completely different domains): Keep `CookieSameSite` at `None` (default). The browser requires `Secure` cookies with `SameSite=None`, which Spiderly sets automatically.
+
+<Callout type="warn">
+  If you switch from `SameSite=None` to `Lax`, existing cookies in users' browsers will still have the old `SameSite` value until they expire. For a smooth transition, deploy the change and wait for cookie expiration, or advise users to clear cookies.
+</Callout>
+
+## Production Checklist
+
+- [ ] `ASPNETCORE_ENVIRONMENT` set to `Production`
+- [ ] `ConnectionString` points to the production database
+- [ ] `JwtKey` is set to a strong, unique key (at least 32 characters)
+- [ ] `JwtIssuer` and `JwtAudience` are changed from their localhost defaults
+- [ ] `FrontendUrl` is set to the production admin panel URL (no trailing slash)
+- [ ] Database migrations are applied
+- [ ] CORS origins include all frontends that call the API
+- [ ] Email and file storage variables are set (if using those features)
+- [ ] `CookieDomain` and `CookieSameSite` are set (if using cookie-based authentication across subdomains)
+- [ ] HTTPS is configured (via your hosting platform's load balancer or reverse proxy)

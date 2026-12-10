@@ -1,0 +1,57 @@
+{
+  "productionBranch": "master",
+  "firstPartyOwners": [
+    "actions",
+    "github",
+    "filiptrivan"
+  ],
+  "actions": {
+    "anthropics/claude-code-action": "listed at the start, 2026-12-08"
+  },
+  "workflows": {
+    "claude.yml": {
+      "deploy": false,
+      "requiredJobs": [
+        "claude"
+      ],
+      "shortestCronMinutes": null,
+      "items": {
+        "trigger issue_comment": "listed at the start, 2026-12-08",
+        "trigger pull_request_review_comment": "listed at the start, 2026-12-08",
+        "trigger issues": "listed at the start, 2026-12-08",
+        "trigger pull_request_review": "listed at the start, 2026-12-08",
+        "permission contents: write": "listed at the start, 2026-12-08",
+        "permission pull-requests: write": "listed at the start, 2026-12-08",
+        "permission issues: write": "listed at the start, 2026-12-08",
+        "permission id-token: write": "listed at the start, 2026-12-08",
+        "permission actions: read": "listed at the start, 2026-12-08"
+      }
+    },
+    "develop-invariant.yml": {
+      "deploy": false,
+      "requiredJobs": [
+        "master-is-ancestor-of-develop",
+        "workflow-policy"
+      ],
+      "shortestCronMinutes": null,
+      "items": {
+        "trigger push: develop": "listed at the start, 2026-12-08",
+        "trigger workflow_dispatch": "listed at the start, 2026-12-08",
+        "permission contents: read": "listed at the start, 2026-12-08"
+      }
+    },
+    "size-cap.yml": {
+      "deploy": false,
+      "requiredJobs": [
+        "size-cap"
+      ],
+      "shortestCronMinutes": null,
+      "items": {
+        "trigger push: develop": "listed at the start, 2026-12-08",
+        "trigger pull_request: develop": "listed at the start, 2026-12-08",
+        "permission contents: read": "listed at the start, 2026-12-08"
+      }
+    }
+  },
+  "approved": {}
+}

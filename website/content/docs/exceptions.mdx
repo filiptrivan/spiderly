@@ -1,0 +1,176 @@
+---
+title: Exceptions
+description: Learn about Spiderly's exception types and how the global exception handler maps them to HTTP responses.
+---
+
+Spiderly's global exception handler catches all exceptions and maps them to appropriate HTTP responses. Responses share a common `ApiErrorDTO` shape:
+
+```ts
+{
+  statusCode: number;
+  message: string;
+  errorCode?: string;          // machine-readable discriminator (e.g. "invalid_token")
+  fieldErrors?: { [jsonPointer: string]: string[] };  // populated for 422 responses, keyed by a JSON Pointer into the request body
+  traceId?: string;            // W3C trace id — support reference, reportable errors only
+  exception?: string;          // full stack trace, development only
+}
+```
+
+`traceId` is the request's W3C trace id, present only on reportable errors — the rows logged at `Error` in the table below, the same classification `SpiderlyExceptionClassifier.IsExpected` exposes to error-tracker filters — so ordinary validation feedback never looks like an incident. Surface it to users as an error reference: it finds the matching server logs and error-tracker events (e.g. Sentry's `trace:` search). The Angular admin's HTTP interceptor appends it to any error toast whose response carries one, and every response includes the same id in the `X-Request-Id` header via `RequestIdMiddleware`; upstream callers correlate by sending a standard `traceparent` header (a client-sent `X-Request-Id` is ignored).
+
+The `errorCode` discriminator is one of these machine-readable values (generated from the backend `ApiErrorCodes` contract):
+
+<ReferenceTable kind="apiErrorCodes" />
+
+| Exception                                 | Status         | Log Level   | Message to Client                | Notification |
+| ----------------------------------------- | -------------- | ----------- | -------------------------------- | ------------ |
+| `BusinessException`                       | 400            | Information | Exception message                | No           |
+| `ExpiredVerificationException`            | 400            | Information | Exception message                | No           |
+| `SpiderlyValidationException`             | 422            | Information | Per-field errors                 | No           |
+| `FluentValidation.ValidationException`    | 422            | Information | Per-field errors                 | No           |
+| `UnauthorizedException`                   | 401            | Warning     | Exception message                | No           |
+| `SecurityTokenException`                  | 401 (RFC 6750) | Information | Exception message                | No           |
+| `SecurityViolationException`              | 403            | Error       | Generic error                    | Yes          |
+| `DbUpdateConcurrencyException`            | 409            | Warning     | Localized `ConcurrencyException` | No           |
+| `DbUpdateException` (unique violation)    | 422            | Information | Per-field errors                 | No           |
+| `DbUpdateException` (FK violation)        | 409            | Warning     | Localized message                | No           |
+| Unhandled                                 | 500            | Error       | Generic error                    | Yes          |
+
+## BusinessException
+
+Refuses a request with one message that belongs to no field. For example, a custom action refuses a state change:
+
+```csharp
+throw new BusinessException("A shipped order cannot be cancelled.");
+```
+
+Always returns `400 Bad Request`. Use a different exception type if you need a different status — that's the whole point of semantic exceptions.
+
+Do not throw it to refuse the body of a generated save. Do not throw it from a write hook such as `OnBeforeProductInsert`. Return each error from `Validate{Entity}Async` under the pointer of its field ([Save Operation Hooks](/docs/backend-customization/services#save-operation-hooks)). Then the admin shows it at the field, and a dry run shows it too.
+
+## ExpiredVerificationException
+
+Returns `400 Bad Request` with the exception message, logged at `Information` level. Used internally by the security module when a verification code has expired.
+
+## SpiderlyValidationException
+
+Returns `422 Unprocessable Entity` with a `fieldErrors` dictionary the client can render inline next to the offending inputs. Each key is a JSON Pointer ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)) into the request body, as [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) suggests. For example, `/orderedItemsSaveBodyDTO/2/itemDTO/code` for the third item of an ordered list; the empty key is the whole body.
+
+In a generated save, don't throw it: return the errors from `Validate{Entity}Async` (see [Save Operation Hooks](/docs/backend-customization/services#save-operation-hooks)), and the save and its dry run answer them. Elsewhere, build them with `FieldErrors` and `JsonPointer`:
+
+```csharp
+FieldErrors fieldErrors = new();
+fieldErrors.Add(JsonPointer.Child("", nameof(RegisterRequestDTO.Email)), "This email is taken.");
+fieldErrors.ThrowIfAny(); // throws SpiderlyValidationException when an error is held
+```
+
+`JsonPointer.Child` writes each segment in camelCase, as the body does, so the key above is `/email`. Build each key with `JsonPointer`, and never write it by hand. `JsonPointer.Child(pointer, index)` adds a list index, for example `/orderedItemsSaveBodyDTO/2`.
+
+Standard FluentValidation failures (`ValidateAndThrow()` from generated validators) are converted to the same response shape automatically, their property paths turned into pointers (`Items[2].Code` becomes `/items/2/code`) — you don't need to catch and rethrow.
+
+## UnauthorizedException
+
+For custom authorization checks — returns `401 Unauthorized` with your message. See the [Authorization Service](/docs/backend-customization/services#authorization-service) section for a usage example.
+
+## SecurityTokenException
+
+Thrown from refresh-token flows when the presented token is missing, expired, or tampered with. Returns `401 Unauthorized` with:
+
+- `WWW-Authenticate: Bearer error="invalid_token", error_description="..."` (per RFC 6750)
+- `errorCode: "invalid_token"` in the body
+
+The handler also clears the access, refresh, and auth-result cookies. Clients should check either the header or the `errorCode` and treat the response as a forced logout.
+
+## SecurityViolationException
+
+For requests that indicate malicious intent (tampered IDs, forged hidden fields, file-size bypass attempts). Returns a generic error message (never revealing what went wrong) and triggers an admin notification so you can investigate. Used internally by Spiderly's generated services for integrity checks.
+
+## DbUpdateException
+
+The handler recognises the unique and foreign-key violations of Postgres, SQL Server and SQLite:
+
+| Dialect    | Code           | Meaning               | Response                                        |
+| ---------- | -------------- | --------------------- | ----------------------------------------------- |
+| Postgres   | `23505`        | Unique violation      | 422 `validation_failed`, a field error          |
+| SQL Server | `2627`, `2601` | Unique violation      | 422 `validation_failed`, a field error          |
+| SQLite     | `2067`, `1555` | Unique or primary key | 422 `validation_failed`, a field error          |
+| Postgres   | `23503`        | Foreign-key violation | 409 `foreign_key_violation`, `ForeignKeyConstraintException` |
+| SQL Server | `547`          | Foreign-key violation | 409 `foreign_key_violation`, `ForeignKeyConstraintException` |
+| SQLite     | `787`          | Foreign-key violation | 409 `foreign_key_violation`, `ForeignKeyConstraintException` |
+
+### A unique violation answers 422
+
+A unique violation answers as its validator does, as a 422 `validation_failed` with a field error. It never answers 409. When a generated save breaks a unique index, Spiderly rolls the save back and never retries it. Then it runs `Normalize{Entity}`, the generated validators and `Validate{Entity}Async` again, in a new scope:
+
+- When `Validate{Entity}Async` refuses the body, the response is that refusal. So a clash in a race gets the same answer as a plain clash.
+- When it does not refuse, Spiderly finds the violated index in the EF model. It puts the message `UniqueValueTaken` under the pointer of each field of the index, for example `/bookDTO/isbn`.
+- Else the message is the generic `UniqueConstraintException`, under the empty pointer `""` (the whole body).
+
+The generic message comes in three cases. The model does not hold the index. The failed row is of another entity than the body, for example a row that a write hook adds. Or no generated save caught the violation, for example your own `SaveChangesAsync`.
+
+A column that the client never sends has no field in the body. For example, the write fills it from another property. Mark it with `[DerivedFrom(nameof(Source))]`. Then a unique violation on it points at the source field, which the client sent:
+
+```csharp
+public class Book : BusinessObject<long>
+{
+    public string Isbn { get; set; }
+
+    [ExcludeFromDTO]
+    [DerivedFrom(nameof(Isbn))]
+    public string IsbnKey { get; set; } // Isbn without hyphens, under a unique index
+}
+```
+
+### A foreign-key violation answers 409
+
+A foreign-key violation answers `409 Conflict` with `errorCode: "foreign_key_violation"` and the localized `ForeignKeyConstraintException` message. Other `DbUpdateException` instances fall through to the generic 500 handler. The handler answers a `DbUpdateConcurrencyException` with a 409 and the `ConcurrencyException` message.
+
+## Unhandled Exceptions
+
+Any exception that doesn't match the types above returns a generic error message to the client (never exposing internal details) and triggers an admin notification in production via the notification framework (`INotifier` → the Email channel).
+
+## Keeping expected exceptions out of your error tracker
+
+The log levels in the table above are the contract for what counts as a _problem_: the `Information`/`Warning` rows are expected, client-facing conditions; the `Error` rows (`SecurityViolationException` and unhandled 500s) are genuine faults. An error tracker wired through its ASP.NET Core integration — for example Sentry's `UseSentry()` — **auto-captures the exception object directly**, and on **.NET 8 and 9 the framework emits that diagnostic even for exceptions your `IExceptionHandler` already handled into a clean 4xx**, regardless of log level. Left unfiltered, a routine `BusinessException` lands in your tracker as an `error` and alerts you for something that isn't a bug.
+
+`SpiderlyExceptionClassifier` is the single source of truth for that decision. `SpiderlyExceptionHandler` consumes it for the log levels above, so your tracker filter and the handler's logging can't drift:
+
+```csharp
+// true for the Information/Warning rows (expected); false for SecurityViolationException + 500s
+bool expected = SpiderlyExceptionClassifier.IsExpected(exception);
+
+// the level the handler logs the exception at
+LogLevel level = SpiderlyExceptionClassifier.GetLogLevel(exception);
+```
+
+Wire `IsExpected` into your tracker's pre-send filter so only real faults are reported. With Sentry:
+
+```csharp
+webBuilder.UseSentry(options =>
+{
+    options.SetBeforeSend((sentryEvent, _) =>
+        sentryEvent.Exception != null && SpiderlyExceptionClassifier.IsExpected(sentryEvent.Exception)
+            ? null            // drop expected, client-facing exceptions
+            : sentryEvent);   // report SecurityViolationException and genuine 500s
+});
+```
+
+> **.NET 10+** suppresses diagnostics for handled exceptions (`IExceptionHandler.TryHandleAsync` returning `true`) by default, so the auto-capture stops firing for handled exceptions on its own — but wiring `IsExpected` remains the explicit, version-independent way to express the rule.
+
+## How errors surface in the admin UI
+
+The Angular admin handles failed requests globally — there is no per-call error wiring. An HTTP-error interceptor shows the right toast and **rethrows**, so calling code only ever runs its success path. A `422` is the one exception, below:
+
+| Response                      | What the user sees                                                                                   |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Connection failure (status 0) | "Server lost connection" warning                                                                     |
+| `400`                         | Warning toast with the server's message (your `BusinessException` text)                              |
+| `401`                         | Session cleared on an invalid token (guards redirect to login); otherwise a "login required" warning |
+| `403`                         | Permission warning                                                                                   |
+| `404`                         | Not-found warning                                                                                    |
+| `422`                         | Each field error at its control on the form; an error with no control in the toast                   |
+| Anything else                 | Generic error toast                                                                                  |
+
+For a `422`, the interceptor waits for the error callback of the calling code. The form shows each field error in red under its control. Then the toast shows each error that no control shows. A form that saves through `BaseFormComponent.onSave` does this with no code. For other code, see [Upgrading to 20.0](/docs/upgrading-to-20#3-the-admin-shows-a-field-error-at-its-control).
+
+Uncaught errors that are not HTTP responses get a generic toast from the global Angular `ErrorHandler`. The practical rule: throw the right exception server-side and the UI story is done — add client-side `catchError` only to _react_ to a failure (e.g. reset local state), never to show the message, which has already been shown by the time your handler runs. A `422` field error is shown by the form, not by your `catchError`.

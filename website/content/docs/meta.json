@@ -1,0 +1,33 @@
+{
+  "title": "Documentation",
+  "pages": [
+    "getting-started",
+    "upgrading-to-20",
+    "database-providers",
+    "architecture",
+    "set-up-emailing",
+    "set-up-google-authentication",
+    "add-new-entity",
+    "relationships",
+    "validation",
+    "enums",
+    "file-storage",
+    "authorization",
+    "api-keys",
+    "exceptions",
+    "build-diagnostics",
+    "backend-customization",
+    "background-jobs",
+    "frontend-customization",
+    "ui-customization",
+    "angular-components",
+    "filtering-and-pagination",
+    "translation",
+    "spiderly-json-configuration",
+    "excel-export",
+    "cli-reference",
+    "attribute-reference",
+    "claude-code",
+    "deployment"
+  ]
+}
