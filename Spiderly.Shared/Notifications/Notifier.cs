@@ -39,11 +39,27 @@ namespace Spiderly.Shared.Notifications
 
         /// <inheritdoc/>
         public void NotifyAdmins(INotification notification)
-            => Dispatch(notification, recipientId: null);
+        {
+            // The Email channel sends a recipient-less IEmailRecipient notification to its own address, so this
+            // check keeps each entry point's meaning (EmailChannel.SendAsync).
+            if (notification is IEmailRecipient)
+                throw new ArgumentException(
+                    $"{notification.GetType().Name} names its own address (IEmailRecipient). Send it with Notify(notification), not NotifyAdmins.",
+                    nameof(notification));
+
+            Dispatch(notification, recipientId: null);
+        }
 
         /// <inheritdoc/>
         public void Notify(INotification notification)
-            => Dispatch(notification, recipientId: null);
+        {
+            if (notification is not IEmailRecipient)
+                throw new ArgumentException(
+                    $"{notification.GetType().Name} names no address of its own. Implement IEmailRecipient, or send it with Notify(recipient, notification) or NotifyAdmins.",
+                    nameof(notification));
+
+            Dispatch(notification, recipientId: null);
+        }
 
         private void Dispatch(INotification notification, long? recipientId)
         {

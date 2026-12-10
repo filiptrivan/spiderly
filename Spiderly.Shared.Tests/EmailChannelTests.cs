@@ -59,7 +59,7 @@ namespace Spiderly.Shared.Tests
             FakeEmailingService email = new();
 
             await NewChannel(email, "ops@example.com")
-                .SendAsync(new LoginCodeNotification { Email = "kupac@example.com", Subject = "Kod", Body = "123456" }, recipient: null, default);
+                .SendAsync(new LoginVerificationEmailNotification { EmailAddress = "kupac@example.com", Subject = "Kod", Body = "123456" }, recipient: null, default);
 
             (string to, string subject, string body) = Assert.Single(email.Single);
             Assert.Equal(("kupac@example.com", "Kod", "123456"), (to, subject, body));

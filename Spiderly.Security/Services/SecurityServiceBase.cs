@@ -127,14 +127,13 @@ namespace Spiderly.Security.Services
                 };
             }
 
-            // The mail goes on the outbox, which sends it right after the commit and retries a failed send with the
-            // same code, so the request never waits on the mail provider and a failure never kills the code.
+            // Why the outbox: LoginVerificationEmailNotification.
             EmailVerifyUIDTO emailTemplate = CreateLoginEmailTemplate(verificationCode);
             await _context.WithTransactionAsync(async () =>
             {
-                _notifier.Notify(new LoginCodeNotification
+                _notifier.Notify(new LoginVerificationEmailNotification
                 {
-                    Email = loginDTO.Email,
+                    EmailAddress = loginDTO.Email,
                     Subject = emailTemplate.Subject,
                     Body = emailTemplate.Body,
                 });
@@ -148,9 +147,8 @@ namespace Spiderly.Security.Services
         }
 
         /// <summary>
-        /// The subject and body of the login code mail. <see cref="SendLoginVerificationEmail"/> renders it when it makes
-        /// the code, and stages it on the outbox as a <see cref="LoginCodeNotification"/>, so the mail the outbox sends is
-        /// this one. Override it for the app's own login mail.
+        /// The subject and body of the login code mail, which <see cref="LoginVerificationEmailNotification"/> carries.
+        /// Override it for the app's own login mail.
         /// </summary>
         /// <example>
         /// <code>

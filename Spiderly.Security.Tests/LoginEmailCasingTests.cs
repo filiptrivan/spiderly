@@ -256,7 +256,7 @@ namespace Spiderly.Security.Tests
             public Task SendEmailFromBackgroundJobAsync(string recipient, string subject, string body) => throw new NotSupportedException();
         }
 
-        /// <summary>The login code mail is not what these tests read; <see cref="LoginCodeOutboxTests"/> reads it.</summary>
+        /// <summary>The login code mail is not what these tests read; <see cref="LoginVerificationEmailOutboxTests"/> reads it.</summary>
         private sealed class DiscardingNotifier : INotifier
         {
             public void Notify(INotificationRecipient recipient, INotification notification) { }

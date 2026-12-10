@@ -85,12 +85,15 @@ namespace Spiderly.Shared.Extensions
                     "A database provider must be configured. Call UsePostgreSQL() or UseSQLServer() inside the AddSpiderly configuration.");
             }
 
-            // SecurityServiceBase stages the login code mail on the outbox through INotifier (LoginCodeNotification),
-            // so authentication without both fails here, at boot, and not at the first login.
-            if (builder.AuthenticationEnabled && !(builder.NotificationsEnabled && builder.OutboxEnabled))
+            // SecurityServiceBase takes INotifier, so authentication brings the notifier with it. The outbox cannot come
+            // the same way: AddOutbox<TOutbox> names the app's own entity, so its absence fails at boot.
+            if (builder.AuthenticationEnabled && !builder.NotificationsEnabled)
+                builder.AddNotifications(_ => { });
+
+            if (builder.AuthenticationEnabled && builder.EmailingEnabled && !builder.OutboxEnabled)
             {
                 throw new InvalidOperationException(
-                    "Authentication sends the login code mail through the outbox. Call AddOutbox<TOutbox>() and AddNotifications(...) inside the AddSpiderly configuration as well.");
+                    "Authentication with emailing sends the login code mail through the outbox. Call AddOutbox<TOutbox>() inside the AddSpiderly configuration as well.");
             }
 
             // Bind the focused settings classes from the Spiderly.Shared section via the Options pattern.
@@ -276,7 +279,7 @@ namespace Spiderly.Shared.Extensions
                 // The login code mail is Spiderly's own notification, so Spiderly routes it. Only with emailing: the
                 // Email channel exists only then, and NotificationRoutingValidator fails a route to a missing channel.
                 if (builder.AuthenticationEnabled && builder.EmailingEnabled)
-                    routing.EnsureRoute<LoginCodeNotification>(EmailChannel.ChannelCode);
+                    routing.EnsureRoute<LoginVerificationEmailNotification>(EmailChannel.ChannelCode);
 
                 NotificationRoutingMap routingMap = routing.Build();
                 services.AddSingleton(routingMap);

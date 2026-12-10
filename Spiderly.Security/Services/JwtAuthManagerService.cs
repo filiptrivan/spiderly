@@ -515,7 +515,6 @@ namespace Spiderly.Security.Services
             return RandomNumberGenerator.GetInt32(100000, 1000000).ToString("D6");
         }
 
-
         private async Task RemoveExpiredLoginVerificationTokensAsync()
         {
             DateTime now = UtcNow();

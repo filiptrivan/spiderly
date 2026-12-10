@@ -27,11 +27,11 @@ namespace Spiderly.Security.Tests
 {
     /// <summary>
     /// The login code mail rides the outbox: <see cref="SecurityServiceBase{TUser, TUserExternalLogin}.SendLoginVerificationEmail"/>
-    /// stages one <see cref="LoginCodeNotification"/> and answers with no call to the mail provider; a failed send keeps
+    /// stages one <see cref="LoginVerificationEmailNotification"/> and answers with no call to the mail provider; a failed send keeps
     /// the code valid and is retried; and an app's <c>CreateLoginEmailTemplate</c> is the mail that goes out. Over the
     /// real notifier, Email channel and outbox sweep, on a SQLite file.
     /// </summary>
-    public class LoginCodeOutboxTests
+    public class LoginVerificationEmailOutboxTests
     {
         private const string Email = "kupac@example.com";
         private const string BrowserId = "browser-1";
@@ -50,6 +50,19 @@ namespace Spiderly.Security.Tests
             Assert.Equal(NotificationOutboxHandler.HandlerCode, message.HandlerCode);
             Assert.Null(message.DispatchedAt);
             Assert.Contains(await harness.ReadIssuedCodeAsync(), message.Payload);
+        }
+
+        [Fact]
+        public async Task The_login_code_mail_leaves_right_after_the_commit_with_no_sweep_run()
+        {
+            await using Harness harness = new();
+            await harness.StartInstantSenderAsync();
+
+            await harness.RequestCodeAsync();
+
+            await harness.WaitUntilSentAsync();
+            SentEmail sent = Assert.Single(harness.Emailing.Sent);
+            Assert.Contains(await harness.ReadIssuedCodeAsync(), sent.Body);
         }
 
         [Fact]
@@ -96,12 +109,17 @@ namespace Spiderly.Security.Tests
 
         #region Harness
 
-        /// <summary>The notification and outbox services as <c>AddSpiderly</c> wires them, with the login code routed to Email.</summary>
+        /// <summary>
+        /// The notification and outbox services as <c>AddSpiderly</c> wires them, with the login code routed to Email, over
+        /// a SQLite file. By hand, as Spiderly.Shared.Tests' OutboxHarness does: <c>AddSpiderly</c>'s context is
+        /// PostgreSQL's, and the route it adds is pinned by LoginVerificationEmailRegistrationTests.
+        /// </summary>
         private sealed class Harness : IAsyncDisposable
         {
             private const string ValidKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
             private readonly string _path = Path.Combine(Path.GetTempPath(), $"spiderly-login-code-{Guid.NewGuid():N}.db");
             private readonly ServiceProvider _services;
+            private bool _started;
 
             public Harness()
             {
@@ -124,11 +142,15 @@ namespace Spiderly.Security.Tests
                 services.AddSingleton(Options.Create(new NotificationOptions()));
                 services.AddSingleton<IEmailingService>(Emailing);
                 services.AddSingleton<IBackgroundJobClient, UnusedBackgroundJobClient>();
-                services.AddDbContext<IApplicationDbContext, LoginDbContext>(o => o.UseSqlite(connectionString));
+                services.AddSingleton<OutboxInstantSender<TestOutboxMessage>>();
+                services.AddSingleton<OutboxCommitInterceptor<TestOutboxMessage>>();
+                services.AddDbContext<IApplicationDbContext, LoginDbContext>((sp, o) => o
+                    .UseSqlite(connectionString)
+                    .AddInterceptors(sp.GetRequiredService<OutboxCommitInterceptor<TestOutboxMessage>>()));
 
                 NotificationRoutingMap routes = new(new Dictionary<Type, List<string>>
                 {
-                    [typeof(LoginCodeNotification)] = [EmailChannel.ChannelCode],
+                    [typeof(LoginVerificationEmailNotification)] = [EmailChannel.ChannelCode],
                 });
                 services.AddSingleton(routes);
                 services.AddSingleton(new CodeTypeRegistry<INotification>(routes.Routes.Keys));
@@ -149,6 +171,26 @@ namespace Spiderly.Security.Tests
             public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero));
 
             public RecordingEmailingService Emailing { get; } = new();
+
+            /// <summary>Started only by a test that reads the send right after the commit; the others send by the sweep.</summary>
+            public async Task StartInstantSenderAsync()
+            {
+                await _services.GetRequiredService<OutboxInstantSender<TestOutboxMessage>>().StartAsync(CancellationToken.None);
+                _started = true;
+            }
+
+            /// <summary>Waits until the message is sent, or fails after 10 s.</summary>
+            public async Task<TestOutboxMessage> WaitUntilSentAsync()
+            {
+                using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+                while (true)
+                {
+                    TestOutboxMessage message = (await ReadMessagesAsync()).Single();
+                    if (message.DispatchedAt != null)
+                        return message;
+                    await Task.Delay(20, timeout.Token);
+                }
+            }
 
             public JwtAuthManagerService JwtAuthManager { get; }
 
@@ -191,6 +233,8 @@ namespace Spiderly.Security.Tests
 
             public async ValueTask DisposeAsync()
             {
+                if (_started)
+                    await _services.GetRequiredService<OutboxInstantSender<TestOutboxMessage>>().StopAsync(CancellationToken.None);
                 await _services.DisposeAsync();
                 File.Delete(_path);
             }
@@ -270,7 +314,7 @@ namespace Spiderly.Security.Tests
         private sealed class ProductionEnvironment : IWebHostEnvironment
         {
             public string EnvironmentName { get; set; } = "Production";
-            public string ApplicationName { get; set; } = nameof(LoginCodeOutboxTests);
+            public string ApplicationName { get; set; } = nameof(LoginVerificationEmailOutboxTests);
             public string WebRootPath { get; set; } = string.Empty;
             public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
             public string ContentRootPath { get; set; } = string.Empty;

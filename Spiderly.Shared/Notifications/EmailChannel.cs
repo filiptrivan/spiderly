@@ -54,27 +54,22 @@ namespace Spiderly.Shared.Notifications
             if (content == null)
                 return; // no renderer + not an IEmailNotification, or the renderer chose to skip
 
-            List<EmailSendResult> results = await SendContentAsync(content, (object?)recipient ?? notification as IEmailRecipient, resultsAreRead: renderer != null);
+            List<EmailSendResult> results = recipient == null && notification is not IEmailRecipient
+                ? await SendToAdminsAsync(content, resultsAreRead: renderer != null)
+                : await SendToAddressAsync(content, recipient != null ? recipient as IEmailRecipient : notification as IEmailRecipient);
 
             if (renderer != null)
                 foreach (EmailSendResult result in results)
                     await AfterSendAsync(renderer, notification, recipient, result, cancellationToken);
         }
 
-        // A null recipient sends to the admins. A self-addressed notification (INotifier.Notify(notification)) is
-        // its own recipient.
-        private async Task<List<EmailSendResult>> SendContentAsync(EmailContent content, object? recipient, bool resultsAreRead)
+        // Notify(recipient, …) reads the recipient's address; Notify(notification) the notification's own. No address skips.
+        private async Task<List<EmailSendResult>> SendToAddressAsync(EmailContent content, IEmailRecipient? addressee)
         {
-            if (recipient == null)
-                return await SendToAdminsAsync(content, resultsAreRead);
+            if (addressee == null || string.IsNullOrWhiteSpace(addressee.EmailAddress))
+                return [];
 
-            if (recipient is IEmailRecipient emailRecipient
-                && !string.IsNullOrWhiteSpace(emailRecipient.EmailAddress))
-            {
-                return [await SendOneAsync(emailRecipient.EmailAddress, content)];
-            }
-
-            return []; // recipient has no email address — skip
+            return [await SendOneAsync(addressee.EmailAddress, content)];
         }
 
         // Admin/static send (NotifyAdmins) → the configured admin recipient list.
