@@ -85,7 +85,7 @@ WithTransactionAsync → SaveChanges
        (AsyncLocal-guarded second SaveChanges flushes the rows inside the same transaction)
    ... rows commit atomically with the Order; roll back with it ...
 
-OutboxDispatcherJob (recurring, after commit)
+OutboxInstantSender (right after commit) or OutboxDispatcherJob (minute backstop)
   └─ IntegrationEventOutboxHandler.HandleAsync(payload)   // one call per (event × handler) row
        p       = deserialize IntegrationEventOutboxPayload
        event   = registry.Rebuild(p.Code, p.Data)

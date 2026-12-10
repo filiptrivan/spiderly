@@ -515,15 +515,6 @@ namespace Spiderly.Security.Services
             return RandomNumberGenerator.GetInt32(100000, 1000000).ToString("D6");
         }
 
-        public virtual async Task RemoveLoginVerificationTokensByEmailAsync(string email)
-        {
-            IEnumerable<KeyValuePair<string, LoginVerificationTokenDTO>> verificationTokens = await _usersLoginVerificationTokens.GetByIndexAsync(LoginVerificationTokenDTO.EmailIndex, email);
-            foreach (var verificationToken in verificationTokens)
-            {
-                await _usersLoginVerificationTokens.TryRemoveAsync(verificationToken.Key);
-            }
-        }
-
         private async Task RemoveExpiredLoginVerificationTokensAsync()
         {
             DateTime now = UtcNow();

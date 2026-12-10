@@ -3,7 +3,7 @@ namespace Spiderly.Shared.Interfaces
     /// <summary>
     /// Reloads a recipient by its <see cref="INotificationRecipient.NotificationRecipientId"/> at delivery time.
     /// The framework ships no implementation — only the consuming app knows how to load its users/recipients — so
-    /// register one in DI if you use <see cref="INotifier.Notify"/> (dynamic recipients). Apps that only use
+    /// register one in DI if you use <see cref="INotifier.Notify(INotificationRecipient, INotification)"/> (dynamic recipients). Apps that only use
     /// <see cref="INotifier.NotifyAdmins"/> need not register a resolver.
     /// </summary>
     public interface INotificationRecipientResolver

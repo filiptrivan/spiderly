@@ -213,9 +213,10 @@ namespace {{appName}}.Business.Entities
 {
     /// <summary>
     /// Transactional-outbox row, written inside the same transaction as the entity change it represents
-    /// (via Spiderly's IOutbox). The recurring OutboxDispatcherJob sweeps pending rows (DispatchedAt IS NULL)
-    /// and routes each to the IOutboxHandler whose Code matches HandlerCode. Payload carries semantic intent
-    /// (e.g. ids), not rendered content.
+    /// (via Spiderly's IOutbox). Spiderly sends each row right after its commit, and the recurring
+    /// OutboxDispatcherJob sweeps the pending rows (DispatchedAt IS NULL) that send missed; each goes to the
+    /// IOutboxHandler whose Code matches HandlerCode. LeasedUntil keeps one sender per row. Payload carries
+    /// semantic intent (e.g. ids), not rendered content.
     ///
     /// Surfaced as a read-only Spiderly admin page; operators act through the OutboxMessageController
     /// Retry / Dismiss endpoints, and OutboxMessageService default-filters the list to pending rows.
@@ -242,6 +243,8 @@ namespace {{appName}}.Business.Entities
         public string? LastError { get; set; }
 
         public DateTime? NextAttemptAt { get; set; }
+
+        public DateTime? LeasedUntil { get; set; }
 
         public long? DismissedByUserId { get; set; }
     }

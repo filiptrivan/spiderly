@@ -29,13 +29,14 @@ namespace Spiderly.Shared.Interfaces
 
         /// <summary>
         /// Delivers <paramref name="notification"/>. When <paramref name="recipient"/> is non-null (a
-        /// <see cref="INotifier.Notify"/> call), the channel reads the address from the recipient's capability
-        /// interface; when it is null (a <see cref="INotifier.NotifyAdmins"/> call), the channel uses its configured
-        /// static address. The channel must no-op if the notification (or a required recipient) does not implement
+        /// <see cref="INotifier.Notify(INotificationRecipient, INotification)"/> call), the channel reads the address from the recipient's capability
+        /// interface; when it is null, the channel reads the address from the notification's own recipient capability
+        /// interface (a <see cref="INotifier.Notify(INotification)"/> call), or else uses its configured static address
+        /// (a <see cref="INotifier.NotifyAdmins"/> call). The channel must no-op if the notification (or a required recipient) does not implement
         /// this channel's capability interface.
         /// </summary>
         /// <param name="notification">The notification to render and send.</param>
-        /// <param name="recipient">The dynamic recipient, or <c>null</c> for an admin/static-config send.</param>
+        /// <param name="recipient">The dynamic recipient, or <c>null</c> for a self-addressed or an admin/static-config send.</param>
         /// <param name="cancellationToken">Delivery cancellation token.</param>
         Task SendAsync(INotification notification, INotificationRecipient? recipient, CancellationToken cancellationToken);
     }
