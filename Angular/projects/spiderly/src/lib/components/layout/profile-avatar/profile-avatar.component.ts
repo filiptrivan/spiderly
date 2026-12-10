@@ -59,6 +59,7 @@ export class ProfileAvatarComponent {
   userProfilePath: string;
   avatarLabel: string;
   showProfileIcon = false;
+  private useDefaultMenuItems = false;
 
   @ViewChild('topbarmenu') menu!: ElementRef;
 
@@ -74,26 +75,9 @@ export class ProfileAvatarComponent {
   ) {}
 
   async ngOnInit() {
-    if (this.menuItems.length === 0) {
-      this.menuItems = [
-        {
-          label: this.translocoService.translate('spiderly.YourProfile'),
-          icon: 'pi-user',
-          showSeparator: true,
-          onClick: () => {
-            this.routeToUserPage();
-          },
-        },
-        {
-          label: this.translocoService.translate('spiderly.Logout'),
-          icon: 'pi-sign-out',
-          showSeparator: true,
-          onClick: () => {
-            this.authService.logout();
-          },
-        },
-      ];
-    }
+    // An app that passes its own entries keeps them; the default entries wait for the top bar
+    // data, since "Your profile" shows only when the app has a user details page.
+    this.useDefaultMenuItems = this.menuItems.length === 0;
 
     this.router.events
       .pipe(filter((event) => event instanceof NavigationEnd))
@@ -109,6 +93,9 @@ export class ProfileAvatarComponent {
       .initTopBarData()
       .subscribe((initTopBarData) => {
         this.userProfilePath = initTopBarData.userProfilePath;
+        if (this.useDefaultMenuItems) {
+          this.menuItems = this.defaultMenuItems();
+        }
         this.showProfileIcon = initTopBarData.showProfileIcon;
         this.currentUser = initTopBarData.currentUser;
         this.avatarLabel = initTopBarData.currentUser?.email
@@ -116,6 +103,41 @@ export class ProfileAvatarComponent {
           .toLocaleUpperCase();
       });
   };
+
+  /**
+   * An empty `userProfilePath` from `initTopBarData` means the app has no user details page:
+   * the dropdown draws no "Your profile" entry, and the large avatar has no click.
+   */
+  get largeAvatarRoutes(): boolean {
+    return this.routeOnLargeProfileAvatarClick && !!this.userProfilePath;
+  }
+
+  private defaultMenuItems(): ProfileAvatarModalMenuItem[] {
+    const profileItems: ProfileAvatarModalMenuItem[] = this.userProfilePath
+      ? [
+          {
+            label: this.translocoService.translate('spiderly.YourProfile'),
+            icon: 'pi-user',
+            showSeparator: true,
+            onClick: () => {
+              this.router.navigateByUrl(this.userProfilePath);
+            },
+          },
+        ]
+      : [];
+
+    return [
+      ...profileItems,
+      {
+        label: this.translocoService.translate('spiderly.Logout'),
+        icon: 'pi-sign-out',
+        showSeparator: true,
+        onClick: () => {
+          this.authService.logout();
+        },
+      },
+    ];
+  }
 
   onDocumentClick(event: any) {
     if (!this.menu.nativeElement.contains(event.target)) {
@@ -126,7 +148,7 @@ export class ProfileAvatarComponent {
   }
 
   routeToUserPage() {
-    if (this.routeOnLargeProfileAvatarClick) {
+    if (this.largeAvatarRoutes) {
       this.router.navigateByUrl(this.userProfilePath);
     }
   }
