@@ -56,21 +56,7 @@ namespace Spiderly.Shared.Services
             if (BlobKeyConventions.IsStagingObjectId(objectId))
                 return;
 
-            string prefix = $"{keyPrefix}/{objectId}/";
-
-            ListObjectsV2Request listRequest = new ListObjectsV2Request
-            {
-                BucketName = _bucketName,
-                Prefix = prefix
-            };
-
-            ListObjectsV2Response response = await _s3Client.ListObjectsV2Async(listRequest);
-            List<S3Object> s3Objects = response.S3Objects ?? [];
-
-            foreach (S3Object obj in s3Objects.Where(o => o.Key != activeKey))
-            {
-                await _s3Client.DeleteObjectAsync(_bucketName, obj.Key);
-            }
+            await _s3Client.DeleteObjectsExceptAsync(_bucketName, $"{keyPrefix}/{objectId}/", key => key == activeKey);
         }
 
         public async Task<string?> GetFileDataAsync(string key)
