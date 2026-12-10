@@ -85,6 +85,14 @@ namespace Spiderly.Shared.Extensions
                     "A database provider must be configured. Call UsePostgreSQL() or UseSQLServer() inside the AddSpiderly configuration.");
             }
 
+            // SecurityServiceBase stages the login code mail on the outbox through INotifier (LoginCodeNotification),
+            // so authentication without both fails here, at boot, and not at the first login.
+            if (builder.AuthenticationEnabled && !(builder.NotificationsEnabled && builder.OutboxEnabled))
+            {
+                throw new InvalidOperationException(
+                    "Authentication sends the login code mail through the outbox. Call AddOutbox<TOutbox>() and AddNotifications(...) inside the AddSpiderly configuration as well.");
+            }
+
             // Bind the focused settings classes from the Spiderly.Shared section via the Options pattern.
             // Framework services inject IOptions<T> rather than depending on a global mutable static, and
             // ValidateOnStart fails fast at boot. The signing-key check is conditional: a JWT key is only
@@ -263,12 +271,20 @@ namespace Spiderly.Shared.Extensions
                 // a duplicate [OutboxCode] fails at boot). Everything else is scoped — channels may depend on
                 // scoped/transient services (e.g. EmailChannel → IEmailingService), so nothing here is a singleton
                 // holding a channel.
-                services.AddSingleton(builder.NotificationRoutingMap!); // Set by AddNotifications(...), which sets NotificationsEnabled
+                NotificationRoutingBuilder routing = builder.NotificationRouting!; // Set by AddNotifications(...), which sets NotificationsEnabled
+
+                // The login code mail is Spiderly's own notification, so Spiderly routes it. Only with emailing: the
+                // Email channel exists only then, and NotificationRoutingValidator fails a route to a missing channel.
+                if (builder.AuthenticationEnabled && builder.EmailingEnabled)
+                    routing.EnsureRoute<LoginCodeNotification>(EmailChannel.ChannelCode);
+
+                NotificationRoutingMap routingMap = routing.Build();
+                services.AddSingleton(routingMap);
 
                 // The route keys ARE the complete deliverable set (an unrouted notification is dropped before serialize),
                 // so the shared delivery-side registry is built directly from them — no assembly scanning. Eager, so a
                 // duplicate [OutboxCode] fails loud at boot.
-                services.AddSingleton(new CodeTypeRegistry<INotification>(builder.NotificationRoutingMap!.Routes.Keys));
+                services.AddSingleton(new CodeTypeRegistry<INotification>(routingMap.Routes.Keys));
                 services.AddScoped<INotificationRouter, DefaultNotificationRouter>();
                 services.AddScoped<NotificationDeliveryExecutor>();
                 services.AddScoped<NotificationDeliveryJob>();
@@ -640,13 +656,16 @@ namespace Spiderly.Shared.Extensions
 
         /// <summary>
         /// Registers a named <c>"Brevo"</c> HttpClient pre-configured with the Brevo API base address
-        /// and the API key from the bound Spiderly.Shared settings.
+        /// and the API key from the bound Spiderly.Shared settings. A call times out after 10 s, far inside the outbox
+        /// handler's timeout (<see cref="OutboxMessageSender{TOutbox}.HandlerTimeout"/>), so a hung Brevo fails one try
+        /// and the outbox retries it, never .NET's 100 s default.
         /// </summary>
         public static void SpiderlyAddBrevoHttpClient(this IServiceCollection services, EmailOptions email)
         {
             services.AddHttpClient("Brevo", client =>
             {
                 client.BaseAddress = new Uri("https://api.brevo.com/v3/");
+                client.Timeout = TimeSpan.FromSeconds(10);
                 client.DefaultRequestHeaders.Add("api-key", email.BrevoApiKey);
             });
         }

@@ -22,5 +22,18 @@ namespace Spiderly.Shared.Interfaces
         /// </summary>
         /// <param name="notification">The notification to route and deliver.</param>
         void NotifyAdmins(INotification notification);
+
+        /// <summary>
+        /// Sends <paramref name="notification"/> to the address it names itself, for a person with no recipient row
+        /// yet (a login code for a new address). Each routed channel reads the address from the notification's own
+        /// recipient capability interface (<c>IEmailRecipient</c> for Email).
+        /// </summary>
+        /// <param name="notification">The notification to route and deliver; it implements the recipient interface of each channel it uses.</param>
+        /// <example>
+        /// <code>
+        /// _notifier.Notify(new LoginCodeNotification { Email = email, Subject = subject, Body = body });
+        /// </code>
+        /// </example>
+        void Notify(INotification notification);
     }
 }

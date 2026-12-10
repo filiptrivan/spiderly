@@ -10,7 +10,8 @@ namespace Spiderly.Shared.Tests
     /// <summary>
     /// Behavior tests for <see cref="EmailChannel"/> — the capability-interface routing: a notification without
     /// <see cref="IEmailNotification"/> is skipped; <c>Notify</c> reads the recipient's <see cref="IEmailRecipient"/>
-    /// address; <c>NotifyAdmins</c> (null recipient) uses the configured operator list; a recipient with no email
+    /// address; a self-addressed notification (<c>Notify(notification)</c>) reads its own; <c>NotifyAdmins</c> (null
+    /// recipient) uses the configured operator list; a recipient with no email
     /// address is skipped.
     /// </summary>
     public class EmailChannelTests
@@ -50,6 +51,19 @@ namespace Spiderly.Shared.Tests
             (List<string> to, string _, string _) = Assert.Single(email.Multi);
             Assert.Equal(new[] { "ops1@x.com", "ops2@x.com" }, to);
             Assert.Empty(email.Single);
+        }
+
+        [Fact]
+        public async Task A_self_addressed_notification_goes_to_its_own_address_and_not_to_the_admins()
+        {
+            FakeEmailingService email = new();
+
+            await NewChannel(email, "ops@example.com")
+                .SendAsync(new LoginCodeNotification { Email = "kupac@example.com", Subject = "Kod", Body = "123456" }, recipient: null, default);
+
+            (string to, string subject, string body) = Assert.Single(email.Single);
+            Assert.Equal(("kupac@example.com", "Kod", "123456"), (to, subject, body));
+            Assert.Empty(email.Multi);
         }
 
         [Fact]
@@ -181,9 +195,6 @@ namespace Spiderly.Shared.Tests
                 => throw new NotSupportedException();
 
             public Task SendEmailFromBackgroundJobAsync(string recipient, string subject, string body)
-                => throw new NotSupportedException();
-
-            public Task SendVerificationEmailAsync(string toEmail, EmailVerifyUIDTO template)
                 => throw new NotSupportedException();
         }
     }

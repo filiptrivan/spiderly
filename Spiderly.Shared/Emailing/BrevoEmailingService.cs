@@ -38,11 +38,6 @@ namespace Spiderly.Shared.Emailing
             return !string.IsNullOrWhiteSpace(_emailSettings.BrevoApiKey);
         }
 
-        public async Task SendVerificationEmailAsync(string toEmail, EmailVerifyUIDTO template)
-        {
-            await SendViaBrevoAsync(toEmail, template.Subject, template.Body);
-        }
-
         /// <inheritdoc/>
         public async Task SendEmailAsync(string recipient, string subject, string body, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null)
         {

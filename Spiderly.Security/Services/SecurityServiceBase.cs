@@ -17,6 +17,7 @@ using Spiderly.Shared.Exceptions;
 using Spiderly.Shared.ExternalAuth;
 using Spiderly.Shared.Extensions;
 using Spiderly.Shared.Interfaces;
+using Spiderly.Shared.Notifications;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -40,6 +41,7 @@ namespace Spiderly.Security.Services
         private readonly IJwtAuthManager _jwtAuthManagerService;
         private readonly AuthenticationService _authenticationService;
         private readonly IEmailingService _emailingService;
+        private readonly INotifier _notifier;
         private readonly IWebHostEnvironment _environment;
         private readonly IStringLocalizer _localizer;
         private readonly AuthPolicyOptions _authPolicySettings;
@@ -54,6 +56,7 @@ namespace Spiderly.Security.Services
             IApplicationDbContext context,
             IJwtAuthManager jwtAuthManagerService,
             IEmailingService emailingService,
+            INotifier notifier,
             AuthenticationService authenticationService,
             IWebHostEnvironment environment,
             IStringLocalizer localizer,
@@ -68,6 +71,7 @@ namespace Spiderly.Security.Services
             _context = context;
             _jwtAuthManagerService = jwtAuthManagerService;
             _emailingService = emailingService;
+            _notifier = notifier;
             _authenticationService = authenticationService;
             _environment = environment;
             _localizer = localizer;
@@ -123,18 +127,19 @@ namespace Spiderly.Security.Services
                 };
             }
 
+            // The mail goes on the outbox, which sends it right after the commit and retries a failed send with the
+            // same code, so the request never waits on the mail provider and a failure never kills the code.
             EmailVerifyUIDTO emailTemplate = CreateLoginEmailTemplate(verificationCode);
-
-            try
+            await _context.WithTransactionAsync(async () =>
             {
-                await _emailingService.SendVerificationEmailAsync(loginDTO.Email, emailTemplate);
-            }
-            catch (Exception)
-            {
-                // We didn't send email, set all verification tokens invalid then
-                await _jwtAuthManagerService.RemoveLoginVerificationTokensByEmailAsync(loginDTO.Email);
-                throw;
-            }
+                _notifier.Notify(new LoginCodeNotification
+                {
+                    Email = loginDTO.Email,
+                    Subject = emailTemplate.Subject,
+                    Body = emailTemplate.Body,
+                });
+                await _context.SaveChangesAsync();
+            });
 
             return new SendLoginVerificationEmailResultDTO
             {
@@ -142,6 +147,20 @@ namespace Spiderly.Security.Services
             };
         }
 
+        /// <summary>
+        /// The subject and body of the login code mail. <see cref="SendLoginVerificationEmail"/> renders it when it makes
+        /// the code, and stages it on the outbox as a <see cref="LoginCodeNotification"/>, so the mail the outbox sends is
+        /// this one. Override it for the app's own login mail.
+        /// </summary>
+        /// <example>
+        /// <code>
+        /// public override EmailVerifyUIDTO CreateLoginEmailTemplate(string verificationCode) => new()
+        /// {
+        ///     Subject = $"Your login code: {verificationCode}",
+        ///     Body = $"&lt;p&gt;Your code is &lt;b&gt;{verificationCode}&lt;/b&gt;.&lt;/p&gt;",
+        /// };
+        /// </code>
+        /// </example>
         public virtual EmailVerifyUIDTO CreateLoginEmailTemplate(string verificationCode)
         {
             return new EmailVerifyUIDTO

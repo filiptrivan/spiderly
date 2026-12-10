@@ -44,6 +44,17 @@ namespace Spiderly.Shared.Notifications
             return new NotificationRouteBuilder(this, codes);
         }
 
+        /// <summary>Adds <paramref name="channelCode"/> to <typeparamref name="TNotification"/>'s route unless the app routed it there already.</summary>
+        internal void EnsureRoute<TNotification>(string channelCode)
+            where TNotification : INotification
+        {
+            List<string> codes = _routes.TryGetValue(typeof(TNotification), out List<string>? existing)
+                ? existing
+                : _routes[typeof(TNotification)] = new List<string>();
+            if (!codes.Contains(channelCode))
+                codes.Add(channelCode);
+        }
+
         internal NotificationRoutingMap Build() => new(_routes);
     }
 

@@ -46,6 +46,19 @@ namespace Spiderly.Shared.Tests
         }
 
         [Fact]
+        public void A_self_addressed_notification_stages_a_row_with_no_recipient_id()
+        {
+            FakeOutbox outbox = new();
+            Notifier notifier = NewNotifier(outbox, new FakeBackgroundJobClient(), "Email");
+
+            notifier.Notify(new TestNotification { DeliveryMode = NotificationDelivery.Outbox });
+
+            NotificationOutboxPayload payload = (NotificationOutboxPayload)Assert.Single(outbox.Enqueued).Payload;
+            Assert.Null(payload.RecipientId);
+            Assert.Equal("Email", payload.ChannelCode);
+        }
+
+        [Fact]
         public void No_route_sends_nothing()
         {
             FakeOutbox outbox = new();

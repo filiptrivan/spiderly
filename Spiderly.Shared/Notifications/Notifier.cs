@@ -41,6 +41,10 @@ namespace Spiderly.Shared.Notifications
         public void NotifyAdmins(INotification notification)
             => Dispatch(notification, recipientId: null);
 
+        /// <inheritdoc/>
+        public void Notify(INotification notification)
+            => Dispatch(notification, recipientId: null);
+
         private void Dispatch(INotification notification, long? recipientId)
         {
             IReadOnlyCollection<INotificationChannel> channels = _router.ChannelsFor(notification);

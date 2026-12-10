@@ -65,7 +65,7 @@ namespace Spiderly.Shared.Extensions
         internal Type? OutboxEntityType { get; private set; }
 
         internal bool NotificationsEnabled { get; private set; }
-        internal NotificationRoutingMap? NotificationRoutingMap { get; private set; }
+        internal NotificationRoutingBuilder? NotificationRouting { get; private set; }
 
         internal bool IntegrationEventsEnabled { get; private set; }
         internal List<Type> IntegrationEventTypes { get; private set; } = new();
@@ -242,7 +242,7 @@ namespace Spiderly.Shared.Extensions
         {
             NotificationRoutingBuilder routingBuilder = new();
             configure?.Invoke(routingBuilder);
-            NotificationRoutingMap = routingBuilder.Build();
+            NotificationRouting = routingBuilder;
             NotificationsEnabled = true;
             return this;
         }

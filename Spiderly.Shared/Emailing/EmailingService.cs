@@ -38,14 +38,6 @@ namespace Spiderly.Shared.Emailing
                    _emailSettings.SmtpPort > 0;
         }
 
-        public async Task SendVerificationEmailAsync(string toEmail, EmailVerifyUIDTO template)
-        {
-            using (MailMessage mailMessage = BuildMessage(toEmail, template.Subject, template.Body))
-            {
-                await _smtpClient.SendMailAsync(mailMessage); // https://stackoverflow.com/questions/11120350/how-to-check-programmatically-if-an-email-is-existing-or-not
-            }
-        }
-
         /// <inheritdoc/>
         public async Task SendEmailAsync(string recipient, string subject, string body, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null)
         {
