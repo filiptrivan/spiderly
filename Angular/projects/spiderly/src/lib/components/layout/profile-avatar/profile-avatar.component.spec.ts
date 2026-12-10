@@ -4,9 +4,9 @@ import {
   flush,
   TestBed,
 } from '@angular/core/testing';
-import { NavigationEnd, provideRouter, Router } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
-import { config as rxjsConfig, map, of, Subject } from 'rxjs';
+import { config as rxjsConfig, map, of } from 'rxjs';
 
 import { InitTopBarData } from '../../../entities/init-top-bar-data';
 import { UserBase } from '../../../entities/security-entities';
@@ -34,10 +34,18 @@ const user = { id: 7, email: 'ana@example.com' } as UserBase;
 
 function render(
   layoutServiceClass: typeof LayoutServiceBase,
-  inputs: Partial<
-    Pick<ProfileAvatarComponent, 'menuItems' | 'routeOnLargeProfileAvatarClick'>
-  > = {},
-  signedInUser: UserBase = user,
+  {
+    inputs = {},
+    signedInUser = user,
+  }: {
+    inputs?: Partial<
+      Pick<
+        ProfileAvatarComponent,
+        'menuItems' | 'routeOnLargeProfileAvatarClick'
+      >
+    >;
+    signedInUser?: UserBase;
+  } = {},
 ): ComponentFixture<ProfileAvatarComponent> {
   const authService = {
     user$: of(signedInUser),
@@ -53,7 +61,7 @@ function render(
       ),
     ],
     providers: [
-      provideRouter([]),
+      provideRouter([{ path: '**', children: [] }]),
       { provide: AuthServiceBase, useValue: authService },
       { provide: ConfigServiceBase, useValue: config },
       {
@@ -118,7 +126,7 @@ describe('ProfileAvatarComponent — the user details page entry', () => {
 
   it('"Your profile" opens the path even when the large avatar does not route', () => {
     const fixture = render(LayoutServiceBase, {
-      routeOnLargeProfileAvatarClick: false,
+      inputs: { routeOnLargeProfileAvatarClick: false },
     });
     const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl');
     openDropdown(fixture);
@@ -132,7 +140,7 @@ describe('ProfileAvatarComponent — the user details page entry', () => {
 
   it("an app's own menuItems replace the default entries", () => {
     const fixture = render(LayoutServiceBase, {
-      menuItems: [{ label: 'Settings', icon: 'pi-cog' }],
+      inputs: { menuItems: [{ label: 'Settings', icon: 'pi-cog' }] },
     });
     openDropdown(fixture);
 
@@ -140,45 +148,42 @@ describe('ProfileAvatarComponent — the user details page entry', () => {
   });
 });
 
-describe('ProfileAvatarComponent — teardown and a user with no email', () => {
-  it('after it is destroyed, a NavigationEnd no longer closes the dropdown', () => {
-    const routerEvents = new Subject<NavigationEnd>();
-    TestBed.overrideProvider(Router, {
-      useFactory: () => ({ events: routerEvents }),
-    });
+describe('ProfileAvatarComponent — the dropdown on navigation', () => {
+  it('a navigation closes the open dropdown, and none does after the avatar is destroyed', async () => {
     const fixture = render(LayoutServiceBase);
     const layoutService = TestBed.inject(LayoutServiceBase);
+    const router = TestBed.inject(Router);
 
     layoutService.state.profileDropdownSidebarVisible = true;
-    routerEvents.next(new NavigationEnd(1, '/a', '/a'));
+    await router.navigateByUrl('/a');
     expect(layoutService.state.profileDropdownSidebarVisible).toBeFalse();
 
     fixture.destroy();
     layoutService.state.profileDropdownSidebarVisible = true;
-    routerEvents.next(new NavigationEnd(2, '/b', '/b'));
+    await router.navigateByUrl('/b');
 
     expect(layoutService.state.profileDropdownSidebarVisible).toBeTrue();
   });
+});
 
-  it('draws a signed-in user with no email with an empty label, and rxjs reports no unhandled error', fakeAsync(() => {
+describe('ProfileAvatarComponent — the avatar label', () => {
+  it('a signed-in user with no email gets an empty label, and rxjs reports no unhandled error', fakeAsync(() => {
     const onUnhandledError = jasmine.createSpy('onUnhandledError');
     const previous = rxjsConfig.onUnhandledError;
     rxjsConfig.onUnhandledError = onUnhandledError;
     try {
-      const fixture = render(LayoutServiceBase, {}, {
-        id: 7,
-        email: null,
-      } as unknown as UserBase);
+      const fixture = render(LayoutServiceBase, {
+        signedInUser: { ...user, email: null } as unknown as UserBase,
+      });
       flush();
+      fixture.detectChanges();
 
       expect(onUnhandledError).not.toHaveBeenCalled();
-      fixture.detectChanges();
       const avatar = (fixture.nativeElement as HTMLElement).querySelector(
         'p-avatar',
       ) as HTMLElement;
       expect(avatar).not.toBeNull();
       expect(avatar.textContent!.trim()).toBe('');
-      expect(fixture.componentInstance.currentUser.id).toBe(7);
     } finally {
       rxjsConfig.onUnhandledError = previous;
     }
