@@ -31,9 +31,6 @@ export const AREAS = {
 /** Each area's name, mapped to whether one of `paths` (each from the repo's top) makes it due. */
 export const areasOf = (paths) => Object.fromEntries(Object.entries(AREAS).map(([name, reaches]) => [name, paths.some(reaches)]));
 
-/** Each area, mapped to true: what is due when the change's paths are unknown. */
-export const allAreas = () => Object.fromEntries(Object.keys(AREAS).map((name) => [name, true]));
-
 /**
  * The paths that change from `base` to `head` in the repo at `cwd`, each from the repo's top, or
  * null when git cannot name them. Two dots: a push's `before` is the tip the push moved from.
@@ -45,11 +42,15 @@ export function changedPaths(base, head, cwd = undefined) {
   return diff.stdout.split("\n").filter(Boolean);
 }
 
+/** Each area's name, mapped to whether the change from `base` to `head` makes it due, or every area when git cannot name the change's paths. */
+export function dueAreas(base, head, cwd = undefined) {
+  const paths = changedPaths(base, head, cwd);
+  return paths ? areasOf(paths) : Object.fromEntries(Object.keys(AREAS).map((name) => [name, true]));
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const [base, head = "HEAD"] = process.argv.slice(2);
-  const paths = changedPaths(base, head);
-  const areas = paths ? areasOf(paths) : allAreas();
-  const lines = Object.entries(areas).map(([name, due]) => `${name}=${due}\n`).join("");
+  const lines = Object.entries(dueAreas(base, head)).map(([name, due]) => `${name}=${due}\n`).join("");
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines);
   process.stdout.write(lines);
 }

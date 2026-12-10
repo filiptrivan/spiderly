@@ -4,7 +4,7 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from 'fumadocs-ui/page
 import { LLMCopyButton, ViewOptions } from '@/components/ai/page-actions';
 import { notFound } from 'next/navigation';
 
-const GITHUB_DOCS_BASE = 'https://github.com/filiptrivan/spiderly-website/blob/master/content/docs';
+const GITHUB_DOCS_BASE = 'https://github.com/filiptrivan/spiderly/blob/main/website/content/docs';
 
 export default async function Page(props: { params: Promise<{ slug?: string[] }> }) {
   const params = await props.params;

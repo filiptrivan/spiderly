@@ -91,7 +91,7 @@ Either way: add the doc placement in `tools/gen-skill-docs.mjs` (it fails loud i
 
 The metadata deliberately carries **no `version` field**, so the byte-diff guard stays stable from one release to the next; consumers stamp the version from the release tag instead.
 
-The docs site in `website/` imports the committed `framework-metadata.json` from the repo's root (`website/src/lib/reference-table-data.ts`), so a change to it and the docs that show it are one commit. CI builds the site when a change reaches `website/` or this file (`tools/ci-areas.mjs`), and Vercel builds it on the same rule (`website/scripts/vercel-ignored-build.mjs`).
+The docs site in `website/` imports the committed `framework-metadata.json` from the repo's root (`website/src/lib/reference-table-data.ts`), so a change to it and the docs that show it are one commit. CI and Vercel build the site on the areas of `tools/ci-areas.mjs`.
 
 ## Roadmap (remaining)
 

@@ -6,7 +6,7 @@
 
 This is the official website for Spiderly, at [spiderly.dev](https://www.spiderly.dev). It lives in the Spiderly repo, beside the framework it documents, so a change and its docs go in one pull request.
 
-Run it from this folder: `npm ci`, then `npm run dev`. `npm run build` runs the tests, builds the site and checks each published URL.
+Run it from this folder: `npm ci`, then `npm run dev`.
 
 Website overview:
 

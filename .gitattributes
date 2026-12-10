@@ -28,3 +28,6 @@ tests/e2e-fixtures/backend/entities/ZooShapes.cs linguist-generated
 package-lock.json linguist-generated
 # Verify's snapshots, which the tests write.
 *.verified.* linguist-generated
+# The docs site's logos and screenshots, which a design tool exported: all 21 SVGs under
+# website/public/ on 2026-11-07.
+website/public/**/*.svg linguist-generated

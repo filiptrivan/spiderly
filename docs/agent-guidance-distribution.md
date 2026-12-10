@@ -111,7 +111,7 @@ Resolution order: `--agent-root` > `.spiderly/config.local.json` > `.spiderly/co
 
 - The generator (`tools/gen-skill-docs.mjs`) emits into the npm package's `docs/`/`skills/` tree instead of (or in addition to) `claude-plugins/`.
 - Skill **bodies** (`SKILL.md`) are still hand-authored, but should live in **one** canonical place and be packaged from there — see open decision 1.
-- `spiderly-website` continues to consume `framework-metadata.json` (release.yml already pushes it), so the website and the bundled docs render from the same SSOT.
+- The docs site in `website/` imports the root `framework-metadata.json`, so the website and the bundled docs render from the same SSOT.
 
 ### Version sync
 

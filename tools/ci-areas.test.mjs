@@ -1,16 +1,15 @@
-// The path filters: a website/-only change runs no .NET or Angular job, and a .NET-only change runs
-// no site job, in CI (.github/workflows/ci.yml) and in the Merge queue's Pre-push checks
-// (.pre-push-checks.json `reaches`).
+// The path filters of ci-areas.mjs, and the two places that follow them: CI's jobs
+// (.github/workflows/ci.yml) and the Merge queue's Pre-push checks (.pre-push-checks.json `reaches`).
 
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { allAreas, areasOf } from "./ci-areas.mjs";
+import { areasOf, dueAreas } from "./ci-areas.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -33,8 +32,29 @@ test("a framework metadata change reaches both", () => {
   assert.deepEqual(areasOf(METADATA), { framework: true, website: true });
 });
 
-test("a change whose paths are unknown reaches every area", () => {
-  assert.deepEqual(allAreas(), { framework: true, website: true });
+// A repo of two commits, for the areas git names from a change.
+const repo = mkdtempSync(join(tmpdir(), "ci-areas-repo-"));
+after(() => rmSync(repo, { recursive: true, force: true }));
+const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+function commit(path) {
+  mkdirSync(join(repo, path, ".."), { recursive: true });
+  writeFileSync(join(repo, path), `${path}\n`);
+  git("add", "-A");
+  git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", path);
+  return git("rev-parse", "HEAD");
+}
+git("init", "-q");
+const before = commit(SITE_ONLY[0]);
+const tip = commit(DOTNET_ONLY[0]);
+
+test("git names the change's paths, and the areas follow them", () => {
+  assert.deepEqual(dueAreas(before, tip, repo), { framework: true, website: false });
+});
+
+test("a first push, a base the clone lacks, or no base reaches every area", () => {
+  for (const base of ["0".repeat(40), "1".repeat(40), undefined]) {
+    assert.deepEqual(dueAreas(base, tip, repo), { framework: true, website: true }, String(base));
+  }
 });
 
 // Each Pre-push check of an area, by its name in .pre-push-checks.json.

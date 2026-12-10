@@ -7,51 +7,37 @@ import { after, test } from 'node:test';
 
 import { BUILD, SKIP, ignoredBuildStep } from './vercel-ignored-build.mjs';
 
-// A repo shaped like spiderly: its first commit is the previous deployment, and each test commits
-// one change on top of it.
+// The exit code Vercel reads. Which paths reach the site is tools/ci-areas.test.mjs's to test.
 const repo = mkdtempSync(join(tmpdir(), 'vercel-ignored-build-'));
 after(() => rmSync(repo, { recursive: true, force: true }));
 
 const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
-function write(path, text) {
-  mkdirSync(dirname(join(repo, path)), { recursive: true });
-  writeFileSync(join(repo, path), text);
-}
 function commit(path) {
-  write(path, `${path} at ${git('rev-list', '--all', '--count')}\n`);
+  mkdirSync(dirname(join(repo, path)), { recursive: true });
+  writeFileSync(join(repo, path), `${path}\n`);
   git('add', '-A');
   git('-c', 'user.name=test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', path);
   return git('rev-parse', 'HEAD');
 }
 
 git('init', '-q');
-const previous = commit('website/content/docs/index.mdx');
-commit('framework-metadata.json');
-commit('Spiderly.Shared/Helper.cs');
+const deployed = commit('website/content/docs/index.mdx');
+const dotnet = commit('Spiderly.Shared/Helpers/Helper.cs');
+const site = commit('website/content/docs/getting-started.mdx');
+const metadata = commit('framework-metadata.json');
 
-/** What the step answers for the change from `previous` to a new commit of `path`. */
-function stepFor(path) {
-  git('checkout', '-q', '--detach', previous);
-  const head = commit(path);
-  return ignoredBuildStep(previous, head, join(repo, 'website'));
-}
-
-test('a change under website/ builds the site', () => {
-  assert.equal(stepFor('website/content/docs/getting-started.mdx'), BUILD);
+test('a change that reaches the site builds it', () => {
+  assert.equal(ignoredBuildStep(dotnet, site, join(repo, 'website')), BUILD);
 });
 
 test('a change to the framework metadata builds the site', () => {
-  assert.equal(stepFor('framework-metadata.json'), BUILD);
+  assert.equal(ignoredBuildStep(site, metadata, join(repo, 'website')), BUILD);
 });
 
-test('a .NET-only change skips the build', () => {
-  assert.equal(stepFor('Spiderly.Shared/Helpers/Helper.cs'), SKIP);
+test('a change that leaves the site alone skips the build', () => {
+  assert.equal(ignoredBuildStep(deployed, dotnet, join(repo, 'website')), SKIP);
 });
 
 test('no previous deployment builds the site', () => {
-  assert.equal(ignoredBuildStep(undefined, 'HEAD', repo), BUILD);
-});
-
-test('a previous deployment the clone lacks builds the site', () => {
-  assert.equal(ignoredBuildStep('1'.repeat(40), 'HEAD', repo), BUILD);
+  assert.equal(ignoredBuildStep(undefined, site, repo), BUILD);
 });
