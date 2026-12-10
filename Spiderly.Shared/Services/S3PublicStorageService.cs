@@ -3,6 +3,7 @@ using Amazon.S3.Model;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Spiderly.Shared.Extensions;
 using Spiderly.Shared.Helpers;
 using Spiderly.Shared.Interfaces;
 using System.Diagnostics.CodeAnalysis;
@@ -70,14 +71,11 @@ namespace Spiderly.Shared.Services
             string keyPrefix,
             string objectId)
         {
-            if (BlobKeyConventions.IsStagingObjectId(objectId))
-                return;
-
             // Nullable in step with the parameter: no active blob means every object under the prefix is
             // stale, and the == comparison below already treats null as "matches nothing".
             string? activeKey = ExtractS3KeyFromUrl(url);
 
-            await _s3Client.DeleteObjectsExceptAsync(_bucketName, $"{keyPrefix}/{objectId}/", key => key == activeKey);
+            await _s3Client.DeleteEntityBlobsExceptAsync(_bucketName, keyPrefix, objectId, key => key == activeKey);
         }
 
         public async Task<string?> GetFileDataAsync(string url)
@@ -119,14 +117,11 @@ namespace Spiderly.Shared.Services
             string keyPrefix,
             string objectId)
         {
-            if (BlobKeyConventions.IsStagingObjectId(objectId))
-                return;
-
             HashSet<string?> activeKeys = activeImageUrls
                 .Select(ExtractS3KeyFromUrl)
                 .ToHashSet();
 
-            await _s3Client.DeleteObjectsExceptAsync(_bucketName, $"{keyPrefix}/{objectId}/", activeKeys.Contains);
+            await _s3Client.DeleteEntityBlobsExceptAsync(_bucketName, keyPrefix, objectId, activeKeys.Contains);
         }
 
         public async Task<string> MoveBlobToEntityPathAsync(

@@ -1,6 +1,7 @@
 using Amazon.S3;
 using Amazon.S3.Model;
 using Microsoft.Extensions.Options;
+using Spiderly.Shared.Extensions;
 using Spiderly.Shared.Helpers;
 using Spiderly.Shared.Interfaces;
 
@@ -52,11 +53,7 @@ namespace Spiderly.Shared.Services
             string keyPrefix,
             string objectId)
         {
-            // Staged uploads live under _tmp/, not the per-entity folder scanned here.
-            if (BlobKeyConventions.IsStagingObjectId(objectId))
-                return;
-
-            await _s3Client.DeleteObjectsExceptAsync(_bucketName, $"{keyPrefix}/{objectId}/", key => key == activeKey);
+            await _s3Client.DeleteEntityBlobsExceptAsync(_bucketName, keyPrefix, objectId, key => key == activeKey);
         }
 
         public async Task<string?> GetFileDataAsync(string key)

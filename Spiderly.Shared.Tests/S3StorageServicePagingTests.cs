@@ -8,7 +8,7 @@ using Spiderly.Shared.Services;
 namespace Spiderly.Shared.Tests;
 
 /// <summary>
-/// S3 and R2 list at most 1000 keys in one page. Each cleanup method must read every page of its prefix,
+/// A listing page holds at most 1,000 keys (AmazonS3Extensions). Each cleanup method must read every page,
 /// or the keys after the first page stay in the bucket forever (spiderly#526).
 /// </summary>
 public class S3StorageServicePagingTests
