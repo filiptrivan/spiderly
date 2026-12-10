@@ -59,6 +59,7 @@ export class ProfileAvatarComponent {
   userProfilePath: string;
   avatarLabel: string;
   showProfileIcon = false;
+  private defaultMenuItems: ProfileAvatarModalMenuItem[] = [];
 
   @ViewChild('topbarmenu') menu!: ElementRef;
 
@@ -74,26 +75,7 @@ export class ProfileAvatarComponent {
   ) {}
 
   async ngOnInit() {
-    if (this.menuItems.length === 0) {
-      this.menuItems = [
-        {
-          label: this.translocoService.translate('spiderly.YourProfile'),
-          icon: 'pi-user',
-          showSeparator: true,
-          onClick: () => {
-            this.routeToUserPage();
-          },
-        },
-        {
-          label: this.translocoService.translate('spiderly.Logout'),
-          icon: 'pi-sign-out',
-          showSeparator: true,
-          onClick: () => {
-            this.authService.logout();
-          },
-        },
-      ];
-    }
+    this.defaultMenuItems = this.buildDefaultMenuItems();
 
     this.router.events
       .pipe(filter((event) => event instanceof NavigationEnd))
@@ -109,6 +91,7 @@ export class ProfileAvatarComponent {
       .initTopBarData()
       .subscribe((initTopBarData) => {
         this.userProfilePath = initTopBarData.userProfilePath;
+        this.defaultMenuItems = this.buildDefaultMenuItems();
         this.showProfileIcon = initTopBarData.showProfileIcon;
         this.currentUser = initTopBarData.currentUser;
         this.avatarLabel = initTopBarData.currentUser?.email
@@ -116,6 +99,50 @@ export class ProfileAvatarComponent {
           .toLocaleUpperCase();
       });
   };
+
+  /** The app's own `menuItems`, else the default entries. */
+  get shownMenuItems(): ProfileAvatarModalMenuItem[] {
+    return this.menuItems.length > 0 ? this.menuItems : this.defaultMenuItems;
+  }
+
+  get routesOnLargeProfileAvatarClick(): boolean {
+    return this.routeOnLargeProfileAvatarClick && this.hasUserProfilePage;
+  }
+
+  /**
+   * An empty or absent `userProfilePath` from `initTopBarData` means the app has no user details
+   * page: the dropdown draws no "Your profile" entry, and the large avatar has no click.
+   */
+  private get hasUserProfilePage(): boolean {
+    return !!this.userProfilePath;
+  }
+
+  private buildDefaultMenuItems(): ProfileAvatarModalMenuItem[] {
+    const profileItems: ProfileAvatarModalMenuItem[] = this.hasUserProfilePage
+      ? [
+          {
+            label: this.translocoService.translate('spiderly.YourProfile'),
+            icon: 'pi-user',
+            showSeparator: true,
+            onClick: () => {
+              this.openUserProfilePage();
+            },
+          },
+        ]
+      : [];
+
+    return [
+      ...profileItems,
+      {
+        label: this.translocoService.translate('spiderly.Logout'),
+        icon: 'pi-sign-out',
+        showSeparator: true,
+        onClick: () => {
+          this.authService.logout();
+        },
+      },
+    ];
+  }
 
   onDocumentClick(event: any) {
     if (!this.menu.nativeElement.contains(event.target)) {
@@ -126,9 +153,13 @@ export class ProfileAvatarComponent {
   }
 
   routeToUserPage() {
-    if (this.routeOnLargeProfileAvatarClick) {
-      this.router.navigateByUrl(this.userProfilePath);
+    if (this.routesOnLargeProfileAvatarClick) {
+      this.openUserProfilePage();
     }
+  }
+
+  private openUserProfilePage() {
+    this.router.navigateByUrl(this.userProfilePath);
   }
 
   loginButtonClick() {

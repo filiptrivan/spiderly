@@ -48,7 +48,7 @@
               'background-color': 'var(--p-primary-color)',
               color: '#fff',
               margin: 'auto',
-              cursor: routeOnLargeProfileAvatarClick ? 'pointer' : '',
+              cursor: routesOnLargeProfileAvatarClick ? 'pointer' : '',
             }"
             (click)="routeToUserPage()"
           />
@@ -56,7 +56,7 @@
         </div>
         <div style="margin-top: 15px">
           <div
-            *ngFor="let item of menuItems"
+            *ngFor="let item of shownMenuItems"
             [style]="item.showSeparator ? 'margin-top: 5px;' : ''"
           >
             <div *ngIf="item.showSeparator" class="gray-separator"></div>
