@@ -449,7 +449,7 @@ import { {{ngType}} } from '../../entities/entities.generated';
 
         private static string GetBaseAngularControllerMethods(SpiderlyClass entity, List<SpiderlyClass> allEntities, HashSet<string> alreadyAddedMethods)
         {
-            if (entity.IsManyToMany()) // A many-to-many entity gets no Angular controller.
+            if (entity.IsManyToMany())
                 return null!; // Consumed via result.Add(...) in GetAngularHttpMethods, then string.Join'd — null is swallowed as "".
 
             return $$"""

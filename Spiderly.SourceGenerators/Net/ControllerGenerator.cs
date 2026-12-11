@@ -164,7 +164,7 @@ namespace {{basePartOfNamespace}}.Controllers
 
             foreach (SpiderlyClass controllerEntity in groupedControllerEntities)
             {
-                if (controllerEntity.IsManyToMany()) // A many-to-many entity gets no controller.
+                if (controllerEntity.IsManyToMany())
                     continue;
 
                 string entityRegion;

@@ -177,26 +177,21 @@ if echo "$staged" | grep -qE "$lint_src|$lint_inputs"; then
   echo "pre-commit: the library's lint passes."
 fi
 
-# --- Size cap ------------------------------------------------------------------------------------
-# The files this commit adds or modifies, as staged, against ci-workflows' size-cap/size-cap.mjs (its
-# header holds the rules), run from the ci-workflows clone beside this repo's main checkout. A
-# contributor without one skips it, and CI judges their pull request.
-checker="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../ci-workflows/size-cap/size-cap.mjs"
-if [ ! -f "$checker" ]; then
-  echo "pre-commit: size cap skipped: no $checker; CI judges the pull request." >&2
-elif ! out=$(node "$checker" --staged 2>&1); then
-  printf '%s\n' "$out"
-  exit 1
-fi
+# --- ci-workflows checks: the Size cap and No task lists ---------------------------------------
+# ci_workflows_check <name> <script>: <script> of the ci-workflows clone beside this repo's main
+# checkout, run on what this commit stages; its header holds its rules. A contributor without the
+# clone skips it, and CI judges their pull request.
+ci_workflows_check() {
+  checker="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../ci-workflows/$2"
+  if [ ! -f "$checker" ]; then
+    echo "pre-commit: $1 skipped: no $checker; CI judges the pull request." >&2
+  elif ! out=$(node "$checker" --staged 2>&1); then
+    printf '%s\n' "$out"
+    exit 1
+  fi
+}
 
-# --- No task lists -------------------------------------------------------------------------------
-# A todo*.md file or a TODO, FIXME or XXX comment this commit adds, against ci-workflows'
-# no-task-lists/no-task-lists.mjs (its header holds the rules), from the same ci-workflows clone. A
-# contributor without one skips it.
-checker="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../ci-workflows/no-task-lists/no-task-lists.mjs"
-if [ ! -f "$checker" ]; then
-  echo "pre-commit: no task lists check skipped: no $checker." >&2
-elif ! out=$(node "$checker" --staged 2>&1); then
-  printf '%s\n' "$out"
-  exit 1
-fi
+# The Size cap on the files this commit adds or modifies.
+ci_workflows_check "size cap" size-cap/size-cap.mjs
+# No task lists: a todo*.md file or a TODO, FIXME or XXX comment this commit adds.
+ci_workflows_check "no task lists check" no-task-lists/no-task-lists.mjs
