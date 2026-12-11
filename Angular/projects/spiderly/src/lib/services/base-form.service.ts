@@ -9,6 +9,7 @@ import {
 import { BaseEntity, SchemaAwareConstructor } from '../entities/base-entity';
 import { FieldErrors } from '../errors/field-errors';
 import { SpiderlyError } from '../errors/spiderly-error';
+import type { BaseControl } from '../controls/base-control';
 import { capitalizeFirstChar, firstCharToUpper } from './helper-functions';
 import { SpiderlyMessageService } from './spiderly-message.service';
 import { ValidatorAbstractService } from './validator-abstract.service';
@@ -243,7 +244,7 @@ export class BaseFormService {
     const fieldErrors = FieldErrors.of(error);
     if (fieldErrors == null) return;
 
-    const shown: HTMLElement[] = [];
+    const shown: BaseControl[] = [];
 
     fieldErrors.pointers.forEach((pointer) => {
       const control = controlAt(formGroup, pointer);
@@ -404,19 +405,16 @@ export class BaseFormService {
 /** Marks an error that came from the server, so {@link BaseFormService.clearFieldErrors} finds it. */
 const SERVER_ERROR_KEY = 'server';
 
-const FOCUSABLE =
-  'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
-
-/** Scrolls to the first of `hosts` in page order, and focuses its first focusable element. */
-const focusFirst = (hosts: HTMLElement[]): void => {
+/** Scrolls to the first of `hosts` in page order, and focuses it. */
+const focusFirst = (hosts: BaseControl[]): void => {
   if (hosts.length === 0) return;
 
   const first = hosts.reduce((a, b) =>
-    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING ? b : a,
+    a.element.compareDocumentPosition(b.element) & Node.DOCUMENT_POSITION_PRECEDING ? b : a,
   );
 
-  first.scrollIntoView({ block: 'center' });
-  first.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+  first.element.scrollIntoView({ block: 'center' });
+  first.focusForFieldError();
 };
 
 /**

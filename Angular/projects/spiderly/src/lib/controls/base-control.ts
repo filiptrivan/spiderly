@@ -11,16 +11,17 @@ import { SpiderlyFormControl } from '../components/spiderly-form-control/spiderl
 export class BaseControl {
   // If you name it formControl: https://stackoverflow.com/a/54755671/21209982
   @Input() set control(control: SpiderlyFormControl<any>) {
-    this._control?.detachHost(this.host);
+    this._control?.detachHost(this);
     this._control = control;
     // A field error from the server goes to the control that a component shows (BaseFormService.showFieldErrors).
-    this._control?.attachHost(this.host);
+    this._control?.attachHost(this);
   }
   get control(): SpiderlyFormControl<any> {
     return this._control;
   }
   private _control: SpiderlyFormControl<any>;
-  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  /** @internal The component's own element. */
+  readonly element: HTMLElement = inject(ElementRef).nativeElement;
   @Input() disabled: boolean = false;
   /** Whether the field's label is rendered. Defaults to `true`. */
   @Input() showLabel: boolean = true;
@@ -34,7 +35,15 @@ export class BaseControl {
   @Input() tooltipText: string = null;
   @Input() tooltipIcon: string = 'pi pi-info-circle';
   constructor(protected translocoService: TranslocoService) {
-    inject(DestroyRef).onDestroy(() => this._control?.detachHost(this.host));
+    inject(DestroyRef).onDestroy(() => this._control?.detachHost(this));
+  }
+
+  /**
+   * @internal Focuses the control's first focusable element, when its control holds the first error
+   * of a refused save (BaseFormService.showFieldErrors). The page has already scrolled to it.
+   */
+  focusForFieldError(): void {
+    this.element.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
   }
 
   ngOnInit() {
@@ -68,3 +77,6 @@ export class BaseControl {
     return null;
   }
 }
+
+const FOCUSABLE =
+  'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
