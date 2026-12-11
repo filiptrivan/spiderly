@@ -14,7 +14,7 @@
       [accept]="acceptedFileTypesCommaSeparated"
       [maxFileSize]="maxFileSize"
       (onSelect)="filesSelected($event)"
-      [class]="control?.invalid && control?.dirty ? 'control-error-border' : ''"
+      [class]="showsError() ? 'control-error-border' : ''"
     >
       <ng-template
         pTemplate="header"
