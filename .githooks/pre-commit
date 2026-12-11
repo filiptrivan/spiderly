@@ -188,3 +188,15 @@ elif ! out=$(node "$checker" --staged 2>&1); then
   printf '%s\n' "$out"
   exit 1
 fi
+
+# --- No task lists -------------------------------------------------------------------------------
+# A todo*.md file or a TODO, FIXME or XXX comment this commit adds, against ci-workflows'
+# no-task-lists/no-task-lists.mjs (its header holds the rules), from the same ci-workflows clone. A
+# contributor without one skips it.
+checker="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../ci-workflows/no-task-lists/no-task-lists.mjs"
+if [ ! -f "$checker" ]; then
+  echo "pre-commit: no task lists check skipped: no $checker." >&2
+elif ! out=$(node "$checker" --staged 2>&1); then
+  printf '%s\n' "$out"
+  exit 1
+fi

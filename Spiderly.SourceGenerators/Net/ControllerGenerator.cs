@@ -164,7 +164,7 @@ namespace {{basePartOfNamespace}}.Controllers
 
             foreach (SpiderlyClass controllerEntity in groupedControllerEntities)
             {
-                if (controllerEntity.IsManyToMany()) // TODO FT: Do something with M2M entities
+                if (controllerEntity.IsManyToMany()) // A many-to-many entity gets no controller.
                     continue;
 
                 string entityRegion;
@@ -617,7 +617,7 @@ namespace {{basePartOfNamespace}}.Controllers
         [EnableRateLimiting(SpiderlyRateLimitPolicies.BlobUpload)]{{GetUploadRequestSizeLimitAttribute(property)}}
         public virtual async Task<string> Upload{{property.Name}}For{{entity.Name}}([FromForm] IFormFile file, [FromQuery] bool dryRun = false) // FT: It doesn't work without interface
         {
-            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}For{{entity.Name}}(file, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, dryRun); // TODO: Make authorization in business service with override
+            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}For{{entity.Name}}(file, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, dryRun);
         }
 """
 );

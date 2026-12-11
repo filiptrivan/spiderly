@@ -6,7 +6,6 @@ import { MessageService } from 'primeng/api';
   providedIn: 'root',
 })
 export class SpiderlyMessageService {
-  // TODO FT: nece da prikaze poruku ako je neki angular error koji se dogodi tek nakon api poziva
   constructor(
     private messageService: MessageService,
     private translocoService: TranslocoService,

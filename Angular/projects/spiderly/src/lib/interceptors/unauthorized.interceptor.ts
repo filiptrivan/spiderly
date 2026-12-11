@@ -42,10 +42,6 @@ export const unauthorizedInterceptor: HttpInterceptorFn = (req, next) => {
       return;
     }
 
-    // TODO: type errorResponse as an ApiError interface (TS mirror of ApiErrorDTO, next to
-    // errors/api-error-codes.ts) so message/errorCode/traceId reads of the cross-language contract
-    // are compile-checked, not conventional.
-
     // ApiErrorDTO.traceId is present only on reportable errors, so this is a no-op everywhere else —
     // the server decides which responses carry a support reference, never this status-code chain.
     const withReference = (detail: string): string =>

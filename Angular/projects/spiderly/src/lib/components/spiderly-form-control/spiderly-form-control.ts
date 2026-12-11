@@ -107,7 +107,6 @@ export class SpiderlyFormGroup<TValue = any> extends FormGroup {
   public trackingId: string = crypto.randomUUID();
   public name?: string; // Using for nested form groups
   public saveObservableMethod?: (saveBody: any) => Observable<any>;
-  // TODO: Delete controlNamesFromHtml and add UIDoNotGenerate flag into ng entity generator, we shouldn't even add those into parentFormGroup
   public controlNamesFromHtml?: string[] = [];
 
   public getControl = <TKey extends Extract<keyof TValue, string>>(

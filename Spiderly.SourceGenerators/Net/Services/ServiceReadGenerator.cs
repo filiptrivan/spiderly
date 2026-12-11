@@ -310,7 +310,6 @@ namespace Spiderly.SourceGenerators.Net
                 }
                 else if (includePrivateBlobData)
                 {
-                    // TODO: For private S3 storage, generate presigned URLs instead of downloading + base64-encoding.
                     // Private storage: download and base64-encode.
                     blobParts.Add($$"""
                     if (!string.IsNullOrEmpty(dto.{{property.Name}}))

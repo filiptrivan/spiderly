@@ -28,7 +28,7 @@ namespace Spiderly.SourceGenerators.Models
         /// </summary>
         public string? StringValue { get; set; }
 
-        public string? EntityName { get; set; } // TODO FT: Add to every case, you didn't finished this, but it works for now.
+        public string? EntityName { get; set; }
         public bool IsSaveBodyMainDTO { get; set; }
 
         /// <summary>The property's XML doc summary; null when it carries none.</summary>

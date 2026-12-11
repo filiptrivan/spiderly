@@ -4,7 +4,6 @@ using System.Security.Claims;
 
 namespace Spiderly.Security.Interfaces
 {
-    // TODO FT: Sort the arguments of the methods
     public interface IJwtAuthManager
     {
         Task<IImmutableDictionary<string, RefreshTokenDTO>> GetUsersRefreshTokensReadOnlyDictionaryAsync();
