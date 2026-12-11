@@ -12,7 +12,7 @@ namespace Spiderly.CLI.Services.Database.DbConnectionStringBuilder
 
         protected override string? CreateDatabaseConnectionString(string appName)
         {
-            string? connectionString = Helper.CreatePostgreSQLConnectionString(appName);
+            string? connectionString = PostgreSQLConnectionProbe.CreatePostgreSQLConnectionString(appName);
 
             if (connectionString != null)
             {
@@ -30,7 +30,7 @@ namespace Spiderly.CLI.Services.Database.DbConnectionStringBuilder
             {
                 string password = AnsiConsole.Prompt(new TextPrompt<string>("Password:"));
 
-                connectionString = Helper.CreatePostgreSQLConnectionString(appName, password);
+                connectionString = PostgreSQLConnectionProbe.CreatePostgreSQLConnectionString(appName, password);
 
                 if (connectionString == null)
                 {

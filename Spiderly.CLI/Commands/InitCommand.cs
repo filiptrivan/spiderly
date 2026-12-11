@@ -67,7 +67,7 @@ namespace Spiderly.CLI.Commands
             bool hasPmInstallErrors = false;
             bool hasLocalDevSecretsErrors = false;
 
-            string jwtKey = Helper.GenerateJwtSecretKey();
+            string jwtKey = AccessTokens.GenerateJwtSecretKey();
             string? connectionString = null;
 
             if (!skipDatabaseSetup)

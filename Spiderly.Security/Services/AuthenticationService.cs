@@ -135,19 +135,19 @@ namespace Spiderly.Security.Services
         public virtual string? GetAccessTokenFromHeader()
         {
             // !: token/cookie/IP accessors are only reachable from the request pipeline, where HttpContext is present (same NRE before NRT otherwise)
-            return Helper.GetAccessTokenFromHeader(_httpContextAccessor.HttpContext!);
+            return AccessTokens.GetAccessTokenFromHeader(_httpContextAccessor.HttpContext!);
         }
 
         public virtual string? GetAccessTokenFromCookie()
         {
             // !: see GetAccessTokenFromHeader
-            return Helper.GetAccessTokenFromCookie(_httpContextAccessor.HttpContext!, _tokenKeySettings.AccessTokenKey);
+            return AccessTokens.GetAccessTokenFromCookie(_httpContextAccessor.HttpContext!, _tokenKeySettings.AccessTokenKey);
         }
 
         public virtual string? GetIPAddress()
         {
             // !: see GetAccessTokenFromHeader
-            return Helper.GetIPAddress(_httpContextAccessor.HttpContext!);
+            return CallerIdentity.GetIPAddress(_httpContextAccessor.HttpContext!);
         }
 
         public virtual string? GetRefreshTokenFromCookie()

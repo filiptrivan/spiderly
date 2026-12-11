@@ -11,8 +11,8 @@ using Xunit;
 namespace Spiderly.Shared.Tests
 {
     /// <summary>
-    /// Pins the upload-validation contract of <see cref="Helper.ValidateFileSignature"/>,
-    /// <see cref="Helper.ValidateFileSize"/> and <see cref="Helper.ValidateImageDimensions"/>:
+    /// Pins the upload-validation contract of <see cref="FileContentChecks.ValidateFileSignature"/>,
+    /// <see cref="FileContentChecks.ValidateFileSize"/> and <see cref="ImageProcessing.ValidateImageDimensions"/>:
     /// <list type="bullet">
     /// <item>Failures throw <see cref="BusinessException"/> (HTTP 400, message shown to the user) — NOT
     /// <see cref="SecurityViolationException"/>, which the exception handler masks behind a generic 403
@@ -69,7 +69,7 @@ namespace Spiderly.Shared.Tests
         {
             using MemoryStream content = Stream(ValidSvg);
 
-            await Helper.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]);
+            await FileContentChecks.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]);
         }
 
         [Fact]
@@ -77,7 +77,7 @@ namespace Spiderly.Shared.Tests
         {
             using MemoryStream content = Stream(ValidSvgWithDoctype);
 
-            await Helper.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]);
+            await FileContentChecks.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]);
         }
 
         [Fact]
@@ -86,7 +86,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = Stream(ValidSvg);
             content.Position = 3; // simulate a prior read
 
-            await Helper.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]);
+            await FileContentChecks.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]);
 
             Assert.Equal(0, content.Position);
         }
@@ -98,7 +98,7 @@ namespace Spiderly.Shared.Tests
                 """<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>""");
 
             await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
+                FileContentChecks.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
         }
 
         [Fact]
@@ -108,7 +108,7 @@ namespace Spiderly.Shared.Tests
                 """<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="1" height="1"/></svg>""");
 
             await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
+                FileContentChecks.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
         }
 
         [Fact]
@@ -122,7 +122,7 @@ namespace Spiderly.Shared.Tests
                 """);
 
             await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
+                FileContentChecks.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
         }
 
         [Fact]
@@ -132,7 +132,7 @@ namespace Spiderly.Shared.Tests
                 """<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div>x</div></foreignObject></svg>""");
 
             await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
+                FileContentChecks.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
         }
 
         [Fact]
@@ -142,7 +142,7 @@ namespace Spiderly.Shared.Tests
                 """<html xmlns="http://www.w3.org/1999/xhtml"><body>not an image</body></html>""");
 
             await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
+                FileContentChecks.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
         }
 
         [Fact]
@@ -151,7 +151,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = Stream(PngBytes);
 
             await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
+                FileContentChecks.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
         }
 
         [Fact]
@@ -160,7 +160,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = Stream(ValidSvg);
 
             await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateFileSignature(content, "image/png", ["image/png", "image/svg+xml"]));
+                FileContentChecks.ValidateFileSignature(content, "image/png", ["image/png", "image/svg+xml"]));
         }
 
         //#endregion
@@ -173,7 +173,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = Stream(PngBytes);
 
             BusinessException ex = await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateFileSignature(content, "image/png", ["image/jpeg"]));
+                FileContentChecks.ValidateFileSignature(content, "image/png", ["image/jpeg"]));
 
             Assert.Contains("image/png", ex.Message);
         }
@@ -183,7 +183,7 @@ namespace Spiderly.Shared.Tests
         {
             using MemoryStream content = Stream(PngBytes);
 
-            await Helper.ValidateFileSignature(content, "image/png", ["image/*"]);
+            await FileContentChecks.ValidateFileSignature(content, "image/png", ["image/*"]);
         }
 
         [Fact]
@@ -192,7 +192,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = Stream(JpegBytes);
 
             await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateFileSignature(content, "application/pdf", ["image/*"]));
+                FileContentChecks.ValidateFileSignature(content, "application/pdf", ["image/*"]));
         }
 
         [Fact]
@@ -200,7 +200,7 @@ namespace Spiderly.Shared.Tests
         {
             using MemoryStream content = Stream(JpegBytes);
 
-            await Helper.ValidateFileSignature(content, "image/jpeg", ["image/jpeg", "image/png"]);
+            await FileContentChecks.ValidateFileSignature(content, "image/jpeg", ["image/jpeg", "image/png"]);
         }
 
         [Fact]
@@ -209,7 +209,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = Stream(JpegBytes); // real JPEG bytes...
 
             await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateFileSignature(content, "image/png", ["image/png"])); // ...declared as PNG
+                FileContentChecks.ValidateFileSignature(content, "image/png", ["image/png"])); // ...declared as PNG
         }
 
         [Fact]
@@ -218,7 +218,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new();
 
             await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
+                FileContentChecks.ValidateFileSignature(content, "image/svg+xml", ["image/svg+xml"]));
         }
 
         //#endregion
@@ -229,7 +229,7 @@ namespace Spiderly.Shared.Tests
         public void Oversized_file_is_rejected_with_business_exception()
         {
             BusinessException ex = Assert.Throws<BusinessException>(() =>
-                Helper.ValidateFileSize(fileSize: 3_000_000, maxFileSize: 2_000_000));
+                FileContentChecks.ValidateFileSize(fileSize: 3_000_000, maxFileSize: 2_000_000));
 
             Assert.Contains("2", ex.Message); // limit surfaced in MB
         }
@@ -237,7 +237,7 @@ namespace Spiderly.Shared.Tests
         [Fact]
         public void File_within_size_limit_passes()
         {
-            Helper.ValidateFileSize(fileSize: 1_000_000, maxFileSize: 2_000_000);
+            FileContentChecks.ValidateFileSize(fileSize: 1_000_000, maxFileSize: 2_000_000);
         }
 
         [Fact]
@@ -246,7 +246,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(ImageReaderTests.Fixture("six-by-four.png"));
 
             await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateImageDimensions(content, width: 5, height: 5));
+                ImageProcessing.ValidateImageDimensions(content, width: 5, height: 5));
         }
 
         internal const string ImageCannotBeReadText = "The image cannot be read. The file may be damaged, cut off, or in a format that is not supported (JPEG and PNG are supported).";
@@ -260,7 +260,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(CutOffPng());
 
             BusinessException ex = await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.ValidateImageDimensions(content, width: 6));
+                ImageProcessing.ValidateImageDimensions(content, width: 6));
 
             Assert.Equal(ImageCannotBeReadText, ex.Message);
             Assert.IsType<ImageRefusedException>(ex.InnerException);
@@ -272,7 +272,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(CutOffPng());
 
             BusinessException ex = await Assert.ThrowsAsync<BusinessException>(() =>
-                Helper.OptimizeImageWithDimensions(content));
+                ImageProcessing.OptimizeImageWithDimensions(content));
 
             Assert.Equal(ImageCannotBeReadText, ex.Message);
             Assert.IsType<ImageRefusedException>(ex.InnerException);
@@ -292,14 +292,14 @@ namespace Spiderly.Shared.Tests
         [Fact]
         public async Task Uploaded_file_of_an_accepted_type_within_the_limit_passes()
         {
-            await Helper.ValidateUploadedFile(Upload(PngBytes, "image/png"), maxFileSize: 1_000, ["image/png"]);
+            await GeneratedUpload.ValidateUploadedFile(Upload(PngBytes, "image/png"), maxFileSize: 1_000, ["image/png"]);
         }
 
         [Fact]
         public async Task Uploaded_file_over_the_limit_is_a_field_error_at_the_file()
         {
             SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                Helper.ValidateUploadedFile(Upload(PngBytes, "image/png"), maxFileSize: 10, ["image/png"]));
+                GeneratedUpload.ValidateUploadedFile(Upload(PngBytes, "image/png"), maxFileSize: 10, ["image/png"]));
 
             Assert.Equal(["/file"], ex.Errors.Keys);
         }
@@ -308,7 +308,7 @@ namespace Spiderly.Shared.Tests
         public async Task Uploaded_file_whose_content_is_not_its_type_is_a_field_error_at_the_file()
         {
             SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                Helper.ValidateUploadedFile(Upload(JpegBytes, "image/png"), maxFileSize: 1_000, ["image/png"]));
+                GeneratedUpload.ValidateUploadedFile(Upload(JpegBytes, "image/png"), maxFileSize: 1_000, ["image/png"]));
 
             Assert.Equal(["/file"], ex.Errors.Keys);
         }
@@ -319,7 +319,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(ImageReaderTests.Fixture("six-by-four.png"));
 
             SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                Helper.ValidateUploadedImageDimensions(content, width: 5, height: 5));
+                GeneratedUpload.ValidateUploadedImageDimensions(content, width: 5, height: 5));
 
             Assert.Equal(["/file"], ex.Errors.Keys);
         }
@@ -330,7 +330,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(CutOffPng());
 
             SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                Helper.ValidateUploadedImageDimensions(content, width: 6));
+                GeneratedUpload.ValidateUploadedImageDimensions(content, width: 6));
 
             Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
         }
@@ -341,7 +341,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(CutOffPng());
 
             SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                Helper.OptimizeUploadedImage(content));
+                GeneratedUpload.OptimizeUploadedImage(content));
 
             Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
         }
@@ -352,7 +352,7 @@ namespace Spiderly.Shared.Tests
             using MemoryStream content = new(CutOffPng());
 
             SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                Helper.OptimizeUploadedImageWithDimensions(content));
+                GeneratedUpload.OptimizeUploadedImageWithDimensions(content));
 
             Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
         }
@@ -362,7 +362,7 @@ namespace Spiderly.Shared.Tests
         {
             using MemoryStream content = new(ImageReaderTests.Fixture("six-by-four.png"));
 
-            (byte[] bytes, int width, int height) = await Helper.OptimizeUploadedImageWithDimensions(content);
+            (byte[] bytes, int width, int height) = await GeneratedUpload.OptimizeUploadedImageWithDimensions(content);
 
             Assert.Equal((6, 4), (width, height));
             Assert.Equal(new ImageFormat("image/webp"), ImageReader.DetectFormat(bytes));
@@ -386,7 +386,7 @@ namespace Spiderly.Shared.Tests
         {
             using MemoryStream stream = Stream(content);
 
-            (int width, int height) = Helper.GetSvgDimensions(stream);
+            (int width, int height) = SvgImage.GetSvgDimensions(stream);
 
             Assert.Equal((expectedWidth, expectedHeight), (width, height));
             Assert.Equal(0, stream.Position); // reset for the subsequent upload read
@@ -408,7 +408,7 @@ namespace Spiderly.Shared.Tests
         [InlineData(null, false)]
         public void Only_raster_images_are_routed_through_optimization(string contentType, bool expected)
         {
-            Assert.Equal(expected, Helper.IsOptimizableImage(contentType));
+            Assert.Equal(expected, ImageProcessing.IsOptimizableImage(contentType));
         }
 
         //#endregion

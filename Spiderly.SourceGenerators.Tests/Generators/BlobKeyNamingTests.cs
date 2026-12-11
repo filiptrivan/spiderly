@@ -13,7 +13,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// <c>GetBlobDescriptiveNameFor{Prop}Of{Entity}</c> hook, called eagerly on direct upload
 /// (id &gt; 0) and lazily at staged-blob promotion.</item>
 /// <item>The upload file name is re-aligned with the optimized bytes
-/// (<c>Helper.AlignExtensionWithContent</c>) so the key extension and Content-Type describe
+/// (<c>FileContentChecks.AlignExtensionWithContent</c>) so the key extension and Content-Type describe
 /// what is actually stored, not what the admin picked.</item>
 /// </list>
 /// </summary>
