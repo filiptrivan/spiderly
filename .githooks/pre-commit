@@ -178,7 +178,7 @@ if echo "$staged" | grep -qE "$lint_src|$lint_inputs"; then
 fi
 
 # --- Size cap ------------------------------------------------------------------------------------
-# The files this commit adds or modifies, as staged, against ci-workflows' size-cap/size-cap.mjs (its
+# The staged tree against HEAD, by ci-workflows' size-cap/size-cap.mjs (its
 # header holds the rules), run from the ci-workflows clone beside this repo's main checkout. A
 # contributor without one skips it, and CI judges their pull request.
 checker="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../ci-workflows/size-cap/size-cap.mjs"
