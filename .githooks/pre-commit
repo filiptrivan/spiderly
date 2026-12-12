@@ -191,7 +191,7 @@ ci_workflows_check() {
   fi
 }
 
-# The Size cap on the files this commit adds or modifies.
+# The Size cap on the staged tree against HEAD.
 ci_workflows_check "size cap" size-cap/size-cap.mjs
 # No task lists: a todo*.md file or a TODO, FIXME or XXX comment this commit adds.
 ci_workflows_check "no task lists check" no-task-lists/no-task-lists.mjs
