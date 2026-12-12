@@ -1,0 +1,37 @@
+diff --git a/.github/workflows/claude.yml b/.github/workflows/claude.yml
+index ba9b3309..e39be0ac 100644
+--- a/.github/workflows/claude.yml
++++ b/.github/workflows/claude.yml
+@@ -1,14 +1,13 @@
+ name: Claude Code
+ 
++# Only events whose run has main's ref start it: an issue, or a comment on an issue or a pull
++# request. A pull request review runs on the pull request's ref, which the `base` Environment's
++# branch rule refuses.
+ on:
+   issue_comment:
+     types: [created]
+-  pull_request_review_comment:
+-    types: [created]
+   issues:
+     types: [opened, assigned]
+-  pull_request_review:
+-    types: [submitted]
+ 
+ jobs:
+   claude:
+@@ -19,12 +18,10 @@ jobs:
+     if: |
+       (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') &&
+         (github.event.comment.author_association == 'OWNER' || github.event.comment.author_association == 'MEMBER' || github.event.comment.author_association == 'COLLABORATOR')) ||
+-      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') &&
+-        (github.event.comment.author_association == 'OWNER' || github.event.comment.author_association == 'MEMBER' || github.event.comment.author_association == 'COLLABORATOR')) ||
+-      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude') &&
+-        (github.event.review.author_association == 'OWNER' || github.event.review.author_association == 'MEMBER' || github.event.review.author_association == 'COLLABORATOR')) ||
+       (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) &&
+         (github.event.issue.author_association == 'OWNER' || github.event.issue.author_association == 'MEMBER' || github.event.issue.author_association == 'COLLABORATOR'))
++    # Its token lives in the `base` Environment, whose branch rule allows only main.
++    environment: base
+     runs-on: ubuntu-24.04
+     timeout-minutes: 60
+     permissions:
