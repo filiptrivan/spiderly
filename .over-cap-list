@@ -12,7 +12,6 @@ Spiderly.SourceGenerators/Angular/NgControllersGenerator.cs
 Spiderly.SourceGenerators/Net/ControllerGenerator.cs
 Spiderly.SourceGenerators/Net/PaginatedResultGenerator.cs
 Spiderly.SourceGenerators/Net/Services/ServiceOneToManyGenerator.cs
-Spiderly.SourceGenerators/Net/Services/ServiceSaveGenerator.cs
 Spiderly.SourceGenerators/Shared/Extensions.cs
 Spiderly.SourceGenerators/Shared/SpiderlyClassFactory.cs
 Spiderly.SourceGenerators/Shared/SpiderlyDiagnostics.cs
