@@ -1,7 +1,12 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import {
+  ComponentFixture,
+  fakeAsync,
+  flush,
+  TestBed,
+} from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
-import { map, of } from 'rxjs';
+import { config as rxjsConfig, map, of } from 'rxjs';
 
 import { InitTopBarData } from '../../../entities/init-top-bar-data';
 import { UserBase } from '../../../entities/security-entities';
@@ -25,51 +30,57 @@ class NoProfilePageLayoutService extends LayoutServiceBase {
     );
 }
 
-describe('ProfileAvatarComponent — the user details page entry', () => {
-  const user = { id: 7, email: 'ana@example.com' } as UserBase;
+const user = { id: 7, email: 'ana@example.com' } as UserBase;
 
-  function render(
-    layoutServiceClass: typeof LayoutServiceBase,
-    inputs: Partial<
+function render(
+  layoutServiceClass: typeof LayoutServiceBase,
+  {
+    inputs = {},
+    signedInUser = user,
+  }: {
+    inputs?: Partial<
       Pick<
         ProfileAvatarComponent,
         'menuItems' | 'routeOnLargeProfileAvatarClick'
       >
-    > = {},
-  ): ComponentFixture<ProfileAvatarComponent> {
-    const authService = {
-      user$: of(user),
-      logout: jasmine.createSpy('logout'),
-    } as unknown as AuthServiceBase;
-    const config = { companyName: 'Test' } as ConfigServiceBase;
+    >;
+    signedInUser?: UserBase;
+  } = {},
+): ComponentFixture<ProfileAvatarComponent> {
+  const authService = {
+    user$: of(signedInUser),
+    logout: jasmine.createSpy('logout'),
+  } as unknown as AuthServiceBase;
+  const config = { companyName: 'Test' } as ConfigServiceBase;
 
-    TestBed.configureTestingModule({
-      imports: [
-        ProfileAvatarComponent,
-        TranslocoTestingModule.forRoot(
-          translocoTesting({ YourProfile: 'Your profile', Logout: 'Logout' }),
-        ),
-      ],
-      providers: [
-        provideRouter([]),
-        { provide: AuthServiceBase, useValue: authService },
-        { provide: ConfigServiceBase, useValue: config },
-        {
-          provide: LayoutServiceBase,
-          useFactory: () =>
-            new layoutServiceClass(null as any, config, authService),
-        },
-      ],
-    });
+  TestBed.configureTestingModule({
+    imports: [
+      ProfileAvatarComponent,
+      TranslocoTestingModule.forRoot(
+        translocoTesting({ YourProfile: 'Your profile', Logout: 'Logout' }),
+      ),
+    ],
+    providers: [
+      provideRouter([{ path: '**', children: [] }]),
+      { provide: AuthServiceBase, useValue: authService },
+      { provide: ConfigServiceBase, useValue: config },
+      {
+        provide: LayoutServiceBase,
+        useFactory: () =>
+          new layoutServiceClass(null as any, config, authService),
+      },
+    ],
+  });
 
-    const fixture = TestBed.createComponent(ProfileAvatarComponent);
-    for (const [name, value] of Object.entries(inputs)) {
-      fixture.componentRef.setInput(name, value);
-    }
-    fixture.detectChanges();
-    return fixture;
+  const fixture = TestBed.createComponent(ProfileAvatarComponent);
+  for (const [name, value] of Object.entries(inputs)) {
+    fixture.componentRef.setInput(name, value);
   }
+  fixture.detectChanges();
+  return fixture;
+}
 
+describe('ProfileAvatarComponent — the user details page entry', () => {
   function openDropdown(fixture: ComponentFixture<ProfileAvatarComponent>) {
     TestBed.inject(LayoutServiceBase).showProfileDropdownSidebar();
     fixture.detectChanges();
@@ -115,7 +126,7 @@ describe('ProfileAvatarComponent — the user details page entry', () => {
 
   it('"Your profile" opens the path even when the large avatar does not route', () => {
     const fixture = render(LayoutServiceBase, {
-      routeOnLargeProfileAvatarClick: false,
+      inputs: { routeOnLargeProfileAvatarClick: false },
     });
     const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl');
     openDropdown(fixture);
@@ -129,10 +140,52 @@ describe('ProfileAvatarComponent — the user details page entry', () => {
 
   it("an app's own menuItems replace the default entries", () => {
     const fixture = render(LayoutServiceBase, {
-      menuItems: [{ label: 'Settings', icon: 'pi-cog' }],
+      inputs: { menuItems: [{ label: 'Settings', icon: 'pi-cog' }] },
     });
     openDropdown(fixture);
 
     expect(entryLabels(fixture)).toEqual(['Settings']);
   });
+});
+
+describe('ProfileAvatarComponent — the dropdown on navigation', () => {
+  it('a navigation closes the open dropdown, and none does after the avatar is destroyed', async () => {
+    const fixture = render(LayoutServiceBase);
+    const layoutService = TestBed.inject(LayoutServiceBase);
+    const router = TestBed.inject(Router);
+
+    layoutService.state.profileDropdownSidebarVisible = true;
+    await router.navigateByUrl('/a');
+    expect(layoutService.state.profileDropdownSidebarVisible).toBeFalse();
+
+    fixture.destroy();
+    layoutService.state.profileDropdownSidebarVisible = true;
+    await router.navigateByUrl('/b');
+
+    expect(layoutService.state.profileDropdownSidebarVisible).toBeTrue();
+  });
+});
+
+describe('ProfileAvatarComponent — the avatar label', () => {
+  it('a signed-in user with no email gets an empty label, and rxjs reports no unhandled error', fakeAsync(() => {
+    const onUnhandledError = jasmine.createSpy('onUnhandledError');
+    const previous = rxjsConfig.onUnhandledError;
+    rxjsConfig.onUnhandledError = onUnhandledError;
+    try {
+      const fixture = render(LayoutServiceBase, {
+        signedInUser: { ...user, email: null } as unknown as UserBase,
+      });
+      flush();
+      fixture.detectChanges();
+
+      expect(onUnhandledError).not.toHaveBeenCalled();
+      const avatar = (fixture.nativeElement as HTMLElement).querySelector(
+        'p-avatar',
+      ) as HTMLElement;
+      expect(avatar).not.toBeNull();
+      expect(avatar.textContent!.trim()).toBe('');
+    } finally {
+      rxjsConfig.onUnhandledError = previous;
+    }
+  }));
 });
