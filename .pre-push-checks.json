@@ -3,7 +3,7 @@
     {
       "name": ".NET tests",
       "fast": false,
-      "command": "trx=\"$(mktemp -d)\" && node \"$CI_WORKFLOWS/failing-items/run.mjs\" --trx \"$trx\" -- dotnet test -c Release --logger trx --results-directory \"$trx\"",
+      "command": "trx=\"$(mktemp -d)\" && trap 'rm -rf \"$trx\"' EXIT && node \"$CI_WORKFLOWS/failing-items/run.mjs\" --trx \"$trx\" -- dotnet test -c Release --logger trx --results-directory \"$trx\"",
       "ciWorkflows": true,
       "ci": ["Unit Tests (.NET)"]
     },
