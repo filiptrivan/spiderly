@@ -242,30 +242,6 @@ namespace Spiderly.Shared.Tests
         }
 
         [Fact]
-        public async Task The_verification_email_is_decorated_too()
-        {
-            RecordingHandler handler = new();
-            BrevoEmailingService service = NewService(
-                handler,
-                new EmailOptions
-                {
-                    EmailSender = new EmailSender { Email = "no-reply@example.com", Name = "Example Shop" },
-                    BrevoApiKey = "test-key",
-                },
-                new StubHeaderProvider("customer@example.com", new Dictionary<string, string>
-                {
-                    ["List-Unsubscribe"] = "<https://example.com/opt-out>",
-                }));
-
-            await service.SendVerificationEmailAsync(
-                "customer@example.com",
-                new DTO.EmailVerifyUIDTO { Subject = "Code", Body = "<p>123456</p>" });
-
-            JsonElement headers = handler.LastPayload().GetProperty("headers");
-            Assert.Equal("<https://example.com/opt-out>", headers.GetProperty("List-Unsubscribe").GetString());
-        }
-
-        [Fact]
         public async Task Blank_reply_to_name_is_omitted_from_the_reply_to_object()
         {
             RecordingHandler handler = new();

@@ -46,6 +46,39 @@ namespace Spiderly.Shared.Tests
         }
 
         [Fact]
+        public void A_self_addressed_notification_stages_a_row_with_no_recipient_id()
+        {
+            FakeOutbox outbox = new();
+            Notifier notifier = NewNotifier(outbox, new FakeBackgroundJobClient(), "Email");
+
+            notifier.Notify(new SelfAddressedNotification());
+
+            NotificationOutboxPayload payload = (NotificationOutboxPayload)Assert.Single(outbox.Enqueued).Payload;
+            Assert.Null(payload.RecipientId);
+            Assert.Equal("Email", payload.ChannelCode);
+        }
+
+        [Fact]
+        public void NotifyAdmins_refuses_a_notification_that_names_its_own_address()
+        {
+            FakeOutbox outbox = new();
+            Notifier notifier = NewNotifier(outbox, new FakeBackgroundJobClient(), "Email");
+
+            Assert.Throws<ArgumentException>(() => notifier.NotifyAdmins(new SelfAddressedNotification()));
+            Assert.Empty(outbox.Enqueued);
+        }
+
+        [Fact]
+        public void A_self_addressed_send_refuses_a_notification_that_names_no_address()
+        {
+            FakeOutbox outbox = new();
+            Notifier notifier = NewNotifier(outbox, new FakeBackgroundJobClient(), "Email");
+
+            Assert.Throws<ArgumentException>(() => notifier.Notify(new TestNotification { DeliveryMode = NotificationDelivery.Outbox }));
+            Assert.Empty(outbox.Enqueued);
+        }
+
+        [Fact]
         public void No_route_sends_nothing()
         {
             FakeOutbox outbox = new();
@@ -71,6 +104,13 @@ namespace Spiderly.Shared.Tests
         {
             public NotificationDelivery DeliveryMode { get; set; } = NotificationDelivery.FireNow;
             public NotificationDelivery Delivery => DeliveryMode;
+        }
+
+        [OutboxCode("TestSelfAddressed")]
+        private sealed class SelfAddressedNotification : INotification, IEmailRecipient
+        {
+            public NotificationDelivery Delivery => NotificationDelivery.Outbox;
+            public string EmailAddress => "kupac@example.com";
         }
 
         private sealed class StubChannel : INotificationChannel

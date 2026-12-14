@@ -39,10 +39,10 @@ namespace Spiderly.SourceGenerators.Shared
 
         private static SpiderValidationRule? GetRuleForProperty(SpiderlyProperty property, List<SpiderlyProperty> DTOProperties, SpiderlyClass entity)
         {
-            // [ReadOnly] is server-owned: the client never sends it, so any inbound rule (e.g. the
+            // A server-owned property (IsServerOwned): the client never sends it, so any inbound rule (e.g. the
             // rule a [Required] would emit) is structurally unsatisfiable and 422s every save.
             // Skip it entirely — the read DTO keeps the property, but it carries no validation.
-            if (property.HasReadOnlyAttribute())
+            if (property.IsServerOwned())
                 return null;
 
             if (property.Type.IsEnumerable() && !property.Attributes.Any(x => x.Name == "Required"))

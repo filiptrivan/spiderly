@@ -135,4 +135,81 @@ public class ReadOnlyAttributeTests
         Assert.False(readOnlyProp.IsIncludedInDetailsUi(entity));
         Assert.True(editableProp.IsIncludedInDetailsUi(entity));
     }
+
+    // A [SystemColumn] save keeps Version, so a form opened before a system write still saves. If the
+    // form could write the column, it would put the old value back with no conflict. So the mark
+    // closes the write path exactly as [ReadOnly] does.
+    private const string SubscriptionWithSystemColumn = """
+        using System;
+        using System.ComponentModel.DataAnnotations;
+
+        namespace TestApp.Business.Entities
+        {
+            [SpiderlyEntity]
+            public class Subscription : BusinessObject<int>
+            {
+                [DisplayName]
+                [Required]
+                [StringLength(50, MinimumLength = 1)]
+                public string PlanName { get; set; }
+
+                [SystemColumn]
+                [Required]
+                public DateTime LastSyncedAt { get; set; }
+            }
+        }
+
+        namespace TestApp.Business.DataMappers
+        {
+            [SpiderlyDataMapper]
+            public partial class Mapper { }
+        }
+
+        namespace TestApp.Business.Services
+        {
+            [SpiderlyService] public class SubscriptionService : SubscriptionServiceGenerated { }
+        }
+        """;
+
+    [Fact]
+    public void SystemColumn_Property_IgnoredInDtoToEntityMapper()
+    {
+        GeneratorDriver driver = GeneratorTestHarness.Run<MapperGenerator>(SubscriptionWithSystemColumn);
+
+        string mapper = driver.GetRunResult().GeneratedTrees
+            .Single(t => t.FilePath.EndsWith("Mapper.generated.cs")).ToString();
+
+        Assert.Contains(".Ignore(dest => dest.LastSyncedAt!)", mapper);
+        Assert.DoesNotContain(".Ignore(dest => dest.PlanName!)", mapper);
+    }
+
+    [Fact]
+    public void SystemColumn_Property_EmitsNoInboundValidationRule()
+    {
+        GeneratorDriver driver = GeneratorTestHarness.Run<FluentValidationGenerator>(SubscriptionWithSystemColumn);
+
+        string rules = driver.GetRunResult().GeneratedTrees
+            .Single(t => t.FilePath.EndsWith("ValidationRules.generated.cs")).ToString();
+
+        Assert.DoesNotContain("RuleFor(x => x.LastSyncedAt)", rules);
+        Assert.Contains("RuleFor(x => x.PlanName).NotEmpty()", rules);
+    }
+
+    [Fact]
+    public void SystemColumn_Scalar_ExcludedFromEditableDetailsForm()
+    {
+        SpiderlyProperty systemColumn = new()
+        {
+            Name = "LastSyncedAt",
+            Type = "DateTime?",
+            Attributes = new List<SpiderlyAttribute> { new() { Name = "SystemColumn" } },
+        };
+        SpiderlyClass entity = new()
+        {
+            Name = "Subscription",
+            Properties = new List<SpiderlyProperty> { systemColumn },
+        };
+
+        Assert.False(systemColumn.IsIncludedInDetailsUi(entity));
+    }
 }

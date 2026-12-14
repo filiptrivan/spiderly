@@ -15,7 +15,8 @@ namespace Spiderly.Shared.Interfaces
     {
         /// <summary>
         /// Stages an outbox row for the handler identified by <paramref name="handlerCode"/>. The row is not sent
-        /// now; a recurring sweep dispatches it after commit. <paramref name="payload"/> is JSON-serialized and
+        /// now: <c>OutboxInstantSender&lt;TOutbox&gt;</c> sends it in the background right after its commit, and the
+        /// minute sweep sends it when that send fails or never happens. <paramref name="payload"/> is JSON-serialized and
         /// should carry semantic intent (ids), not rendered content.
         /// </summary>
         /// <param name="handlerCode">Matches the <see cref="IOutboxHandler.Code"/> that will consume the row.</param>

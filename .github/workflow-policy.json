@@ -1,0 +1,121 @@
+{
+  "productionBranch": null,
+  "firstPartyOwners": [
+    "actions",
+    "github",
+    "filiptrivan"
+  ],
+  "actions": {
+    "NuGet/login": "listed at the start, 2026-12-08",
+    "anthropics/claude-code-action": "listed at the start, 2026-12-08",
+    "renovatebot/github-action": "listed at the start, 2026-12-08",
+    "softprops/action-gh-release": "listed at the start, 2026-12-08"
+  },
+  "workflows": {
+    "agent-evals.yml": {
+      "deploy": false,
+      "requiredJobs": [
+        "agent-evals"
+      ],
+      "shortestCronMinutes": null,
+      "items": {
+        "trigger workflow_dispatch": "listed at the start, 2026-12-08",
+        "permission the repo's default token": "listed at the start, 2026-12-08"
+      }
+    },
+    "append-contributor-guide.yml": {
+      "deploy": false,
+      "requiredJobs": [
+        "append-contributor-guide"
+      ],
+      "shortestCronMinutes": null,
+      "items": {
+        "trigger issues": "listed at the start, 2026-12-08",
+        "permission issues: write": "listed at the start, 2026-12-08"
+      }
+    },
+    "ci.yml": {
+      "deploy": false,
+      "requiredJobs": [
+        "unit-test",
+        "angular-unit-test",
+        "workflow-policy",
+        "integration-test"
+      ],
+      "shortestCronMinutes": null,
+      "items": {
+        "trigger push: main": "listed at the start, 2026-12-08",
+        "trigger push: v*": "listed at the start, 2026-12-08",
+        "trigger push: renovate/**": "listed at the start, 2026-12-08",
+        "trigger pull_request: main": "listed at the start, 2026-12-08",
+        "trigger workflow_dispatch": "listed at the start, 2026-12-08",
+        "permission the repo's default token": "listed at the start, 2026-12-08"
+      }
+    },
+    "claude.yml": {
+      "deploy": false,
+      "requiredJobs": [
+        "claude"
+      ],
+      "shortestCronMinutes": null,
+      "items": {
+        "trigger issue_comment": "listed at the start, 2026-12-08",
+        "trigger pull_request_review_comment": "listed at the start, 2026-12-08",
+        "trigger issues": "listed at the start, 2026-12-08",
+        "trigger pull_request_review": "listed at the start, 2026-12-08",
+        "permission contents: write": "listed at the start, 2026-12-08",
+        "permission pull-requests: write": "listed at the start, 2026-12-08",
+        "permission issues: write": "listed at the start, 2026-12-08",
+        "permission id-token: write": "listed at the start, 2026-12-08",
+        "permission actions: read": "listed at the start, 2026-12-08"
+      }
+    },
+    "release.yml": {
+      "deploy": true,
+      "requiredJobs": [
+        "validate",
+        "build-dotnet",
+        "test-dotnet",
+        "build-angular",
+        "publish-nuget",
+        "publish-npm",
+        "create-release",
+        "finalize",
+        "dry-run-summary"
+      ],
+      "shortestCronMinutes": null,
+      "items": {
+        "trigger workflow_dispatch": "listed at the start, 2026-12-08",
+        "permission contents: read": "listed at the start, 2026-12-08",
+        "permission id-token: write": "listed at the start, 2026-12-08",
+        "permission contents: write": "listed at the start, 2026-12-08",
+        "permission the repo's default token": "listed at the start, 2026-12-08"
+      }
+    },
+    "renovate.yml": {
+      "deploy": false,
+      "requiredJobs": [
+        "renovate"
+      ],
+      "shortestCronMinutes": 10080,
+      "items": {
+        "trigger workflow_run: renovate/**": "listed at the start, 2026-12-08",
+        "trigger workflow_dispatch": "listed at the start, 2026-12-08",
+        "permission contents: read": "listed at the start, 2026-12-08"
+      }
+    },
+    "size-cap.yml": {
+      "deploy": false,
+      "requiredJobs": [
+        "size-cap"
+      ],
+      "shortestCronMinutes": null,
+      "items": {
+        "trigger push: main": "listed at the start, 2026-12-08",
+        "trigger pull_request: main": "listed at the start, 2026-12-08",
+        "permission contents: read": "listed at the start, 2026-12-08"
+      }
+    }
+  },
+  "approved": {}
+}
