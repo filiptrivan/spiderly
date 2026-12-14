@@ -4,7 +4,8 @@ import { Component, computed } from '@angular/core';
 import { of } from 'rxjs';
 import { renderRows } from '../../testing/spec-support.spec';
 import { SpiderlyCellTemplateDirective } from '../../directives/spiderly-cell-template.directive';
-import { createFilterStore, textFilter } from '../../filters/filter-store';
+import { textFilter } from '../../filters/filter-definitions';
+import { createFilterStore } from '../../filters/filter-store';
 import { Column, SpiderlyDataTableComponent } from './spiderly-data-table.component';
 import {
   cols,

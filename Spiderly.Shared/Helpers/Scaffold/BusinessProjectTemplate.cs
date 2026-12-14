@@ -270,6 +270,7 @@ namespace {{appName}}.Business.Services
             IApplicationDbContext context,
             IJwtAuthManager jwtAuthManagerService,
             IEmailingService emailingService,
+            INotifier notifier,
             AuthenticationService authenticationService,
             IWebHostEnvironment environment,
             IStringLocalizer localizer,
@@ -280,7 +281,7 @@ namespace {{appName}}.Business.Services
             IOptions<Spiderly.Shared.Settings> sharedSettings,
             TimeProvider timeProvider
         )
-            : base(context, jwtAuthManagerService, emailingService, authenticationService, environment, localizer, authPolicyOptions, externalAuthProviderRegistry, externalAuthCodeFlow, dataProtectionProvider, sharedSettings, timeProvider)
+            : base(context, jwtAuthManagerService, emailingService, notifier, authenticationService, environment, localizer, authPolicyOptions, externalAuthProviderRegistry, externalAuthCodeFlow, dataProtectionProvider, sharedSettings, timeProvider)
         {
             _context = context;
         }

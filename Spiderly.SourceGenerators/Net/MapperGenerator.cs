@@ -184,11 +184,11 @@ namespace {{basePartOfNamespace}}.DataMappers
 
             foreach (SpiderlyProperty property in entity.Properties)
             {
-                // [ReadOnly] is server-owned: the read DTO keeps the property (still nested in the
+                // A server-owned property (IsServerOwned): the read DTO keeps the property (still nested in the
                 // SaveBody payload), so Mapster would map it onto the entity by name convention and a
                 // crafted payload could overwrite a backend-managed value. .Ignore() closes that path.
                 // Scoped to scalars — navs/collections don't flow through a same-named dest here.
-                if (property.HasReadOnlyAttribute() &&
+                if (property.IsServerOwned() &&
                     property.Type.IsEnumerable() == false &&
                     property.IsForeignKeyReferenceNav() == false)
                 {
@@ -256,7 +256,7 @@ namespace {{basePartOfNamespace}}.DataMappers
                         continue;
 
                     string manyToOneEntityDisplayName = ClassAnalyzer.GetDisplayNameProperty(manyToOneEntity);
-                    manyToOneEntityDisplayName = manyToOneEntityDisplayName.Replace(".ToString()", ""); // TODO FT: Check why are you doing this, maybe it's okay to do ToString()
+                    manyToOneEntityDisplayName = manyToOneEntityDisplayName.Replace(".ToString()", "");
 
                     // Explicit FK (declared scalar) → read the scalar directly; avoids EF Core's spurious
                     // JOIN on `src.Nav.Id` (unresolved since 2019: https://github.com/dotnet/efcore/issues/15826).

@@ -669,9 +669,14 @@ namespace Spiderly.SourceGenerators.Shared
             return property.Attributes.Any(x => x.Name == "UIDoNotGenerate");
         }
 
-        public static bool HasReadOnlyAttribute(this SpiderlyProperty property)
+        /// <summary>
+        /// True for a property only backend code writes: <c>[ReadOnly]</c>, and <c>[SystemColumn]</c>,
+        /// whose save keeps <c>Version</c>. A form that held a marked value from before a system write
+        /// would write the old value back with no conflict, so the generated write path closes for both.
+        /// </summary>
+        public static bool IsServerOwned(this SpiderlyProperty property)
         {
-            return property.Attributes.Any(x => x.Name == "ReadOnly");
+            return property.Attributes.Any(x => x.Name is "ReadOnly" or "SystemColumn");
         }
 
         public static bool HasS3PublicStorageAttribute(this SpiderlyProperty property)
@@ -1155,11 +1160,11 @@ namespace Spiderly.SourceGenerators.Shared
             if (property.HasUIDoNotGenerateAttribute())
                 return false;
 
-            // [ReadOnly] is server-owned: its write path is closed (mapper .Ignore + no validation),
+            // A server-owned property (IsServerOwned): its write path is closed (mapper .Ignore + no validation),
             // so an editable control would silently discard the admin's input. Drop the control. The
             // value still reaches the admin via the read DTO (list view / API). Rendering it as a
             // disabled read-only control instead is a deferred UX follow-up (spiderly#337).
-            if (property.HasReadOnlyAttribute())
+            if (property.IsServerOwned())
                 return false;
 
             // [ExcludeFromDTO] removes the backing SaveBody/MainUIForm DTO field (see

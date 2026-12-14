@@ -30,7 +30,7 @@ namespace Spiderly.Shared.Attributes.Entity.UI
     /// </code>
     /// </summary>
     [AttributeUsage(AttributeTargets.Property)]
-    public class UIPropertyBlockOrderAttribute : Attribute // TODO: Make this attribute work
+    public class UIPropertyBlockOrderAttribute : Attribute
     {
         public UIPropertyBlockOrderAttribute(string orderNumber) { }
     }

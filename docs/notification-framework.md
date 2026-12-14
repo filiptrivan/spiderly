@@ -40,9 +40,10 @@ A durable **transactional outbox** is the substrate underneath both.
    - **Why not Template Method / per-channel base methods:** the base class would have to declare `ToDiscord()` etc., but the base class lives in the framework, which can't know about Discord. Capability interfaces move ownership of the contract to the channel (which may be third-party) — the only shape that supports channels the framework never heard of. Also: single-inheritance is preserved, contracts stay segregated (ISP), and a notification only depends on channels it uses.
    - **Fallback when a notification doesn't implement a channel's interface: send nothing** (explicit; a notification only goes where it opted in). No mandatory common text interface.
 
-5. **Recipients.** The recipient supplies its **own per-channel address** (a `User` returns its email for Email, its phone for SMS, …) — the framework never learns the consumer's user schema. Two entry points:
+5. **Recipients.** The recipient supplies its **own per-channel address** (a `User` returns its email for Email, its phone for SMS, …) — the framework never learns the consumer's user schema. Three entry points:
    - `NotifyAdmins(notification)` — static config recipients (ops).
    - `Notify(recipient, notification)` — dynamic recipient.
+   - `Notify(notification)` — a notification that names its own address, for a person with no recipient row yet (the login code mail, `LoginVerificationEmailNotification`, 2026-12-10). It implements `IEmailRecipient` itself; `NotifyAdmins` refuses it, and `Notify(notification)` refuses one that names no address.
 
 6. **Routing** (which channels a notification uses): **code-first** via an `INotificationRouter`; swappable for a DB/admin-backed implementation if the consumer wants runtime control. Effective channels = *notification implements the channel's interface* ∩ *router enables it* ∩ *channel `IsConfigured`*.
 

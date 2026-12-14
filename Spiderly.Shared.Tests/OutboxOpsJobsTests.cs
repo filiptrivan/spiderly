@@ -171,6 +171,7 @@ namespace Spiderly.Shared.Tests
             public DateTime? LastAttemptedAt { get; set; }
             public string? LastError { get; set; }
             public DateTime? NextAttemptAt { get; set; }
+            public DateTime? LeasedUntil { get; set; }
             public long? DismissedByUserId { get; set; }
         }
 

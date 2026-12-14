@@ -13,7 +13,7 @@ staged=$(git diff --cached --name-only --no-renames)
 # Hand-maintained; extend when adding a contract (docs/framework-metadata-ssot.md "Adding a new contract").
 ssot_src='^(Spiderly\.MetadataExporter/|Spiderly\.ZooGenerator/|Spiderly\.SourceGenerators/Models/SpiderlyTypeRef\.cs|tools/(regen-metadata\.sh|extract-ts-metadata\.mjs|gen-skill-docs\.mjs|package(-lock)?\.json)|Spiderly\.Shared/Contracts/ApiErrorCodes\.cs|Spiderly\.Shared/Enums/(MatchModeCodes|UIControlTypeCodes)\.cs|Spiderly\.Shared/Attributes/|Spiderly\.Security/Controllers/SecurityBaseController\.cs|Angular/projects/spiderly/src/lib/services/(helper-functions\.ts|validator-abstract\.service\.ts)|Angular/projects/spiderly/src/lib/controls/)'
 ssot_artifacts='^(framework-metadata\.json|claude-plugins/docs/[^/]+/references/[^/]+\.generated\.md|tests/e2e-fixtures/backend/entities/ZooShapes\.cs)'
-ts_mirrors='^(Spiderly\.Shared/Contracts/ApiErrorCodes\.cs|Spiderly\.Shared/Enums/MatchModeCodes\.cs|Angular/projects/spiderly/src/lib/errors/api-error-codes\.ts|Angular/projects/spiderly/src/lib/enums/match-mode-enum-codes\.ts|Angular/projects/spiderly/src/lib/filters/filter-store\.ts|Angular/projects/spiderly/src/lib/i18n/en\.json)$'
+ts_mirrors='^(Spiderly\.Shared/Contracts/ApiErrorCodes\.cs|Spiderly\.Shared/Enums/MatchModeCodes\.cs|Angular/projects/spiderly/src/lib/errors/api-error-codes\.ts|Angular/projects/spiderly/src/lib/enums/match-mode-enum-codes\.ts|Angular/projects/spiderly/src/lib/filters/filter-operators\.ts|Angular/projects/spiderly/src/lib/i18n/en\.json)$'
 bundle_src='^(claude-plugins/(docs|skills)/|tools/build-agent-bundle\.mjs)'
 bundle_artifacts='^Angular/projects/spiderly/agent/'
 angular_lock='^Angular/package(-lock)?\.json$'
@@ -106,7 +106,7 @@ if echo "$staged" | grep -qE "$ts_mirrors"; then
     echo "pre-commit: a contract mirror diverged. Sync the side the test names:"
     echo "  Spiderly.Shared/Contracts/ApiErrorCodes.cs  <->  Angular/projects/spiderly/src/lib/errors/api-error-codes.ts"
     echo "  Spiderly.Shared/Enums/MatchModeCodes.cs     <->  Angular/projects/spiderly/src/lib/enums/match-mode-enum-codes.ts"
-    echo "  OPERATOR_WORDS keys in filters/filter-store.ts  ->  i18n/en.json, each key without its spiderly. prefix"
+    echo "  OPERATOR_WORDS keys in filters/filter-operators.ts  ->  i18n/en.json, each key without its spiderly. prefix"
     exit 1
   fi
   echo "pre-commit: contract mirrors are in sync."
@@ -177,14 +177,21 @@ if echo "$staged" | grep -qE "$lint_src|$lint_inputs"; then
   echo "pre-commit: the library's lint passes."
 fi
 
-# --- Size cap ------------------------------------------------------------------------------------
-# The files this commit adds or modifies, as staged, against ci-workflows' size-cap/size-cap.mjs (its
-# header holds the rules), run from the ci-workflows clone beside this repo's main checkout. A
-# contributor without one skips it, and CI judges their pull request.
-checker="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../ci-workflows/size-cap/size-cap.mjs"
-if [ ! -f "$checker" ]; then
-  echo "pre-commit: size cap skipped: no $checker; CI judges the pull request." >&2
-elif ! out=$(node "$checker" --staged 2>&1); then
-  printf '%s\n' "$out"
-  exit 1
-fi
+# --- ci-workflows checks: the Size cap and No task lists ---------------------------------------
+# ci_workflows_check <name> <script>: <script> of the ci-workflows clone beside this repo's main
+# checkout, run on what this commit stages; its header holds its rules. A contributor without the
+# clone skips it, and CI judges their pull request.
+ci_workflows_check() {
+  checker="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../ci-workflows/$2"
+  if [ ! -f "$checker" ]; then
+    echo "pre-commit: $1 skipped: no $checker; CI judges the pull request." >&2
+  elif ! out=$(node "$checker" --staged 2>&1); then
+    printf '%s\n' "$out"
+    exit 1
+  fi
+}
+
+# The Size cap on the staged tree against HEAD.
+ci_workflows_check "size cap" size-cap/size-cap.mjs
+# No task lists: a todo*.md file or a TODO, FIXME or XXX comment this commit adds.
+ci_workflows_check "no task lists check" no-task-lists/no-task-lists.mjs
