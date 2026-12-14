@@ -45,7 +45,8 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       # npm Trusted Publishing needs Node 22.14.0 or later (.nvmrc holds 24) and npm 11.5.1 or later
-      # (semantic-release's npm plugin brings its own npm 11).
+      # (semantic-release's npm plugin brings its own npm 11), as docs.npmjs.com/trusted-publishers
+      # said on 2026-12-14.
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:

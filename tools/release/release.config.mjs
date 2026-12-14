@@ -1,9 +1,8 @@
 // The Package release of each merge to main (umbrella ADR 0309). semantic-release runs it from this
 // folder (`npm run release`), so each path here is from tools/release.
 //
-// - The version: the commit types since the last v* tag, as Conventional Commits says. A `!` or a
-//   BREAKING CHANGE footer gives a major, `feat` a minor, `fix` or `perf` a patch, and another type no
-//   release. The conventionalcommits preset reads the `!`; the default angular preset does not.
+// - The version: the commit types since the last v* tag, as CODING_STANDARDS.md → "Versions" says.
+//   The conventionalcommits preset reads a `feat!:` as breaking; the default angular preset does not.
 // - The tag holds the version, and nothing writes to main: there is no @semantic-release/git.
 // - Publish order: NuGet first, then npm, then the GitHub release. A NuGet failure stops the run before
 //   npm, so the two registries stay at the same version.
@@ -14,7 +13,8 @@ export default {
   branches: ["main"],
   tagFormat: "v${version}",
   plugins: [
-    ["@semantic-release/commit-analyzer", { preset: "conventionalcommits" }],
+    // A revert releases nothing of its own: the analyzer's default rules would give it a patch.
+    ["@semantic-release/commit-analyzer", { preset: "conventionalcommits", releaseRules: [{ revert: true, release: false }] }],
     ["@semantic-release/release-notes-generator", { preset: "conventionalcommits" }],
     // MinVer reads the tag semantic-release made just before the publish step.
     ["@semantic-release/exec", { publishCmd: "./publish-nuget.sh ${nextRelease.version}" }],

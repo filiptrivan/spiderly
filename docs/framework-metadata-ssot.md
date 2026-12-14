@@ -91,7 +91,7 @@ Either way: add the doc placement in `tools/gen-skill-docs.mjs` (it fails loud i
 
 The metadata carries **no `version` field**: the `v*` release tag holds the version, and a consumer stamps it from that tag.
 
-The release pipeline no longer pushes the metadata into `spiderly-website` (umbrella ADR 0309). The docs site moves into this repo as `website/` and reads the committed `framework-metadata.json` there.
+The release pipeline no longer pushes the metadata into `spiderly-website` (umbrella ADR 0309). Umbrella ADR 0309 decision 8 moves the docs site into this repo as `website/`, where it will read the committed `framework-metadata.json`.
 
 ## Roadmap (remaining)
 
