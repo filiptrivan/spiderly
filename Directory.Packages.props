@@ -92,6 +92,12 @@
     <PackageVersion Include="CaseConverter" Version="2.0.1" />
   </ItemGroup>
 
+  <!-- Build-only: each packed project's version, read from the newest v* tag (umbrella ADR 0309).
+       PrivateAssets="all" keeps it out of the nuspec. -->
+  <ItemGroup>
+    <PackageVersion Include="MinVer" Version="8.0.0" />
+  </ItemGroup>
+
   <!-- Test-only -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />

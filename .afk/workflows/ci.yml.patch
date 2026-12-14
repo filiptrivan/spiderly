@@ -1,0 +1,72 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 3227aed3..b713330d 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -15,12 +15,12 @@ concurrency:
+ env:
+   DOTNET_VERSION: "10.0.x"
+   TEST_APP_NAME: "TestApp"
++  SPIDERLY_CI_VERSION: "0.0.0-ci"
+ 
+ jobs:
+   unit-test:
+     name: Unit Tests (.NET)
+     runs-on: ubuntu-24.04
+-    if: "!startsWith(github.event.head_commit.message, 'chore: bump version')"
+     timeout-minutes: 10
+ 
+     steps:
+@@ -78,7 +78,6 @@ jobs:
+   angular-unit-test:
+     name: Unit Tests (Angular)
+     runs-on: ubuntu-24.04
+-    if: "!startsWith(github.event.head_commit.message, 'chore: bump version')"
+     timeout-minutes: 10
+ 
+     steps:
+@@ -118,7 +117,6 @@ jobs:
+   workflow-policy:
+     name: Workflow Policy
+     runs-on: ubuntu-24.04
+-    if: "!startsWith(github.event.head_commit.message, 'chore: bump version')"
+     timeout-minutes: 5
+ 
+     steps:
+@@ -143,7 +141,6 @@ jobs:
+     needs: unit-test
+     # The generated Frontend's pinned Playwright has no chromium build for ubuntu-latest's 26.04 image.
+     runs-on: ubuntu-24.04
+-    if: "!startsWith(github.event.head_commit.message, 'chore: bump version')"
+     timeout-minutes: 20
+ 
+     steps:
+@@ -188,7 +185,12 @@ jobs:
+       - name: Install EF Core tools
+         run: dotnet tool install --global dotnet-ef --version 10.0.15
+ 
++      # One version for the local NuGet packages, the CLI and the npm package, since `spiderly init`
++      # writes the CLI's own version into the app for both. MinVer would give a shallow clone a version
++      # below the newest on nuget.org, and the tool install would take that one.
+       - name: Build and pack all Spiderly packages
++        env:
++          MinVerVersionOverride: ${{ env.SPIDERLY_CI_VERSION }}
+         run: |
+           dotnet restore
+           dotnet build -c Release
+@@ -198,7 +200,7 @@ jobs:
+ 
+       - name: Install Spiderly.CLI
+         run: |
+-          dotnet tool install --global Spiderly.CLI --add-source ./nupkg --prerelease
++          dotnet tool install --global Spiderly.CLI --add-source ./nupkg --version "$SPIDERLY_CI_VERSION"
+ 
+       - name: Add local NuGet source
+         run: dotnet nuget add source "$(pwd)/nupkg" --name local-spiderly
+@@ -241,6 +243,7 @@ jobs:
+           npm config set //localhost:4873/:_authToken "fake-token"
+ 
+           cd Angular/dist/spiderly
++          npm version "$SPIDERLY_CI_VERSION" --no-git-tag-version
+           npm publish --registry http://localhost:4873/ --tag latest
+ 
+       - name: Run Spiderly init

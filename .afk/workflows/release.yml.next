@@ -1,0 +1,79 @@
+# The Package release of each merge to main (umbrella ADR 0309). semantic-release reads the commit
+# types since the last v* tag and releases when they ask for one: it tags vX.Y.Z, publishes the five
+# NuGet packages (MinVer reads their version from the tag) and npm `spiderly`, and writes the GitHub
+# release. Nothing writes to main. Its config: tools/release/release.config.mjs.
+#
+# The umbrella's Deploy-watch reads a tagged commit as Deployed by this workflow's runs: keep its
+# `name: Release Pipeline`, or change scripts/deploy-watch/spiderly-deployed.mjs in the same change.
+name: Release Pipeline
+
+on:
+  push:
+    branches: [main]
+
+# One release at a time, in merge order. A run never cancels another: it may be mid-publish.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  DOTNET_VERSION: "10.0.x"
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # the tag and the GitHub release
+      issues: write # semantic-release's failure issue
+      id-token: write # NuGet and npm Trusted Publishing, and npm provenance
+
+    steps:
+      # The whole history and the tags: semantic-release and MinVer read the last v* tag.
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      # npm Trusted Publishing needs Node 22.14.0 or later (.nvmrc holds 24) and npm 11.5.1 or later
+      # (semantic-release's npm plugin brings its own npm 11).
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install semantic-release
+        run: cd tools/release && npm ci
+
+      # semantic-release's npm plugin reads the built package before it decides on a release.
+      - name: Build the Angular library
+        run: |
+          cd Angular
+          npm ci
+          npx ng build spiderly --configuration production
+
+      # NuGet Trusted Publishing: the job's OIDC token buys an API key that lives one hour. The policy on
+      # nuget.org names this workflow.
+      - name: Log in to NuGet (Trusted Publishing)
+        id: nuget_login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: filiptrivan
+
+      - name: Release
+        working-directory: tools/release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
+          # Read only while npm has no Trusted Publisher for this workflow; then the secret goes.
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm run release

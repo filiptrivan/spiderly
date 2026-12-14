@@ -1,6 +1,5 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>20.1.0</Version>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -33,5 +32,10 @@
   </ItemGroup>
   <ItemGroup>
     <Folder Include="nupkg\" />
+  </ItemGroup>
+
+  <!-- MinVer gives the package its version from the newest v* tag (umbrella ADR 0309). -->
+  <ItemGroup>
+    <PackageReference Include="MinVer" PrivateAssets="all" />
   </ItemGroup>
 </Project>
