@@ -40,6 +40,10 @@ namespace __APP_NAME__.Business.Entities
         [StringLength(1000)]
         public string? LargeVideoUrl { get; set; }
 
+        // product-crud.spec.ts checks that the generated save never writes it.
+        [SystemColumn]
+        public DateTime? LastViewedAt { get; set; }
+
         public virtual ProjectCharter? ReferenceCharter { get; set; }
     }
 }

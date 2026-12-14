@@ -316,8 +316,6 @@ namespace Spiderly.Security.Services
         /// </summary>
         protected virtual async Task SupersedeLastRefreshTokenFromTheSameBrowserAndUserIdAsync(string? browserId, long userId)
         {
-            // TODO Log if the email or browser id is null
-
             // Normally exactly one — the semaphore around the caller keeps rotation atomic — but iterate
             // anyway: this used to be a SingleOrDefault, which turned any second token into a 500 on every
             // later login, and a second backend instance has no shared lock to prevent one.
@@ -356,7 +354,6 @@ namespace Spiderly.Security.Services
 
             if (browserTokens.Count == 0)
             {
-                // TODO: Log
                 return false;
             }
 
@@ -442,7 +439,6 @@ namespace Spiderly.Security.Services
                 .OrderByDescending(x => x.Value.ExpiresAt)
                 .FirstOrDefault();
 
-            // TODO: Append additional info in the Log
             if (verificationTokenKey != lastVerificationToken.Key)
                 throw new ExpiredVerificationException(_localizer["LatestVerificationCodeException"]);
 
@@ -513,15 +509,6 @@ namespace Spiderly.Security.Services
         private static string GenerateVerificationCodeKey()
         {
             return RandomNumberGenerator.GetInt32(100000, 1000000).ToString("D6");
-        }
-
-        public virtual async Task RemoveLoginVerificationTokensByEmailAsync(string email)
-        {
-            IEnumerable<KeyValuePair<string, LoginVerificationTokenDTO>> verificationTokens = await _usersLoginVerificationTokens.GetByIndexAsync(LoginVerificationTokenDTO.EmailIndex, email);
-            foreach (var verificationToken in verificationTokens)
-            {
-                await _usersLoginVerificationTokens.TryRemoveAsync(verificationToken.Key);
-            }
         }
 
         private async Task RemoveExpiredLoginVerificationTokensAsync()

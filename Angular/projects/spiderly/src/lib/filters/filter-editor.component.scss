@@ -1,0 +1,33 @@
+// A block of its own under the bar's chip row, as the editor's div was when the bar drew it.
+:host {
+  display: block;
+}
+
+// Its own row under the chips, full width, so the controls have room and always appear in one
+// predictable place.
+// Every control here is sized through its own `size="small"` input, never a hand-written
+// `p-inputtext-sm`: each PrimeNG component has its OWN small class (p-select-sm,
+// p-multiselect-sm), so the input class silently did nothing on a select and left it a head
+// taller than the box beside it.
+.filter-editor {
+  display: flex;
+  margin-top: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: var(--p-content-border-radius);
+  background: var(--p-content-background);
+  padding: 8px;
+}
+
+.filter-editor-label {
+  font-weight: 600;
+}
+
+.filter-editor-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}

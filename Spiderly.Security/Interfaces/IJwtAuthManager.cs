@@ -4,7 +4,6 @@ using System.Security.Claims;
 
 namespace Spiderly.Security.Interfaces
 {
-    // TODO FT: Sort the arguments of the methods
     public interface IJwtAuthManager
     {
         Task<IImmutableDictionary<string, RefreshTokenDTO>> GetUsersRefreshTokensReadOnlyDictionaryAsync();
@@ -27,7 +26,6 @@ namespace Spiderly.Security.Interfaces
 
         Task<LoginVerificationTokenDTO> ValidateAndGetLoginVerificationTokenDTOAsync(string verificationToken, string? browserId, string email);
         Task<string> GenerateAndSaveLoginVerificationCodeAsync(string userEmail, string? browserId);
-        Task RemoveLoginVerificationTokensByEmailAsync(string email);
         Task<bool> IsLoginVerificationSendBlockedAsync(string email);
 
         #endregion

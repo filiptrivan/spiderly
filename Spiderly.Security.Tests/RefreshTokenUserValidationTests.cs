@@ -118,6 +118,7 @@ namespace Spiderly.Security.Tests
                 context,
                 jwtAuthManager,
                 emailingService: null!,
+                notifier: null!,
                 authenticationService: null!,
                 environment: null!,
                 new PassthroughStringLocalizer(),
@@ -190,7 +191,6 @@ namespace Spiderly.Security.Tests
             public Task<bool> RemoveLastRefreshTokenFromTheSameBrowserAndUserIdAsync(string? browserId, long userId) => throw new NotSupportedException();
             public Task<LoginVerificationTokenDTO> ValidateAndGetLoginVerificationTokenDTOAsync(string verificationToken, string? browserId, string email) => throw new NotSupportedException();
             public Task<string> GenerateAndSaveLoginVerificationCodeAsync(string userEmail, string? browserId) => throw new NotSupportedException();
-            public Task RemoveLoginVerificationTokensByEmailAsync(string email) => throw new NotSupportedException();
             public Task<bool> IsLoginVerificationSendBlockedAsync(string email) => throw new NotSupportedException();
         }
 

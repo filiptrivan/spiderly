@@ -1,0 +1,14 @@
+@use "filter-menu";
+
+// No box of its own: its popover's empty host stays an item of the bar's flex row, as it was
+// before the menu became a component.
+:host {
+  display: contents;
+}
+
+// TOP LEVEL, for the body teleport that _filter-menu.scss explains.
+.filter-add-search {
+  margin-bottom: 4px;
+  position: sticky;
+  top: 0;
+}

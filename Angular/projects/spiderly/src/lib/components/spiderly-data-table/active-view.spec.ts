@@ -7,7 +7,8 @@ import { of } from 'rxjs';
 import { renderRows } from '../../testing/spec-support.spec';
 import { MatchModeCodes } from '../../enums/match-mode-enum-codes';
 import { Filter } from '../../entities/filter';
-import { createFilterStore, numberFilter } from '../../filters/filter-store';
+import { numberFilter } from '../../filters/filter-definitions';
+import { createFilterStore } from '../../filters/filter-store';
 import { Column, SpiderlyDataTableComponent, TableView } from './spiderly-data-table.component';
 import {
   cols,

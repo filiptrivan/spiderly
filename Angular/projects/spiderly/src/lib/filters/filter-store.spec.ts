@@ -1,11 +1,6 @@
 import { MatchModeCodes } from '../enums/match-mode-enum-codes';
-import {
-  booleanFilter,
-  createFilterStore,
-  dateFilter,
-  numberFilter,
-  textFilter,
-} from './filter-store';
+import { booleanFilter, dateFilter, numberFilter, textFilter } from './filter-definitions';
+import { createFilterStore } from './filter-store';
 
 // The claim this whole design rests on: a filter is an entity of its own, so it can exist and
 // reach the server with no column anywhere near it. `Order.CompanyName` is the case that forced

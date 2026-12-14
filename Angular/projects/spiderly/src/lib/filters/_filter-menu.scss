@@ -1,0 +1,31 @@
+@use "../styles/layout/mixins" as *;
+
+// The list and row look that the add menu and the sort menu share. Each menu's stylesheet `@use`s
+// this file, so each emits these rules under its own encapsulation attribute: a rule in one
+// component's stylesheet never matches the other component's elements.
+//
+// Both menus are teleported into document.body with their popovers, so these rules sit at TOP
+// LEVEL — `:host` nesting dies on teleport, exactly as the column chooser's do
+// (.claude/rules/library-scss.md).
+.filter-add-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 14rem;
+  // Nineteen filters is taller than a popover should ever be; the list scrolls and the search box
+  // above it does not move with it.
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.filter-add-option {
+  @include bare-button();
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: var(--p-content-border-radius);
+
+  &:hover {
+    background: var(--p-content-hover-background);
+  }
+}

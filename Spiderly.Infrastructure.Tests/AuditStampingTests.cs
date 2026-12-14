@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Spiderly.Security.Interfaces;
+using Spiderly.Shared.Attributes.Entity;
 using Spiderly.Shared.BaseEntities;
 
 namespace Spiderly.Infrastructure.Tests
@@ -226,6 +227,171 @@ namespace Spiderly.Infrastructure.Tests
             await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => ctxB.SaveChangesAsync());
         }
 
+        [Fact]
+        public async Task A_save_of_only_system_columns_keeps_Version_and_ModifiedAt_and_writes_the_value()
+        {
+            using SqliteConnection connection = TestContexts.NewOpenConnection();
+            FakeTimeProvider clock = new(new DateTimeOffset(InsertedAt));
+            long id = await InsertMarkedAsync(connection, clock);
+            clock.Advance(TimeSpan.FromHours(1));
+            DateTime readAt = new(2001, 2, 3, 9, 0, 0, DateTimeKind.Utc);
+
+            using (TestDbContext ctx = NewContext(connection, clock))
+            {
+                MarkedEntity entity = await ctx.Set<MarkedEntity>().SingleAsync(x => x.Id == id);
+                entity.LastReadAt = readAt;
+                entity.QueuedAt = readAt;
+                await ctx.SaveChangesAsync();
+            }
+
+            MarkedEntity reloaded = await ReloadMarkedAsync(connection, id);
+            Assert.Equal(readAt, reloaded.LastReadAt);
+            Assert.Equal(readAt, reloaded.QueuedAt);
+            Assert.Equal(1, reloaded.Version);
+            Assert.Equal(InsertedAt, reloaded.ModifiedAt);
+        }
+
+        [Fact]
+        public async Task A_save_of_a_system_column_and_an_unmarked_column_raises_Version_and_stamps_ModifiedAt()
+        {
+            using SqliteConnection connection = TestContexts.NewOpenConnection();
+            FakeTimeProvider clock = new(new DateTimeOffset(InsertedAt));
+            long id = await InsertMarkedAsync(connection, clock);
+            clock.Advance(TimeSpan.FromHours(1));
+
+            using (TestDbContext ctx = NewContext(connection, clock))
+            {
+                MarkedEntity entity = await ctx.Set<MarkedEntity>().SingleAsync(x => x.Id == id);
+                entity.LastReadAt = InsertedAt.AddMinutes(5);
+                entity.Status = "Paid";
+                await ctx.SaveChangesAsync();
+            }
+
+            MarkedEntity reloaded = await ReloadMarkedAsync(connection, id);
+            Assert.Equal("Paid", reloaded.Status);
+            Assert.Equal(2, reloaded.Version);
+            Assert.Equal(InsertedAt.AddHours(1), reloaded.ModifiedAt);
+        }
+
+        [Fact]
+        public async Task A_save_of_a_system_column_over_a_row_saved_since_its_read_is_refused()
+        {
+            using SqliteConnection connection = TestContexts.NewOpenConnection();
+            long id = await InsertMarkedAsync(connection, new FakeTimeProvider(new DateTimeOffset(InsertedAt)));
+
+            using TestDbContext system = NewContext(connection);
+            MarkedEntity read = await system.Set<MarkedEntity>().SingleAsync(x => x.Id == id);
+
+            using (TestDbContext person = NewContext(connection))
+            {
+                MarkedEntity edited = await person.Set<MarkedEntity>().SingleAsync(x => x.Id == id);
+                edited.Status = "Paid";
+                await person.SaveChangesAsync();
+            }
+
+            read.LastReadAt = InsertedAt.AddMinutes(5);
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => system.SaveChangesAsync());
+        }
+
+        [Fact]
+        public async Task A_Version_marked_modified_by_hand_with_no_other_change_is_still_raised()
+        {
+            using SqliteConnection connection = TestContexts.NewOpenConnection();
+            FakeTimeProvider clock = new(new DateTimeOffset(InsertedAt));
+            long id = await InsertMarkedAsync(connection, clock);
+            clock.Advance(TimeSpan.FromHours(1));
+
+            using (TestDbContext ctx = NewContext(connection, clock))
+            {
+                MarkedEntity entity = await ctx.Set<MarkedEntity>().SingleAsync(x => x.Id == id);
+                ctx.Entry(entity).Property(x => x.Version).IsModified = true;
+                await ctx.SaveChangesAsync();
+            }
+
+            MarkedEntity reloaded = await ReloadMarkedAsync(connection, id);
+            Assert.Equal(2, reloaded.Version);
+            Assert.Equal(InsertedAt.AddHours(1), reloaded.ModifiedAt);
+        }
+
+        [Fact]
+        public async Task A_Version_guard_set_by_hand_beside_a_system_column_raises_Version_and_checks_the_Version_it_was_given()
+        {
+            using SqliteConnection connection = TestContexts.NewOpenConnection();
+            long id = await InsertMarkedAsync(connection, new FakeTimeProvider(new DateTimeOffset(InsertedAt)));
+
+            // The guard's shape: write the row's Version back, checked against the Version an
+            // earlier read had.
+            using (TestDbContext ctx = NewContext(connection))
+            {
+                MarkedEntity entity = await ctx.Set<MarkedEntity>().SingleAsync(x => x.Id == id);
+                GuardVersionAsRead(ctx, entity, versionAsRead: 1);
+                entity.LastReadAt = InsertedAt.AddMinutes(5);
+                await ctx.SaveChangesAsync();
+            }
+
+            Assert.Equal(2, (await ReloadMarkedAsync(connection, id)).Version);
+
+            using (TestDbContext ctx = NewContext(connection))
+            {
+                MarkedEntity entity = await ctx.Set<MarkedEntity>().SingleAsync(x => x.Id == id);
+                GuardVersionAsRead(ctx, entity, versionAsRead: 1);
+                entity.LastReadAt = InsertedAt.AddMinutes(10);
+                await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => ctx.SaveChangesAsync());
+            }
+        }
+
+        [Fact]
+        public async Task A_save_of_a_system_column_and_a_complex_property_raises_Version()
+        {
+            using SqliteConnection connection = TestContexts.NewOpenConnection();
+            long id = await InsertMarkedAsync(connection, new FakeTimeProvider(new DateTimeOffset(InsertedAt)));
+
+            using (TestDbContext ctx = NewContext(connection))
+            {
+                MarkedEntity entity = await ctx.Set<MarkedEntity>().SingleAsync(x => x.Id == id);
+                entity.LastReadAt = InsertedAt.AddMinutes(5);
+                entity.Location.City = "Lisbon";
+                await ctx.SaveChangesAsync();
+            }
+
+            MarkedEntity reloaded = await ReloadMarkedAsync(connection, id);
+            Assert.Equal("Lisbon", reloaded.Location.City);
+            Assert.Equal(2, reloaded.Version);
+        }
+
+        private static readonly DateTime InsertedAt = new(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+
+        private static void GuardVersionAsRead(TestDbContext ctx, MarkedEntity entity, int versionAsRead)
+        {
+            ctx.Entry(entity).Property(x => x.Version).OriginalValue = versionAsRead;
+            ctx.Entry(entity).Property(x => x.Version).IsModified = true;
+        }
+
+        private static async Task<long> InsertMarkedAsync(SqliteConnection connection, TimeProvider clock)
+        {
+            using TestDbContext ctx = NewContext(connection, clock);
+            MarkedEntity entity = new() { Status = "New" };
+            ctx.Set<MarkedEntity>().Add(entity);
+            await ctx.SaveChangesAsync();
+            return entity.Id;
+        }
+
+        private static async Task<MarkedEntity> ReloadMarkedAsync(SqliteConnection connection, long id)
+        {
+            using TestDbContext ctx = NewContext(connection);
+            return await ctx.Set<MarkedEntity>().SingleAsync(x => x.Id == id);
+        }
+
+        private static TestDbContext NewContext(SqliteConnection connection, TimeProvider clock)
+        {
+            TestDbContext ctx = new(new DbContextOptionsBuilder<TestDbContext>()
+                .UseSqlite(connection)
+                .UseApplicationServiceProvider(new ClockOnly(clock))
+                .Options);
+            ctx.Database.EnsureCreated();
+            return ctx;
+        }
+
         private static TestDbContext NewContext(SqliteConnection connection)
         {
             TestDbContext ctx = new(new DbContextOptionsBuilder<TestDbContext>().UseSqlite(connection).Options);
@@ -237,15 +403,40 @@ namespace Spiderly.Infrastructure.Tests
         {
         }
 
+        private class MarkedEntity : BusinessObject<long>
+        {
+            public string? Status { get; set; }
+
+            [SystemColumn]
+            public DateTime? LastReadAt { get; set; }
+
+            [SystemColumn]
+            public DateTime? QueuedAt { get; set; }
+
+            public Place Location { get; set; } = new();
+        }
+
+        private class Place
+        {
+            public string? City { get; set; }
+        }
+
+        /// <summary>An application container that holds only the clock, so nothing needs disposing.</summary>
+        private sealed class ClockOnly(TimeProvider clock) : IServiceProvider
+        {
+            public object? GetService(Type serviceType) => serviceType == typeof(TimeProvider) ? clock : null;
+        }
+
         private sealed class TestDbContext : ApplicationDbContext<TestUser>
         {
             public TestDbContext(DbContextOptions options) : base(options) { }
 
             protected override void OnModelCreating(ModelBuilder modelBuilder)
             {
-                // Map only the test entity — bypass the base's assembly-wide entity discovery and
+                // Map only the test entities — bypass the base's assembly-wide entity discovery and
                 // relationship configuration, which need a full consumer model we don't have here.
                 modelBuilder.Entity<AuditEntity>();
+                modelBuilder.Entity<MarkedEntity>().ComplexProperty(x => x.Location);
             }
         }
 
