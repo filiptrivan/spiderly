@@ -99,7 +99,7 @@ namespace Spiderly.Shared.Helpers
         /// </summary>
         public static string BuildKey(string fileName, string keyPrefix, string objectId, string? descriptiveName = null, BlobKeyOptions? options = null)
         {
-            string extension = Helper.GetFileExtensionFromFileName(fileName);
+            string extension = FileNameParts.GetFileExtensionFromFileName(fileName);
 
             return IsStagingObjectId(objectId)
                 ? $"{keyPrefix}/{StagingSegment}/{Guid.NewGuid()}/{Guid.NewGuid()}.{extension}"
@@ -159,7 +159,7 @@ namespace Spiderly.Shared.Helpers
                 return false;
             }
 
-            string extension = Helper.GetFileExtensionFromFileName(currentKey);
+            string extension = FileNameParts.GetFileExtensionFromFileName(currentKey);
             newKey = $"{keyPrefix}/{objectId}/{BuildFileSegment(descriptiveName, options)}.{extension}";
             return true;
         }

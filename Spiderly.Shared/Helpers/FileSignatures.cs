@@ -6,7 +6,7 @@ namespace Spiderly.Shared.Helpers
 {
     /// <summary>
     /// Shared magic-byte inspector used by
-    /// <see cref="Helper.ValidateFileSignature(System.IO.Stream, string, System.Collections.Generic.IReadOnlyCollection{string}, Microsoft.Extensions.Localization.IStringLocalizer)"/>
+    /// <see cref="FileContentChecks.ValidateFileSignature(System.IO.Stream, string, System.Collections.Generic.IReadOnlyCollection{string}, Microsoft.Extensions.Localization.IStringLocalizer)"/>
     /// to verify an uploaded stream actually matches the declared content type
     /// rather than trusting the client-supplied header.
     /// </summary>

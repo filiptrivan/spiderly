@@ -58,12 +58,12 @@ namespace Spiderly.Shared.Services
         /// <para>
         /// A presigned PUT cannot carry a size range. Only a POST policy can, and Cloudflare R2
         /// has none (R2's presigned URLs page, read 2026-12-09). So the caller checks its own
-        /// limit before it signs (<see cref="Helper.ValidateFileSize"/>).
+        /// limit before it signs (<see cref="FileContentChecks.ValidateFileSize"/>).
         /// </para>
         /// <para>
         /// The signed type is only the type the browser declares. So the caller checks it against
         /// its allowed types before it signs. After the PUT, the caller reads the bytes back and
-        /// checks them (<see cref="Helper.ValidateFileSignature"/>), before it moves the key
+        /// checks them (<see cref="FileContentChecks.ValidateFileSignature"/>), before it moves the key
         /// (<see cref="MoveBlobToEntityPathAsync"/>).
         /// </para>
         /// <para>

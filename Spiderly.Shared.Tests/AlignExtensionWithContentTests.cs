@@ -5,7 +5,7 @@ using Spiderly.Shared.Helpers;
 namespace Spiderly.Shared.Tests
 {
     /// <summary>
-    /// Pins <see cref="Helper.AlignExtensionWithContent"/>: blob keys and Content-Type are derived
+    /// Pins <see cref="FileContentChecks.AlignExtensionWithContent"/>: blob keys and Content-Type are derived
     /// from the upload's file name, but the optimize hook may transcode the bytes (rasters → WebP
     /// by default, anything a consumer override produces) — so before key construction the name's
     /// extension must be made to match the bytes actually stored. Detection is by magic bytes, not
@@ -31,14 +31,14 @@ namespace Spiderly.Shared.Tests
         public void TranscodedBytesGetTheirRealExtension()
         {
             // Admin picks photo.jpg; the default optimize hook stored WebP bytes.
-            Assert.Equal("photo.webp", Helper.AlignExtensionWithContent("photo.jpg", WebpBytes));
+            Assert.Equal("photo.webp", FileContentChecks.AlignExtensionWithContent("photo.jpg", WebpBytes));
         }
 
         [Fact]
         public void MatchingExtensionIsLeftAlone()
         {
             // .jpg is a valid extension for JPEG content — no churn to .jpeg or similar.
-            Assert.Equal("photo.jpg", Helper.AlignExtensionWithContent("photo.jpg", JpegBytes));
+            Assert.Equal("photo.jpg", FileContentChecks.AlignExtensionWithContent("photo.jpg", JpegBytes));
         }
 
         // An SVG an admin actually uploads: vector editors emit the XML declaration.
@@ -56,7 +56,7 @@ namespace Spiderly.Shared.Tests
             // stop rendering it as an image. ValidateFileSignature carves SVG out for this reason.
             byte[] svgBytes = Encoding.UTF8.GetBytes(RealSvg);
 
-            Assert.Equal("logo.svg", Helper.AlignExtensionWithContent("logo.svg", svgBytes, "image/svg+xml"));
+            Assert.Equal("logo.svg", FileContentChecks.AlignExtensionWithContent("logo.svg", svgBytes, "image/svg+xml"));
         }
 
         [Fact]
@@ -71,7 +71,7 @@ namespace Spiderly.Shared.Tests
                 0x61, 0x76, 0x69, 0x66, 0x00, 0x00, 0x00, 0x00, // avif
             ];
 
-            Assert.Equal("photo.avif", Helper.AlignExtensionWithContent("photo.avif", avifBytes, "image/avif"));
+            Assert.Equal("photo.avif", FileContentChecks.AlignExtensionWithContent("photo.avif", avifBytes, "image/avif"));
         }
 
         [Fact]
@@ -79,7 +79,7 @@ namespace Spiderly.Shared.Tests
         {
             byte[] unknownBytes = Encoding.ASCII.GetBytes("no magic bytes here at all");
 
-            Assert.Equal("notes.custom", Helper.AlignExtensionWithContent("notes.custom", unknownBytes));
+            Assert.Equal("notes.custom", FileContentChecks.AlignExtensionWithContent("notes.custom", unknownBytes));
         }
     }
 }

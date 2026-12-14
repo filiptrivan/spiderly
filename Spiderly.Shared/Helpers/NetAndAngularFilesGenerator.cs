@@ -52,7 +52,7 @@ namespace Spiderly.Shared.Helpers
             if (string.IsNullOrEmpty(appStructure.Name))
                 return path;
 
-            Helper.MakeFolder(path, appStructure.Name);
+            ScaffoldFiles.MakeFolder(path, appStructure.Name);
 
             return Path.Combine(path, appStructure.Name);
         }
@@ -61,9 +61,9 @@ namespace Spiderly.Shared.Helpers
         {
             string filePath = Path.Combine(path, file.Name);
 
-            Helper.FileOverrideCheck(filePath);
+            ScaffoldFiles.FileOverrideCheck(filePath);
 
-            Helper.WriteToFile(file.Data, filePath);
+            ScaffoldFiles.WriteToFile(file.Data, filePath);
         }
 
         /// <summary>The TypeScript of an entity's details page.</summary>

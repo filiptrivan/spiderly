@@ -19,7 +19,7 @@ namespace Spiderly.Shared
         public string FrontendUrl { get; set; } = "http://localhost:4200";
 
         /// <summary>
-        /// Global sliding-window permit limit per anonymous caller (<see cref="Helpers.Helper.GetCallerKey"/>).
+        /// Global sliding-window permit limit per anonymous caller (<see cref="Helpers.CallerIdentity.GetCallerKey"/>).
         /// </summary>
         public int RequestsLimitNumber { get; set; } = 240;
 
@@ -27,7 +27,7 @@ namespace Spiderly.Shared
         public int RequestsLimitWindow { get; set; } = 60;
 
         /// <summary>
-        /// Blob-upload sliding-window permit limit per caller (<see cref="Helpers.Helper.GetCallerKey"/>).
+        /// Blob-upload sliding-window permit limit per caller (<see cref="Helpers.CallerIdentity.GetCallerKey"/>).
         /// </summary>
         public int BlobUploadRequestsLimitNumber { get; set; } = 20;
 

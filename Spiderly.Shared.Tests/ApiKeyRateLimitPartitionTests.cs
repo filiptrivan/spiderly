@@ -17,7 +17,7 @@ namespace Spiderly.Shared.Tests
         {
             DefaultHttpContext httpContext = new();
 
-            Assert.Null(Helper.GetAuthenticatedApiKeyId(httpContext));
+            Assert.Null(CallerIdentity.GetAuthenticatedApiKeyId(httpContext));
         }
 
         [Fact]
@@ -32,7 +32,7 @@ namespace Spiderly.Shared.Tests
                 new Claim(PrincipalClaims.PrincipalKind, PrincipalKinds.ApiKey),
             }));
 
-            Assert.Null(Helper.GetAuthenticatedApiKeyId(httpContext));
+            Assert.Null(CallerIdentity.GetAuthenticatedApiKeyId(httpContext));
         }
 
         [Fact]
@@ -45,7 +45,7 @@ namespace Spiderly.Shared.Tests
                 new Claim(PrincipalClaims.PrincipalKind, PrincipalKinds.User),
             }, authenticationType: "Test"));
 
-            Assert.Null(Helper.GetAuthenticatedApiKeyId(httpContext));
+            Assert.Null(CallerIdentity.GetAuthenticatedApiKeyId(httpContext));
         }
 
         [Fact]
@@ -54,7 +54,7 @@ namespace Spiderly.Shared.Tests
             DefaultHttpContext httpContext = new();
             httpContext.User = TestPrincipals.ApiKey("5");
 
-            Assert.Equal("5", Helper.GetAuthenticatedApiKeyId(httpContext));
+            Assert.Equal("5", CallerIdentity.GetAuthenticatedApiKeyId(httpContext));
         }
     }
 }

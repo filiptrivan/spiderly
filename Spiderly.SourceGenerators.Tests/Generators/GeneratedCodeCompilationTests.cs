@@ -68,7 +68,7 @@ public class GeneratedCodeCompilationTests
 
     /// <summary>
     /// An optional editor property with stored images. The generated save passes the property to
-    /// <c>Helper.ExtractImageUrlsFromHtml</c>, so the helper must take a null value without a warning.
+    /// <c>HtmlImageUrls.ExtractImageUrlsFromHtml</c>, so the helper must take a null value without a warning.
     /// </summary>
     [Fact]
     public void EveryDotNetGenerator_PassesANullableEditorPropertyToItsImageCleanup()

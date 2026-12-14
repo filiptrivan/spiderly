@@ -560,7 +560,7 @@ namespace TestApp.Business.Services
                 await _s3PublicStorageService.DeleteNonActiveBlobs(dto.ThumbnailUrl, nameof(ProductMedia) + "/" + nameof(ProductMedia.ThumbnailUrl), poco.Id.ToString());
                 await _s3PublicStorageService.DeleteNonActiveBlobs(dto.HtmlDescription, nameof(ProductMedia) + "/" + nameof(ProductMedia.HtmlDescription), poco.Id.ToString());
 
-                List<string> activeHtmlDescriptionImageUrls = Helper.ExtractImageUrlsFromHtml(dto.HtmlDescription);
+                List<string> activeHtmlDescriptionImageUrls = HtmlImageUrls.ExtractImageUrlsFromHtml(dto.HtmlDescription);
                 await _s3PublicStorageService.DeleteNonActiveEditorImages(activeHtmlDescriptionImageUrls, "products-description", poco.Id.ToString());
             });
 
@@ -623,7 +623,7 @@ namespace TestApp.Business.Services
         /// <returns>The filename in storage, or an empty string for a dry run</returns>
         public virtual async Task<string> UploadUrlForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
-            long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
+            long id = FileNameParts.GetObjectIdFromFileName<long>(file.FileName);
 
             await OnBeforeUrlBlobForProductMediaUploadIsAuthorized(file, id);
 
@@ -636,7 +636,7 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeUrlForProductMediaInsertAndThrow();
             }
 
-            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
 
             using (Stream stream = file.OpenReadStream())
@@ -644,7 +644,7 @@ namespace TestApp.Business.Services
                 if (dryRun)
                 {
                     // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (Helper.IsOptimizableImage(file.ContentType))
+                    if (ImageProcessing.IsOptimizableImage(file.ContentType))
                         await ValidateImageForUrlOfProductMedia(stream, file, id);
 
                     return string.Empty;
@@ -656,7 +656,7 @@ namespace TestApp.Business.Services
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
+                string uploadFileName = FileContentChecks.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
 
                 using (Stream updatedStream = new MemoryStream(byteArray))
                 {
@@ -700,7 +700,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeUrlBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
+            if (ImageProcessing.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForUrlOfProductMedia(stream, file, id);
                 stream.Position = 0;
@@ -708,7 +708,7 @@ namespace TestApp.Business.Services
             }
             else
             {
-                return await Helper.ReadAllBytesAsync(stream);
+                return await StreamBytes.ReadAllBytesAsync(stream);
             }
         }
 
@@ -731,7 +731,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForUrlOfProductMedia(Stream stream, IFormFile file, long id)
         {
-            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
+            return await GeneratedUpload.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
         /// <summary>
@@ -745,7 +745,7 @@ namespace TestApp.Business.Services
         /// <returns>The filename in storage, or an empty string for a dry run</returns>
         public virtual async Task<string> UploadThumbnailUrlForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
-            long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
+            long id = FileNameParts.GetObjectIdFromFileName<long>(file.FileName);
 
             await OnBeforeThumbnailUrlBlobForProductMediaUploadIsAuthorized(file, id);
 
@@ -758,7 +758,7 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeThumbnailUrlForProductMediaInsertAndThrow();
             }
 
-            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
 
             using (Stream stream = file.OpenReadStream())
@@ -766,7 +766,7 @@ namespace TestApp.Business.Services
                 if (dryRun)
                 {
                     // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (Helper.IsOptimizableImage(file.ContentType))
+                    if (ImageProcessing.IsOptimizableImage(file.ContentType))
                         await ValidateImageForThumbnailUrlOfProductMedia(stream, file, id);
 
                     return string.Empty;
@@ -778,7 +778,7 @@ namespace TestApp.Business.Services
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
+                string uploadFileName = FileContentChecks.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
 
                 using (Stream updatedStream = new MemoryStream(byteArray))
                 {
@@ -822,7 +822,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeThumbnailUrlBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
+            if (ImageProcessing.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForThumbnailUrlOfProductMedia(stream, file, id);
                 stream.Position = 0;
@@ -830,7 +830,7 @@ namespace TestApp.Business.Services
             }
             else
             {
-                return await Helper.ReadAllBytesAsync(stream);
+                return await StreamBytes.ReadAllBytesAsync(stream);
             }
         }
 
@@ -853,7 +853,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForThumbnailUrlOfProductMedia(Stream stream, IFormFile file, long id)
         {
-            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
+            return await GeneratedUpload.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
         /// <summary>
@@ -867,7 +867,7 @@ namespace TestApp.Business.Services
         /// <returns>The filename in storage, or an empty string for a dry run</returns>
         public virtual async Task<string> UploadHtmlDescriptionForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
-            long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
+            long id = FileNameParts.GetObjectIdFromFileName<long>(file.FileName);
 
             await OnBeforeHtmlDescriptionBlobForProductMediaUploadIsAuthorized(file, id);
 
@@ -880,7 +880,7 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeHtmlDescriptionForProductMediaInsertAndThrow();
             }
 
-            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string fileName;
 
             using (Stream stream = file.OpenReadStream())
@@ -888,7 +888,7 @@ namespace TestApp.Business.Services
                 if (dryRun)
                 {
                     // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (Helper.IsOptimizableImage(file.ContentType))
+                    if (ImageProcessing.IsOptimizableImage(file.ContentType))
                         await ValidateImageForHtmlDescriptionOfProductMedia(stream, file, id);
 
                     return string.Empty;
@@ -900,7 +900,7 @@ namespace TestApp.Business.Services
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
+                string uploadFileName = FileContentChecks.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
 
                 using (Stream updatedStream = new MemoryStream(byteArray))
                 {
@@ -944,7 +944,7 @@ namespace TestApp.Business.Services
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBeforeHtmlDescriptionBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
+            if (ImageProcessing.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageForHtmlDescriptionOfProductMedia(stream, file, id);
                 stream.Position = 0;
@@ -952,7 +952,7 @@ namespace TestApp.Business.Services
             }
             else
             {
-                return await Helper.ReadAllBytesAsync(stream);
+                return await StreamBytes.ReadAllBytesAsync(stream);
             }
         }
 
@@ -975,7 +975,7 @@ namespace TestApp.Business.Services
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageForHtmlDescriptionOfProductMedia(Stream stream, IFormFile file, long id)
         {
-            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
+            return await GeneratedUpload.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 
         /// <summary>
@@ -984,7 +984,7 @@ namespace TestApp.Business.Services
         /// <param name="dryRun">When true, the upload authorizes, checks the file and measures the image, then stops: it stores no file and answers an empty URL</param>
         public virtual async Task<EditorImageUploadResultDTO> UploadHtmlDescriptionImageForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
-            long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
+            long id = FileNameParts.GetObjectIdFromFileName<long>(file.FileName);
 
             if (id > 0 && authorizeUpdate)
             {
@@ -995,7 +995,7 @@ namespace TestApp.Business.Services
                 await _deps.AuthorizationService.AuthorizeHtmlDescriptionImageForProductMediaInsertAndThrow();
             }
 
-            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
             string imageUrl = string.Empty;
             int imageWidth;
             int imageHeight;
@@ -1004,15 +1004,15 @@ namespace TestApp.Business.Services
             {
                 byte[] byteArray;
 
-                if (Helper.IsOptimizableImage(file.ContentType))
+                if (ImageProcessing.IsOptimizableImage(file.ContentType))
                 {
-                    (byteArray, imageWidth, imageHeight) = await Helper.OptimizeUploadedImageWithDimensions(stream, _deps.Localizer);
+                    (byteArray, imageWidth, imageHeight) = await GeneratedUpload.OptimizeUploadedImageWithDimensions(stream, _deps.Localizer);
                 }
                 else
                 {
                     // SVG: no image decode — upload as-is; intrinsic size best-effort (0,0 when unknown)
-                    (imageWidth, imageHeight) = Helper.GetSvgDimensions(stream);
-                    byteArray = await Helper.ReadAllBytesAsync(stream);
+                    (imageWidth, imageHeight) = SvgImage.GetSvgDimensions(stream);
+                    byteArray = await StreamBytes.ReadAllBytesAsync(stream);
                 }
 
                 if (!dryRun)
@@ -1020,7 +1020,7 @@ namespace TestApp.Business.Services
                     string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(id) : string.Empty;
 
                     // Rasters were just transcoded to WebP — the key's extension + Content-Type follow the bytes.
-                    string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
+                    string uploadFileName = FileContentChecks.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
 
                     using (Stream updatedStream = new MemoryStream(byteArray))
                     {

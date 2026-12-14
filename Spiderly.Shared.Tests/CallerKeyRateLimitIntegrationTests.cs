@@ -12,7 +12,7 @@ namespace Spiderly.Shared.Tests
 {
     /// <summary>
     /// Pins that both limiters <see cref="StartupExtensions.SpiderlyAddRateLimiters"/> registers count an
-    /// anonymous caller by <see cref="Helpers.Helper.GetCallerKey"/>, through the real middleware: a second
+    /// anonymous caller by <see cref="Helpers.CallerIdentity.GetCallerKey"/>, through the real middleware: a second
     /// address in the caller's IPv6 /64 is refused once the first used the limit.
     /// </summary>
     public class CallerKeyRateLimitIntegrationTests

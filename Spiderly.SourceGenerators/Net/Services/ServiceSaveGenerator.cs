@@ -857,7 +857,7 @@ namespace Spiderly.SourceGenerators.Net
                     continue;
 
                 result.Add($$"""
-                List<string> active{{property.Name}}ImageUrls = Helper.ExtractImageUrlsFromHtml(dto.{{property.Name}});
+                List<string> active{{property.Name}}ImageUrls = HtmlImageUrls.ExtractImageUrlsFromHtml(dto.{{property.Name}});
                 await _s3PublicStorageService.DeleteNonActiveEditorImages(active{{property.Name}}ImageUrls, {{GetEditorImageKeyPrefixExpression(entity, property)}}, poco.Id.ToString());
 """);
             }
@@ -887,7 +887,7 @@ namespace Spiderly.SourceGenerators.Net
         /// <returns>The filename in storage, or an empty string for a dry run</returns>
         public virtual async Task<string> Upload{{property.Name}}For{{entity.Name}}(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
-            {{entityIdType}} id = Helper.GetObjectIdFromFileName<{{entityIdType}}>(file.FileName);
+            {{entityIdType}} id = FileNameParts.GetObjectIdFromFileName<{{entityIdType}}>(file.FileName);
 
             await OnBefore{{property.Name}}BlobFor{{entity.Name}}UploadIsAuthorized(file, id);
 
@@ -907,7 +907,7 @@ namespace Spiderly.SourceGenerators.Net
                 if (dryRun)
                 {
                     // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (Helper.IsOptimizableImage(file.ContentType))
+                    if (ImageProcessing.IsOptimizableImage(file.ContentType))
                         await ValidateImageFor{{property.Name}}Of{{entity.Name}}(stream, file, id);
 
                     return string.Empty;
@@ -919,7 +919,7 @@ namespace Spiderly.SourceGenerators.Net
 
                 // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
                 // storage key's extension + Content-Type are derived from this name.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
+                string uploadFileName = FileContentChecks.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
 
                 using (Stream updatedStream = new MemoryStream(byteArray))
                 {
@@ -963,7 +963,7 @@ namespace Spiderly.SourceGenerators.Net
         /// <returns>Processed file bytes</returns>
         public virtual async Task<byte[]> OnBefore{{property.Name}}BlobFor{{entity.Name}}IsUploaded (Stream stream, IFormFile file, {{entityIdType}} id)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
+            if (ImageProcessing.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
             {
                 await ValidateImageFor{{property.Name}}Of{{entity.Name}}(stream, file, id);
                 stream.Position = 0;
@@ -971,7 +971,7 @@ namespace Spiderly.SourceGenerators.Net
             }
             else
             {
-                return await Helper.ReadAllBytesAsync(stream);
+                return await StreamBytes.ReadAllBytesAsync(stream);
             }
         }
 
@@ -994,7 +994,7 @@ namespace Spiderly.SourceGenerators.Net
         /// <returns>Optimized image bytes</returns>
         public virtual async Task<byte[]> OptimizeImageFor{{property.Name}}Of{{entity.Name}}(Stream stream, IFormFile file, {{entityIdType}} id)
         {
-            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
+            return await GeneratedUpload.OptimizeUploadedImage(stream, _deps.Localizer);
         }
 """
 );
@@ -1036,14 +1036,14 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
                 return "";
 
             return $"""
-            await Helper.ValidateUploadedImageDimensions(stream, width: {imageWidth}, height: {imageHeight}, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedImageDimensions(stream, width: {imageWidth}, height: {imageHeight}, _deps.Localizer);
 """;
         }
 
         /// <summary>
         /// Emits the file attributes' check of a generated upload: the size limit (<c>[MaxFileSize]</c>, 20 MB
         /// when absent), the declared MIME type and the content sniffed from the bytes (<c>[AcceptedFileTypes]</c>).
-        /// Spiderly.Shared's <c>Helper.ValidateUploadedFile</c> answers a refusal as a 422 field error at the file, in a
+        /// Spiderly.Shared's <c>GeneratedUpload.ValidateUploadedFile</c> answers a refusal as a 422 field error at the file, in a
         /// dry run and a real upload alike. MIME types are the attribute's values that hold a '/': extensions like
         /// ".pdf" are dropped. The attribute is mandatory on every blob property: missing or extension-only values
         /// raise <see cref="SpiderlyDiagnostics.BlobPropertyMissingAcceptedFileTypes"/> (<c>SPIDERLY014</c>), so the
@@ -1073,7 +1073,7 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
 
             return $$"""
 
-            await Helper.ValidateUploadedFile(file, {{maxFileSize}}, new[] { {{joined}} }, _deps.Localizer);
+            await GeneratedUpload.ValidateUploadedFile(file, {{maxFileSize}}, new[] { {{joined}} }, _deps.Localizer);
 """;
         }
 
@@ -1094,7 +1094,7 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
         /// <param name="dryRun">When true, the upload authorizes, checks the file and measures the image, then stops: it stores no file and answers an empty URL</param>
         public virtual async Task<EditorImageUploadResultDTO> Upload{{property.Name}}ImageFor{{entity.Name}}(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
         {
-            {{entityIdType}} id = Helper.GetObjectIdFromFileName<{{entityIdType}}>(file.FileName);
+            {{entityIdType}} id = FileNameParts.GetObjectIdFromFileName<{{entityIdType}}>(file.FileName);
 
             if (id > 0 && authorizeUpdate)
             {
@@ -1113,15 +1113,15 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
             {
                 byte[] byteArray;
 
-                if (Helper.IsOptimizableImage(file.ContentType))
+                if (ImageProcessing.IsOptimizableImage(file.ContentType))
                 {
-                    (byteArray, imageWidth, imageHeight) = await Helper.OptimizeUploadedImageWithDimensions(stream, _deps.Localizer);
+                    (byteArray, imageWidth, imageHeight) = await GeneratedUpload.OptimizeUploadedImageWithDimensions(stream, _deps.Localizer);
                 }
                 else
                 {
                     // SVG: no image decode — upload as-is; intrinsic size best-effort (0,0 when unknown)
-                    (imageWidth, imageHeight) = Helper.GetSvgDimensions(stream);
-                    byteArray = await Helper.ReadAllBytesAsync(stream);
+                    (imageWidth, imageHeight) = SvgImage.GetSvgDimensions(stream);
+                    byteArray = await StreamBytes.ReadAllBytesAsync(stream);
                 }
 
                 if (!dryRun)
@@ -1129,7 +1129,7 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
                     string descriptiveName = id > 0 ? await GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}(id) : string.Empty;
 
                     // Rasters were just transcoded to WebP — the key's extension + Content-Type follow the bytes.
-                    string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
+                    string uploadFileName = FileContentChecks.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
 
                     using (Stream updatedStream = new MemoryStream(byteArray))
                     {

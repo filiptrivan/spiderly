@@ -6,7 +6,7 @@ using Xunit;
 namespace Spiderly.Shared.Tests
 {
     // Pins the global rate-limiter's three-way partition decision: trusted first-party infra beats an
-    // authenticated api-key principal beats the caller key (Helper.GetCallerKey), each with its own
+    // authenticated api-key principal beats the caller key (CallerIdentity.GetCallerKey), each with its own
     // budget. The trusted class is opt-in — a null detector must leave api-key/caller-key behavior
     // exactly as it was.
     public class GlobalRateLimitPartitionerTests

@@ -73,7 +73,7 @@ On 403 rate-limited: ask the user to export `GH_TOKEN` (no scopes needed) and re
 
 ## Step 4 — Impact scan and plan
 
-Read the combined release notes, the `BREAKING CHANGE:` footers + filtered diff in a single pass. Each footer's step goes into the plan. Identify changes that likely affect a consumer:
+Read the combined release notes, the `BREAKING CHANGE:` footers + filtered diff in a single pass. Each footer's step goes into the plan. A large rename also has its old-to-new table in the target version's `agent/docs/upgrade-breaking-changes/index.md`: read its sections for the releases in range. Identify changes that likely affect a consumer:
 
 - New / renamed / removed public types, methods, attributes in `Spiderly.Shared`, `Spiderly.Security`, `Spiderly.Infrastructure`
 - Changes in source-generator output shape (consumers may have overrides that no longer compile)

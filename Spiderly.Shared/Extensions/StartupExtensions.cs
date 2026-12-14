@@ -401,7 +401,7 @@ namespace Spiderly.Shared.Extensions
                 {
                     ValidateIssuer = true,
                     ValidateAudience = true,
-                    ValidateLifetime = true, // GetTokenAsync() returns null for rejected tokens, so code that needs the raw token uses Helper.GetAccessTokenFromHeader/Cookie() instead
+                    ValidateLifetime = true, // GetTokenAsync() returns null for rejected tokens, so code that needs the raw token uses AccessTokens.GetAccessTokenFromHeader/Cookie() instead
                     ValidateIssuerSigningKey = true,
                     ValidIssuer = jwt.JwtIssuer,
                     ValidAudience = jwt.JwtAudience,
@@ -589,7 +589,7 @@ namespace Spiderly.Shared.Extensions
                 // Customer apps tune the limits via BlobUploadRequestsLimitNumber/Window in appsettings.
                 options.AddPolicy(SpiderlyRateLimitPolicies.BlobUpload, httpContext =>
                     RateLimitPartition.GetSlidingWindowLimiter(
-                        partitionKey: Helper.GetCallerKey(httpContext),
+                        partitionKey: CallerIdentity.GetCallerKey(httpContext),
                         factory: _ => new SlidingWindowRateLimiterOptions
                         {
                             PermitLimit = settings.BlobUploadRequestsLimitNumber,
@@ -600,8 +600,8 @@ namespace Spiderly.Shared.Extensions
                 options.OnRejected = (context, cancellationToken) =>
                 {
                     HttpContext httpContext = context.HttpContext;
-                    string ip = Helper.GetIPAddressOrUnknown(httpContext);
-                    string? apiKeyId = Helper.GetAuthenticatedApiKeyId(httpContext);
+                    string ip = CallerIdentity.GetIPAddressOrUnknown(httpContext);
+                    string? apiKeyId = CallerIdentity.GetAuthenticatedApiKeyId(httpContext);
                     string path = httpContext.Request.Path;
                     string method = httpContext.Request.Method;
 

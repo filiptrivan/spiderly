@@ -11,7 +11,7 @@ namespace Spiderly.CLI.Services.Database.DbConnectionStringBuilder
 
         protected override string? CreateDatabaseConnectionString(string appName)
         {
-            return Helper.CreateSqlServerConnectionString(appName);
+            return SqlServerConnectionProbe.CreateSqlServerConnectionString(appName);
         }
     }
 }

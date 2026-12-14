@@ -79,7 +79,7 @@ public class ProductService : ProductServiceGenerated
 }
 ```
 
-`_deps.Localizer` is the same instance (the dependency bundle) — prefer `_localizer` for brevity inside a service; pass `_deps.Localizer` when a helper needs it (e.g. `Helper.ValidateFileSize(file.Length, max, _deps.Localizer)`).
+`_deps.Localizer` is the same instance (the dependency bundle) — prefer `_localizer` for brevity inside a service; pass `_deps.Localizer` when a helper needs it (e.g. `FileContentChecks.ValidateFileSize(file.Length, max, _deps.Localizer)`).
 
 ### Inside a custom (non-entity) service or controller
 
@@ -97,7 +97,7 @@ public class WarrantyRegistrationService
 
     public void Validate(IFormFile file)
     {
-        Helper.ValidateFileSize(file.Length, MaxReceiptFileSize, _localizer);
+        FileContentChecks.ValidateFileSize(file.Length, MaxReceiptFileSize, _localizer);
     }
 }
 ```
