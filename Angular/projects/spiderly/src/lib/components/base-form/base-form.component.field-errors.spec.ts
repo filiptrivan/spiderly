@@ -150,6 +150,38 @@ describe('BaseFormComponent, a refused save', () => {
     expect(errorUnder(animalName)).toBeUndefined();
   });
 
+  it('keeps the error while the control holds the refused value, as when a blur writes it again', () => {
+    refuse({ '/zooDTO/name': ['The name is taken.'] });
+
+    form.parentFormGroup.controls.zooDTO.controls.name.setValue('City Zoo');
+    fixture.detectChanges();
+
+    expect(errorUnder(textboxes()[0])).toBe('The name is taken.');
+    expect(textboxes()[0].querySelector('input')!.classList).toContain('p-invalid');
+  });
+
+  it('does not show the error again when the value comes back to the refused one', () => {
+    refuse({ '/zooDTO/name': ['The name is taken.'] });
+    const name = form.parentFormGroup.controls.zooDTO.controls.name;
+
+    name.setValue('Zoo Park');
+    name.setValue('City Zoo');
+    fixture.detectChanges();
+
+    expect(errorUnder(textboxes()[0])).toBeUndefined();
+  });
+
+  it("shows the control's own validator error once the server's error goes", () => {
+    const name = form.parentFormGroup.controls.zooDTO.controls.name;
+    name.validator = (control) => (control.value ? null : { _: 'The name is required.' });
+    refuse({ '/zooDTO/name': ['The name is taken.'] });
+
+    name.setValue('');
+    fixture.detectChanges();
+
+    expect(errorUnder(textboxes()[0])).toBe('The name is required.');
+  });
+
   it('shows an error with no control on the page in the toast, named by its field', () => {
     refuse({
       '/zooDTO/name': ['The name is taken.'],
