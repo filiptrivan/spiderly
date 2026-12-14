@@ -10,13 +10,6 @@ namespace Spiderly.Shared.Interfaces
     public interface IEmailingService
     {
         /// <summary>
-        /// Sends a verification email using a pre-defined template
-        /// </summary>
-        /// <param name="toEmail">The recipient email address</param>
-        /// <param name="template">The email template containing subject and body</param>
-        Task SendVerificationEmailAsync(string toEmail, EmailVerifyUIDTO template);
-
-        /// <summary>
         /// Sends an email to a single recipient
         /// </summary>
         /// <param name="recipient">The recipient email address</param>

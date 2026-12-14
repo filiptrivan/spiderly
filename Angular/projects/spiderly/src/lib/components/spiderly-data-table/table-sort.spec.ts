@@ -7,7 +7,8 @@ import { By } from '@angular/platform-browser';
 import { of } from 'rxjs';
 import { renderRows } from '../../testing/spec-support.spec';
 import { Filter } from '../../entities/filter';
-import { createFilterStore, numberFilter, textFilter } from '../../filters/filter-store';
+import { numberFilter, textFilter } from '../../filters/filter-definitions';
+import { createFilterStore } from '../../filters/filter-store';
 import { SpiderlyFilterBarComponent } from '../../filters/spiderly-filter-bar.component';
 import { Column, SpiderlyDataTableComponent, TableView } from './spiderly-data-table.component';
 import {

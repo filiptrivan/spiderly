@@ -34,8 +34,8 @@ export function parseCodexUsage(stdout) {
 //      is permitted on the installed version (`--full-auto` may block network restore).
 //   2. Turn cap — Codex `exec` has no `--max-turns` equivalent of claude's; `maxTurns` is accepted
 //      for interface parity but not passed. Confirm how Codex bounds a runaway session.
-//   3. Cost — Codex emits NO dollar figure. costUsd stays 0 here; the run cost is derived centrally
-//      from `usage` x list price at the reporting step (pricing.mjs, TODO).
+//   3. Cost — Codex emits NO dollar figure. costUsd stays 0 here; `usage` holds
+//      the tokens.
 export default {
   name: 'codex',
   async run({ workspaceDir, prompt, maxTurns }) {

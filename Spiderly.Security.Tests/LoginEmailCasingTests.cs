@@ -170,6 +170,7 @@ namespace Spiderly.Security.Tests
                 context,
                 jwtAuthManager,
                 new StubEmailingService(),
+                new DiscardingNotifier(),
                 new StubAuthenticationService(context),
                 new StubWebHostEnvironment(),
                 new PassthroughStringLocalizer(),
@@ -190,6 +191,7 @@ namespace Spiderly.Security.Tests
             IApplicationDbContext context,
             IJwtAuthManager jwtAuthManager,
             IEmailingService emailingService,
+            INotifier notifier,
             AuthenticationService authenticationService,
             IWebHostEnvironment environment,
             IStringLocalizer localizer,
@@ -198,7 +200,7 @@ namespace Spiderly.Security.Tests
             IOptions<Shared.Settings> sharedSettings,
             TimeProvider timeProvider)
             : SecurityServiceBase<TestUser, TestUserExternalLogin>(
-                context, jwtAuthManager, emailingService, authenticationService, environment,
+                context, jwtAuthManager, emailingService, notifier, authenticationService, environment,
                 localizer, authPolicyOptions, externalAuthProviderRegistry: null!,
                 externalAuthCodeFlow: null!, dataProtectionProvider, sharedSettings, timeProvider)
         {
@@ -248,12 +250,18 @@ namespace Spiderly.Security.Tests
         {
             public bool IsConfigured() => true;
 
-            public Task SendVerificationEmailAsync(string toEmail, EmailVerifyUIDTO template) => Task.CompletedTask;
-
             public Task SendEmailAsync(string recipient, string subject, string body, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null) => throw new NotSupportedException();
             public Task SendEmailAsync(string recipient, string subject, string body, IEnumerable<EmailAttachment> attachments, EmailSender? from = null, EmailSender? replyTo = null, IEnumerable<string>? cc = null) => throw new NotSupportedException();
             public Task SendEmailAsync(List<string> recipients, string subject, string body) => throw new NotSupportedException();
             public Task SendEmailFromBackgroundJobAsync(string recipient, string subject, string body) => throw new NotSupportedException();
+        }
+
+        /// <summary>The login code mail is not what these tests read; <see cref="LoginVerificationEmailOutboxTests"/> reads it.</summary>
+        private sealed class DiscardingNotifier : INotifier
+        {
+            public void Notify(INotificationRecipient recipient, INotification notification) { }
+            public void NotifyAdmins(INotification notification) { }
+            public void Notify(INotification notification) { }
         }
 
         /// <summary>Only <c>GetIPAddress</c> is on this path, and it has no HTTP context to read.</summary>

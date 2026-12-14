@@ -231,11 +231,40 @@ namespace Spiderly.Infrastructure
                     break;
 
                 case EntityState.Modified:
+                    if (ModifiesOnlySystemColumns(changedEntity))
+                        break;
+
                     Entry(businessObject).Property(x => x.CreatedAt).IsModified = false;
                     businessObject.ModifiedAt = now;
                     businessObject.Version++;
                     break;
             }
+        }
+
+        /// <summary>
+        /// True when the entry modifies at least one property and each one carries
+        /// <see cref="SystemColumnAttribute"/>. <c>Version</c>, <c>CreatedAt</c>, <c>ModifiedAt</c>
+        /// and shadow properties never carry it. So the save raises <c>Version</c> when a guard sets
+        /// <c>Version</c>'s <c>IsModified</c> or <c>OriginalValue</c> (pinned by <c>AuditStampingTests</c>).
+        /// </summary>
+        static bool ModifiesOnlySystemColumns(EntityEntry changedEntity)
+        {
+            if (changedEntity.ComplexProperties.Any(complexProperty => complexProperty.IsModified))
+                return false;
+
+            bool modifiesAny = false;
+            foreach (PropertyEntry property in changedEntity.Properties)
+            {
+                if (!property.IsModified)
+                    continue;
+
+                if (property.Metadata.PropertyInfo?.IsDefined(typeof(SystemColumnAttribute), inherit: true) != true)
+                    return false;
+
+                modifiesAny = true;
+            }
+
+            return modifiesAny;
         }
 
         /// <summary>

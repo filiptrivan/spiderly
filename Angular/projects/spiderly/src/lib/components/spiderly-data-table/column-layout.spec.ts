@@ -5,7 +5,8 @@ import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { renderRows } from '../../testing/spec-support.spec';
-import { createFilterStore, numberFilter, textFilter } from '../../filters/filter-store';
+import { numberFilter, textFilter } from '../../filters/filter-definitions';
+import { createFilterStore } from '../../filters/filter-store';
 import { Column, SpiderlyDataTableComponent, TableView } from './spiderly-data-table.component';
 import {
   cols,

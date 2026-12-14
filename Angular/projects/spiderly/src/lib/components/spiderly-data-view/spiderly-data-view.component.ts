@@ -31,7 +31,7 @@ import { MatchModeCodes } from '../../enums/match-mode-enum-codes';
 import {
   FilterValueKind,
 } from '../../filters/allowed-operators';
-import { operatorOptionsForKind } from '../../filters/filter-store';
+import { operatorOptionsForKind } from '../../filters/filter-operators';
 import { Action } from '../spiderly-data-table/spiderly-data-table.component';
 import { SelectItem } from 'primeng/api';
 import { DatePickerModule } from 'primeng/datepicker';
