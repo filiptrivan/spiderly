@@ -67,12 +67,12 @@ describe('BaseControl and the control it shows', () => {
 
     fixture.componentInstance.control = before;
     fixture.detectChanges();
-    expect(before.hostOnScreen).toBe(fixture.nativeElement);
+    expect(before.hostOnScreen).toBe(fixture.componentInstance);
 
     fixture.componentInstance.control = after;
     fixture.detectChanges();
     expect(before.hostOnScreen).toBeNull();
-    expect(after.hostOnScreen).toBe(fixture.nativeElement);
+    expect(after.hostOnScreen).toBe(fixture.componentInstance);
 
     fixture.destroy();
     expect(after.hostOnScreen).toBeNull();
