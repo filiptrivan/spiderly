@@ -21,7 +21,7 @@ namespace Spiderly.Shared.Attributes.Entity
     /// }
     /// </code>
     /// </summary>
-    [AttributeUsage(AttributeTargets.Property, AllowMultiple = false)] // TODO: Make Roslyn analyzer to check if there is more than two attributes on the properties in the class.
+    [AttributeUsage(AttributeTargets.Property, AllowMultiple = false)]
     public class M2MWithManyAttribute : Attribute
     {
         public string WithManyProperty { get; set; }

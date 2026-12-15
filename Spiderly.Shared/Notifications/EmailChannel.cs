@@ -10,9 +10,10 @@ namespace Spiderly.Shared.Notifications
     /// The built-in Email notification channel — the one channel Spiderly core ships. Builds content from a
     /// registered <see cref="IEmailRenderer"/> for the notification type (preferred — can load fresh data), falling
     /// back to the notification's self-contained <see cref="IEmailNotification.ToEmail"/>; a notification with
-    /// neither is skipped. For <see cref="INotifier.Notify"/> it reads the address from the recipient's
+    /// neither is skipped. For <see cref="INotifier.Notify(INotificationRecipient, INotification)"/> it reads the address from the recipient's
     /// <see cref="IEmailRecipient"/>; for <see cref="INotifier.NotifyAdmins"/> (null recipient) it sends to the
-    /// configured operator recipients. After each send it gives the renderer the send's
+    /// configured operator recipients, unless the notification names its own address (an <see cref="IEmailRecipient"/>
+    /// notification, sent with <see cref="INotifier.Notify(INotification)"/>). After each send it gives the renderer the send's
     /// <see cref="EmailSendResult"/> (<see cref="IEmailRenderer.AfterSendAsync"/>).
     /// </summary>
     public class EmailChannel : INotificationChannel
@@ -53,25 +54,22 @@ namespace Spiderly.Shared.Notifications
             if (content == null)
                 return; // no renderer + not an IEmailNotification, or the renderer chose to skip
 
-            List<EmailSendResult> results = await SendContentAsync(content, recipient, resultsAreRead: renderer != null);
+            List<EmailSendResult> results = recipient == null && notification is not IEmailRecipient
+                ? await SendToAdminsAsync(content, resultsAreRead: renderer != null)
+                : await SendToAddressAsync(content, recipient != null ? recipient as IEmailRecipient : notification as IEmailRecipient);
 
             if (renderer != null)
                 foreach (EmailSendResult result in results)
                     await AfterSendAsync(renderer, notification, recipient, result, cancellationToken);
         }
 
-        private async Task<List<EmailSendResult>> SendContentAsync(EmailContent content, INotificationRecipient? recipient, bool resultsAreRead)
+        // Notify(recipient, …) reads the recipient's address; Notify(notification) the notification's own. No address skips.
+        private async Task<List<EmailSendResult>> SendToAddressAsync(EmailContent content, IEmailRecipient? addressee)
         {
-            if (recipient == null)
-                return await SendToAdminsAsync(content, resultsAreRead);
+            if (addressee == null || string.IsNullOrWhiteSpace(addressee.EmailAddress))
+                return [];
 
-            if (recipient is IEmailRecipient emailRecipient
-                && !string.IsNullOrWhiteSpace(emailRecipient.EmailAddress))
-            {
-                return [await SendOneAsync(emailRecipient.EmailAddress, content)];
-            }
-
-            return []; // recipient has no email address — skip
+            return [await SendOneAsync(addressee.EmailAddress, content)];
         }
 
         // Admin/static send (NotifyAdmins) → the configured admin recipient list.

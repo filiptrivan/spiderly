@@ -256,7 +256,7 @@ namespace {{basePartOfNamespace}}.DataMappers
                         continue;
 
                     string manyToOneEntityDisplayName = ClassAnalyzer.GetDisplayNameProperty(manyToOneEntity);
-                    manyToOneEntityDisplayName = manyToOneEntityDisplayName.Replace(".ToString()", ""); // TODO FT: Check why are you doing this, maybe it's okay to do ToString()
+                    manyToOneEntityDisplayName = manyToOneEntityDisplayName.Replace(".ToString()", "");
 
                     // Explicit FK (declared scalar) → read the scalar directly; avoids EF Core's spurious
                     // JOIN on `src.Nav.Id` (unresolved since 2019: https://github.com/dotnet/efcore/issues/15826).
