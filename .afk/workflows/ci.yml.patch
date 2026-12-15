@@ -1,0 +1,15 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 3227aed3..091bf11a 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -70,8 +70,8 @@ jobs:
+           fi
+ 
+       # Agent-eval harness self-test: the deterministic oracle-100% / no-op-0% gate (node:test,
+-      # zero deps, no toolchain, no cost). The REAL, paid agent runs live out-of-band in
+-      # .github/workflows/agent-evals.yml — never in this per-PR gate.
++      # zero deps, no toolchain, no cost). The real, paid agent runs are local only (tools/agent-evals),
++      # never in this per-PR gate: their workflow had no run in 30 days and was deleted.
+       - name: Agent-eval harness self-test
+         run: cd tools && npm run test:evals
+ 

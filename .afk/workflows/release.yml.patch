@@ -1,0 +1,24 @@
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 36f19066..aff15d13 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -434,6 +434,10 @@ jobs:
+       needs.validate.outputs.publish_angular == 'true' &&
+       needs.build-angular.result == 'success' &&
+       (needs.publish-nuget.result == 'success' || needs.publish-nuget.result == 'skipped')
++    # The npm token lives in the `base` Environment, whose branch rule allows only main. A dry run
++    # from another branch takes no Environment and no token: `npm publish
++    # --dry-run` packs and checks the package without logging in.
++    environment: ${{ github.ref == 'refs/heads/main' && 'base' || '' }}
+     runs-on: ubuntu-24.04
+     outputs:
+       published: ${{ steps.publish.outputs.success }}
+@@ -575,6 +579,8 @@ jobs:
+           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+ 
+   finalize:
++    # Its secrets live in the `base` Environment, whose branch rule allows only main.
++    environment: base
+     name: Finalize Release
+     needs: [validate, create-release, publish-nuget, publish-npm]
+     if: |

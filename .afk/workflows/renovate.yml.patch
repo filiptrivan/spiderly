@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/renovate.yml b/.github/workflows/renovate.yml
+index 90181a86..92a4c6fa 100644
+--- a/.github/workflows/renovate.yml
++++ b/.github/workflows/renovate.yml
+@@ -32,6 +32,8 @@ permissions:
+ 
+ jobs:
+   renovate:
++    # Its secrets live in the `base` Environment, whose branch rule allows only main.
++    environment: base
+     name: renovate
+     runs-on: ubuntu-24.04
+     timeout-minutes: 30
