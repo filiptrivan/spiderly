@@ -2,8 +2,7 @@ name: CI
 
 on:
   push:
-    # renovate/**: CI is a Renovate branch's one check (.github/renovate.json5).
-    branches: [main, v*, 'renovate/**']
+    branches: [main, v*]
   pull_request:
     branches: [main]
   workflow_dispatch:
