@@ -7,7 +7,7 @@
 
 const fs = require("node:fs");
 
-const KARMA_TESTS_FILE_VARIABLE = "KARMA_TEST_TIMES_FILE";
+const KARMA_TEST_TIMES_FILE_VARIABLE = "KARMA_TEST_TIMES_FILE";
 
 function TestTimesReporter() {
   const tests = [];
@@ -16,7 +16,7 @@ function TestTimesReporter() {
     tests.push({ id: [...result.suite, result.description].join(" "), seconds: result.time / 1000 });
   };
   this.onRunComplete = () => {
-    fs.writeFileSync(process.env[KARMA_TESTS_FILE_VARIABLE], `${JSON.stringify({ tests })}\n`);
+    fs.writeFileSync(process.env[KARMA_TEST_TIMES_FILE_VARIABLE], `${JSON.stringify({ tests })}\n`);
   };
 }
 
@@ -24,7 +24,7 @@ function TestTimesReporter() {
  * The plugin and reporter name to add to a karma.conf when `env` names the file, or null: `{ plugin, name }`.
  */
 function testTimesReporter(env = process.env) {
-  return env[KARMA_TESTS_FILE_VARIABLE] ? { plugin: { "reporter:test-times": ["type", TestTimesReporter] }, name: "test-times" } : null;
+  return env[KARMA_TEST_TIMES_FILE_VARIABLE] ? { plugin: { "reporter:test-times": ["type", TestTimesReporter] }, name: "test-times" } : null;
 }
 
-module.exports = { TestTimesReporter, testTimesReporter, KARMA_TESTS_FILE_VARIABLE };
+module.exports = { testTimesReporter, KARMA_TEST_TIMES_FILE_VARIABLE };

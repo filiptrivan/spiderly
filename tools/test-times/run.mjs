@@ -7,19 +7,24 @@
 //
 //   --check <name>   the check's name in .pre-push-checks.json
 //   --suite <name>   the test runner; the file is <name>.json
-//   --trx <folder>   the command writes TRX files to <folder> (dotnet test --logger trx --results-directory <folder>)
+//   --trx <folder>   the command writes TRX files to <folder> (dotnet test --logger trx --results-directory <folder>);
+//                    while it measures, the command runs with no build servers (times.mjs NO_BUILD_SERVERS)
 //   --karma          the command runs Karma with karma-reporter.cjs, which writes its tests to the file
 //                    that run.mjs names in KARMA_TEST_TIMES_FILE
 //
 // The command runs with no shell.
 
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { childrenCpuSeconds, KARMA_TESTS_FILE_VARIABLE, karmaFileTests, TEST_TIMES_DIR_VARIABLE, trxFolderTests, writeSuiteTimes } from "./times.mjs";
+import { KARMA_TEST_TIMES_FILE_VARIABLE, karmaFileTests, NO_BUILD_SERVERS, ProcessTreeClock, RUN_MARK_VARIABLE, TEST_TIMES_DIR_VARIABLE, trxFolderTests, writeSuiteTimes } from "./times.mjs";
+
+/** How often, in milliseconds, the processor time of a measured run is sampled. */
+const SAMPLE_PERIOD_MS = 250;
 
 const USAGE = "usage: run.mjs --check <name> --suite <name> (--trx <folder> | --karma) -- <command> [<argument>…]";
 
@@ -63,17 +68,20 @@ export async function main(argv, env = process.env) {
 
   const scratch = options.karma ? mkdtempSync(join(tmpdir(), "test-times-")) : null;
   const karmaFile = scratch && join(scratch, "tests.json");
+  const mark = randomUUID();
+  const clock = new ProcessTreeClock(mark);
+  const sampling = clock.available ? setInterval(() => clock.sample(), SAMPLE_PERIOD_MS) : null;
+  if (sampling) clock.start();
   try {
-    const cpuBefore = childrenCpuSeconds();
+    const runnerEnv = karmaFile ? { [KARMA_TEST_TIMES_FILE_VARIABLE]: karmaFile } : NO_BUILD_SERVERS;
     const started = performance.now();
-    const code = await run(options.command, karmaFile ? { ...env, [KARMA_TESTS_FILE_VARIABLE]: karmaFile } : env);
+    const code = await run(options.command, { ...env, ...runnerEnv, [RUN_MARK_VARIABLE]: mark });
     const seconds = (performance.now() - started) / 1000;
-    const cpuAfter = childrenCpuSeconds();
     const tests = karmaFile ? karmaFileTests(karmaFile) : trxFolderTests(options.trx);
-    const cpuSeconds = cpuBefore === null || cpuAfter === null ? null : cpuAfter - cpuBefore;
-    writeSuiteTimes({ check: options.check, suite: options.suite, seconds, cpuSeconds, tests }, env);
+    writeSuiteTimes({ check: options.check, suite: options.suite, seconds, cpuSeconds: sampling ? clock.seconds() : null, tests }, env);
     return code;
   } finally {
+    clearInterval(sampling);
     if (scratch) rmSync(scratch, { recursive: true, force: true });
   }
 }

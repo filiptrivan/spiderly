@@ -8,10 +8,10 @@
 //
 // - `check` is the check's name in `.pre-push-checks.json`, and `suite` is its test runner.
 // - `seconds` is the runner's wall time. `cpuSeconds` is the processor time of the processes it
-//   starts and waits for, or null where the system does not give it (off Linux). A process that
-//   outlives the run is not in it. A reused MSBuild node is such a process, and it runs the test
-//   hosts, so the .NET check runs `dotnet test --disable-build-servers`: measured on 2026-12-17,
-//   its processor time was 30 s with reused nodes and 157 s without them, for the same tests.
+//   starts, or null where the system does not give it (off Linux). ProcessTreeClock reads it.
+//   A process that a run reuses from an earlier one is not in it. A reused MSBuild node is such a
+//   process, and it runs the test hosts, so run.mjs turns the build servers off while it measures
+//   a .NET check (NO_BUILD_SERVERS). With the variable unset, the check keeps its build servers.
 // - A test with no file gives `id`, its full name. A .NET test's id holds the arguments of its
 //   theory row, and rows that still share one name are summed into one entry.
 // - `files` gives the time of each test file, for a runner that knows the file of its tests.
@@ -21,13 +21,20 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 
 /** The environment variable that names the folder of the times. */
 export const TEST_TIMES_DIR_VARIABLE = "RATCHET_TEST_TIMES_DIR";
 
-/** The environment variable that names the file the Karma reporter (karma-reporter.cjs) writes its tests to. */
-export const KARMA_TESTS_FILE_VARIABLE = "KARMA_TEST_TIMES_FILE";
+/** The environment variable that names the file the Karma reporter writes its tests to: karma-reporter.cjs's, since karma.conf is CommonJS. */
+export const { KARMA_TEST_TIMES_FILE_VARIABLE } = createRequire(import.meta.url)("./karma-reporter.cjs");
+
+/**
+ * The environment that keeps a .NET run's build servers from outliving it: no reused MSBuild node,
+ * no MSBuild server and no shared compiler, as `dotnet test --disable-build-servers` gives.
+ */
+export const NO_BUILD_SERVERS = { MSBUILDDISABLENODEREUSE: "1", DOTNET_CLI_USE_MSBUILD_SERVER: "0", UseSharedCompilation: "false" };
 
 const XML_ENTITIES = { quot: '"', amp: "&", lt: "<", gt: ">", apos: "'" };
 
@@ -87,17 +94,80 @@ export function karmaFileTests(file) {
   return summedById(JSON.parse(readFileSync(file, "utf8")).tests ?? []);
 }
 
+/** The environment variable whose value marks each process of one measured run. */
+export const RUN_MARK_VARIABLE = "TEST_TIMES_RUN";
+
 /**
- * The processor seconds of the children this process waited for, from Linux's `/proc/self/stat`
- * (`cutime` and `cstime`, in clock ticks), or null where the system has no such file.
+ * The processor time of the processes of a run, read from Linux's `/proc` in two ways. Each way
+ * can only miss time, so `seconds()` gives the larger of the two.
+ *
+ * - Marked processes: each process carries `RUN_MARK_VARIABLE=<mark>` in its environment, which it
+ *   inherits from the command run.mjs starts. Each `sample()` keeps each marked process's own
+ *   processor time (`utime` and `stime`), and they are summed. It misses the time a process spends
+ *   after its last sample, a process shorter than one period, and a process that does not keep its
+ *   environment (Chrome's).
+ * - Waited children: the processor time of the children this process waited for (`cutime` and
+ *   `cstime` of its own stat), since `start()`. It misses a process whose parent does not wait for
+ *   it: an MSBuild node runs the test hosts, and the CLI does not wait for the node.
+ *
+ * Measured on 2026-12-17: the .NET check, whose tests' own times summed to 400 to 460 s, gave
+ * 373 to 399 s marked and 17 to 51 s waited; the Angular check gave 29 s marked and 100 s waited.
  */
-export function childrenCpuSeconds({ stat = "/proc/self/stat", ticksPerSecond = clockTicks() } = {}) {
-  if (!existsSync(stat)) return null;
-  // The process's name, in parentheses, may hold spaces, so the fields are counted after its last ")".
-  const text = readFileSync(stat, "utf8");
-  const fields = text.slice(text.lastIndexOf(")") + 2).split(" ");
-  // Fields 16 and 17 of the file (cutime, cstime) are the 14th and 15th after the name.
-  return (Number(fields[13]) + Number(fields[14])) / ticksPerSecond;
+export class ProcessTreeClock {
+  #proc;
+  #needle;
+  #ticksPerSecond;
+  #seconds = new Map();
+  #waitedAtStart = 0;
+
+  constructor(mark, { proc = "/proc", ticksPerSecond = clockTicks() } = {}) {
+    this.#proc = proc;
+    this.#needle = Buffer.from(`${RUN_MARK_VARIABLE}=${mark}\0`);
+    this.#ticksPerSecond = ticksPerSecond;
+  }
+
+  /** The fields of the stat file of `pid`, from its state on: the name, in parentheses, may hold spaces, so they are counted after its last ")". */
+  #statOf(pid) {
+    const text = readFileSync(join(this.#proc, pid, "stat"), "utf8");
+    return text.slice(text.lastIndexOf(")") + 2).split(" ");
+  }
+
+  /** The processor seconds of the children this process waited for: fields 16 and 17 of its stat (cutime, cstime), the 14th and 15th after the name. */
+  #waited() {
+    const fields = this.#statOf("self");
+    return (Number(fields[13]) + Number(fields[14])) / this.#ticksPerSecond;
+  }
+
+  /** Starts the count of the waited children's time. */
+  start() {
+    this.#waitedAtStart = this.#waited();
+  }
+
+  /** Whether this system has a `/proc` to read. */
+  get available() {
+    return existsSync(join(this.#proc, "self", "stat"));
+  }
+
+  /** Keeps the processor time of each marked process alive now. */
+  sample() {
+    for (const pid of readdirSync(this.#proc).filter((name) => /^\d+$/.test(name))) {
+      try {
+        if (!readFileSync(join(this.#proc, pid, "environ")).includes(this.#needle)) continue;
+        const fields = this.#statOf(pid);
+        // Fields 14, 15 and 22 of the file (utime, stime, starttime) are the 12th, 13th and 20th after the name.
+        this.#seconds.set(`${pid}@${fields[19]}`, (Number(fields[11]) + Number(fields[12])) / this.#ticksPerSecond);
+      } catch {
+        // The process ended, or belongs to another account.
+      }
+    }
+  }
+
+  /** The processor seconds of the run: the marked processes' sum, or the waited children's time since `start()`, whichever is larger. */
+  seconds() {
+    let marked = 0;
+    for (const seconds of this.#seconds.values()) marked += seconds;
+    return Math.max(marked, this.#waited() - this.#waitedAtStart);
+  }
 }
 
 let ticks;
