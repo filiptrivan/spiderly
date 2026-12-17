@@ -9,7 +9,9 @@
 // - `check` is the check's name in `.pre-push-checks.json`, and `suite` is its test runner.
 // - `seconds` is the runner's wall time. `cpuSeconds` is the processor time of the processes it
 //   starts and waits for, or null where the system does not give it (off Linux). A process that
-//   outlives the run, such as a .NET build server, is not in it.
+//   outlives the run is not in it. A reused MSBuild node is such a process, and it runs the test
+//   hosts, so the .NET check runs `dotnet test --disable-build-servers`: measured on 2026-12-17,
+//   its processor time was 30 s with reused nodes and 157 s without them, for the same tests.
 // - A test with no file gives `id`, its full name. A .NET test's id holds the arguments of its
 //   theory row, and rows that still share one name are summed into one entry.
 // - `files` gives the time of each test file, for a runner that knows the file of its tests.
