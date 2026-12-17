@@ -1,104 +1,84 @@
 using Spiderly.SourceGenerators.Models;
 using Spiderly.SourceGenerators.Shared;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Spiderly.SourceGenerators.Angular
 {
+    /// <summary>
+    /// Writes the <c>import</c> lines of <c>base-details.generated.ts</c>. Each module may give a set of names; the
+    /// file imports only the names its components spell, sorted, one on each line. So a new DTO adds no line until
+    /// a component uses it, and two changes that each add a used name add two different lines, not one shared line
+    /// (umbrella ADR 0385, decision 8).
+    /// </summary>
     internal static class NgDetailsImportGenerator
     {
-        internal static string GetImports(List<SpiderlyClass> customDTOClasses, List<SpiderlyClass> entities, List<SpiderlyClass> currentProjectEntities)
+        private static readonly Regex Identifier = new(@"[A-Za-z_$][A-Za-z0-9_$]*", RegexOptions.Compiled);
+
+        /// <param name="components">The generated component code that follows the imports. A name is used when it
+        /// stands in it as a whole identifier.</param>
+        internal static string GetImports(string components, List<SpiderlyClass> customDTOClasses, List<SpiderlyClass> entities, List<SpiderlyClass> currentProjectEntities)
         {
-            List<AngularImport> customDTOImports = customDTOClasses
-                .Select(x => new AngularImport
-                {
-                    Namespace = x.Namespace.Replace(".DTO", ""),
-                    Name = Helpers.RemoveDtoSuffix(x.Name)
-                })
-                .ToList();
+            HashSet<string> used = new(Identifier.Matches(components).Cast<Match>().Select(x => x.Value), StringComparer.Ordinal);
 
-            List<AngularImport> entityImports = entities
-                .Select(x => new AngularImport
-                {
-                    Namespace = x.Namespace.Replace(".Entities", ""),
-                    Name = x.Name
-                })
-                .ToList();
-
-            List<AngularImport> saveBodyImports = entities
-                .Select(x => new AngularImport
-                {
-                    Namespace = x.Namespace.Replace(".Entities", ""),
-                    Name = $"{x.Name}SaveBody"
-                })
-                .ToList();
-
-            List<AngularImport> mainUIFormImports = entities
-                .Select(x => new AngularImport
-                {
-                    Namespace = x.Namespace.Replace(".Entities", ""),
-                    Name = $"{x.Name}MainUIForm"
-                })
-                .ToList();
-
-            List<AngularImport> imports = customDTOImports.Concat(entityImports).Concat(saveBodyImports).Concat(mainUIFormImports).ToList();
-
-            return $$"""
-{{string.Join("\n", GetEnumNamebookListImports(currentProjectEntities, entities, customDTOClasses))}}
-import { ValidatorService } from 'src/app/business/services/validators/validators';
-import { DropdownChangeEvent } from 'primeng/dropdown';
-import { CheckboxChangeEvent } from 'primeng/checkbox';
-import { CommonModule } from '@angular/common';
-import { FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { Component, EventEmitter, Input, Output, TemplateRef } from '@angular/core';
-import { ApiService } from '../services/api/api.service';
-import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { AutoCompleteCompleteEvent } from 'primeng/autocomplete';
-import { ActivatedRoute } from '@angular/router';
-import { combineLatest, firstValueFrom, forkJoin, map, Observable, of, Subscription } from 'rxjs';
-import { MenuItem } from 'primeng/api';
-import { AuthService } from '../services/auth/auth.service';
-import { SpiderlyControlsModule, CardSkeletonComponent, IndexCardComponent, IsAuthorizedForSaveEvent, SpiderlyDataTableComponent, SpiderlyFormArray, BaseEntity, LastMenuIconIndexClicked, SpiderlyFormGroup, SpiderlyButton, nameof, BaseFormService, Column, Filter, LazyLoadSelectedIdsResult, AllClickEvent, SpiderlyFileSelectEvent, getPrimengDropdownNamebookOptions, PrimengOption, SpiderlyFormControl, getPrimengAutocompleteNamebookOptions, SpiderlyPanelsModule, Namebook, EditorImageUploadResult } from 'spiderly';
-{{string.Join("\n", GetDynamicNgImports(imports))}}
-""";
+            return string.Join("\n", GetImportableNames(customDTOClasses, entities, currentProjectEntities)
+                .Select(module => (module.From, Names: module.Names.Where(used.Contains).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList()))
+                .Where(module => module.Names.Count > 0)
+                .Select(module => $$"""
+import {
+{{string.Join("\n", module.Names.Select(name => $"    {name},"))}}
+} from '{{module.From}}';
+"""));
         }
 
         /// <summary>
-        /// Imports the generated <c>get{Enum}NamebookList</c> builder for every enum that renders as a dropdown on
-        /// a generated entity component. Scoped to exactly the enums actually called (so no unused imports), using
-        /// the same per-entity dropdown walk as the option-population emitter (<see cref="NgDetailsPropertyBlockGenerator.GetEnumDropdownContexts"/>)
-        /// and the same <see cref="Extensions.GeneratesDetailsComponent"/> entity filter as the component emitter.
+        /// Every name the components may use, by the module that exports it, in a fixed module order.
         /// </summary>
-        internal static List<string> GetEnumNamebookListImports(List<SpiderlyClass> currentProjectEntities, List<SpiderlyClass> entities, List<SpiderlyClass> customDTOClasses)
+        private static List<(string From, IEnumerable<string> Names)> GetImportableNames(List<SpiderlyClass> customDTOClasses, List<SpiderlyClass> entities, List<SpiderlyClass> currentProjectEntities)
+        {
+            return new()
+            {
+                ("@angular/core", new[] { "Component", "EventEmitter", "Input", "Output", "TemplateRef" }),
+                ("@angular/common", new[] { "CommonModule" }),
+                ("@angular/forms", new[] { "FormsModule", "ReactiveFormsModule" }),
+                ("@angular/router", new[] { "ActivatedRoute" }),
+                ("@jsverse/transloco", new[] { "TranslocoDirective", "TranslocoService" }),
+                ("primeng/api", new[] { "MenuItem" }),
+                ("primeng/autocomplete", new[] { "AutoCompleteCompleteEvent" }),
+                ("primeng/checkbox", new[] { "CheckboxChangeEvent" }),
+                ("primeng/dropdown", new[] { "DropdownChangeEvent" }),
+                ("rxjs", new[] { "combineLatest", "firstValueFrom", "forkJoin", "map", "Observable", "of", "Subscription" }),
+                ("spiderly", new[]
+                {
+                    "AllClickEvent", "BaseEntity", "BaseFormService", "CardSkeletonComponent", "Column", "EditorImageUploadResult",
+                    "Filter", "getPrimengAutocompleteNamebookOptions", "getPrimengDropdownNamebookOptions", "IndexCardComponent",
+                    "IsAuthorizedForSaveEvent", "LastMenuIconIndexClicked", "LazyLoadSelectedIdsResult", "Namebook", "nameof",
+                    "PrimengOption", "SpiderlyButton", "SpiderlyControlsModule", "SpiderlyDataTableComponent", "SpiderlyFileSelectEvent",
+                    "SpiderlyFormArray", "SpiderlyFormControl", "SpiderlyFormGroup", "SpiderlyPanelsModule",
+                }),
+                ("src/app/business/services/validators/validators", new[] { "ValidatorService" }),
+                ("../services/api/api.service", new[] { "ApiService" }),
+                ("../services/auth/auth.service", new[] { "AuthService" }),
+                ("../entities/entities.generated", customDTOClasses.Select(x => Helpers.RemoveDtoSuffix(x.Name))
+                    .Concat(entities.SelectMany(x => new[] { x.Name, $"{x.Name}SaveBody", $"{x.Name}MainUIForm" }))),
+                ("../enums/enums.generated", GetEnumNamebookListNames(currentProjectEntities, entities, customDTOClasses)),
+            };
+        }
+
+        /// <summary>
+        /// The generated <c>get{Enum}NamebookList</c> builder of every enum that renders as a dropdown on a generated
+        /// entity component, from the same per-entity dropdown walk as the option-population emitter
+        /// (<see cref="NgDetailsPropertyBlockGenerator.GetEnumDropdownContexts"/>) and the same
+        /// <see cref="Extensions.GeneratesDetailsComponent"/> entity filter as the component emitter.
+        /// </summary>
+        private static IEnumerable<string> GetEnumNamebookListNames(List<SpiderlyClass> currentProjectEntities, List<SpiderlyClass> entities, List<SpiderlyClass> customDTOClasses)
         {
             return currentProjectEntities
                 .Where(x => x.GeneratesDetailsComponent())
                 .SelectMany(entity => NgDetailsPropertyBlockGenerator.GetEnumDropdownContexts(entity, entities, customDTOClasses))
-                .Select(context => context.Property.Type.CoreName)
-                .Distinct()
-                .OrderBy(x => x)
-                .Select(enumName => $$"""import { get{{enumName}}NamebookList } from '../enums/enums.generated';""")
-                .ToList();
-        }
-
-        /// <summary>
-        /// Key - Namespace
-        /// Value - Name of the class to import in Angular
-        /// </summary>
-        private static List<string> GetDynamicNgImports(List<AngularImport> imports)
-        {
-            List<string> result = new();
-
-            foreach (var projectImports in imports.GroupBy(x => x.Namespace))
-            {
-                string projectName = projectImports.Key.Split('.').Last(); // eg. Security
-
-                result.Add($$"""
-import { {{string.Join(", ", projectImports.DistinctBy(x => x.Name).Select(x => x.Name))}} } from '../entities/entities.generated';
-""");
-            }
-
-            return result;
+                .Select(context => $"get{context.Property.Type.CoreName}NamebookList");
         }
     }
 }
