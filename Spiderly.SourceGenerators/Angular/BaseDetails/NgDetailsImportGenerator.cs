@@ -15,13 +15,13 @@ namespace Spiderly.SourceGenerators.Angular
     /// </summary>
     internal static class NgDetailsImportGenerator
     {
-        private static readonly Regex Identifier = new(@"[A-Za-z_$][A-Za-z0-9_$]*", RegexOptions.Compiled);
+        private static readonly Regex TypeScriptIdentifier = new(@"[A-Za-z_$][A-Za-z0-9_$]*", RegexOptions.Compiled);
 
         /// <param name="components">The generated component code that follows the imports. A name is used when it
         /// stands in it as a whole identifier.</param>
         internal static string GetImports(string components, List<SpiderlyClass> customDTOClasses, List<SpiderlyClass> entities, List<SpiderlyClass> currentProjectEntities)
         {
-            HashSet<string> used = new(Identifier.Matches(components).Cast<Match>().Select(x => x.Value), StringComparer.Ordinal);
+            HashSet<string> used = new(TypeScriptIdentifier.Matches(components).Cast<Match>().Select(x => x.Value), StringComparer.Ordinal);
 
             return string.Join("\n", GetImportableNames(customDTOClasses, entities, currentProjectEntities)
                 .Select(module => (module.From, Names: module.Names.Where(used.Contains).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList()))

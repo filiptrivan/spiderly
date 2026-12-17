@@ -5,9 +5,7 @@ using Spiderly.SourceGenerators.Models;
 
 namespace Spiderly.SourceGenerators.Tests.Generators;
 
-// The base details file once imported every DTO of a namespace on one line (in one app 654 names, a line of
-// 6,612 characters), so two changes that each added a DTO conflicted on that line (umbrella ADR 0385,
-// decision 8). The imports now hold only the names the components use, sorted, one on each line.
+// What the imports hold and why: see NgDetailsImportGenerator.
 public class NgDetailsImportTests
 {
     private static SpiderlyClass Entity(string name) =>
@@ -20,7 +18,7 @@ public class NgDetailsImportTests
         NgDetailsImportGenerator.GetImports(components, dtos, entities, entities);
 
     [Fact]
-    public void ADtoNoComponentUses_IsNotImported()
+    public void GetImports_ADtoNoComponentUses_IsNotImported()
     {
         string imports = Imports(
             "export class ProductBaseDetailsComponent { saveBody: ProductSaveBody; dto: PriceRuleRow; }",
@@ -34,7 +32,7 @@ public class NgDetailsImportTests
     }
 
     [Fact]
-    public void TwoUsedNames_StandOnTwoLines_InSortedOrder()
+    public void GetImports_TwoUsedNames_StandOnTwoLines_InSortedOrder()
     {
         string imports = Imports(
             "let b: Zebra; let a: Apple;",
@@ -52,7 +50,7 @@ public class NgDetailsImportTests
     }
 
     [Fact]
-    public void TheStaticImports_HoldOnlyTheUsedNames_OneOnEachLine()
+    public void GetImports_TheStaticImports_HoldOnlyTheUsedNames_OneOnEachLine()
     {
         string imports = Imports(
             "@Output() onSave = new EventEmitter<void>(); x: Observable<Namebook>;",
@@ -75,7 +73,7 @@ public class NgDetailsImportTests
 
     // A name inside a longer identifier is no use of it: `ProductSaveBody` uses neither `Product` nor `SaveBody`.
     [Fact]
-    public void ANameInsideALongerIdentifier_IsNoUse()
+    public void GetImports_ANameInsideALongerIdentifier_IsNoUse()
     {
         string imports = Imports(
             "x: ProductSaveBody;",
@@ -87,7 +85,7 @@ public class NgDetailsImportTests
     }
 
     [Fact]
-    public void TheSameInput_GivesTheSameBytesTwice()
+    public void GetImports_TheSameInput_GivesTheSameBytesTwice()
     {
         string components = "a: Banana; b: Apple; c: ProductMainUIForm; d: Product; @Input() x; of(1);";
         List<SpiderlyClass> dtos() => new() { Dto("BananaDTO"), Dto("AppleDTO"), Dto("CherryDTO") };
