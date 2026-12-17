@@ -49,6 +49,12 @@
           "StackExchange.Redis": "2.7.27"
         }
       },
+      "MinVer": {
+        "type": "Direct",
+        "requested": "[8.0.0, )",
+        "resolved": "8.0.0",
+        "contentHash": "AJy/KVjXgUbgjf6HiI8wAk4DSSq0SCmvXQF8aU6IB+pnIQq+YJvofvMczug2hqO8yEvnQY557ryew66KPpyCsA=="
+      },
       "Riok.Mapperly": {
         "type": "Direct",
         "requested": "[3.5.1, )",

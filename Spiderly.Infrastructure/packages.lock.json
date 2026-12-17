@@ -25,6 +25,12 @@
           "Microsoft.EntityFrameworkCore.Design": "10.0.15"
         }
       },
+      "MinVer": {
+        "type": "Direct",
+        "requested": "[8.0.0, )",
+        "resolved": "8.0.0",
+        "contentHash": "AJy/KVjXgUbgjf6HiI8wAk4DSSq0SCmvXQF8aU6IB+pnIQq+YJvofvMczug2hqO8yEvnQY557ryew66KPpyCsA=="
+      },
       "AWSSDK.Core": {
         "type": "Transitive",
         "resolved": "4.0.3.1",
@@ -542,7 +548,7 @@
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.15, )",
           "Microsoft.Extensions.Caching.StackExchangeRedis": "[10.0.1, )",
           "Riok.Mapperly": "[3.5.1, )",
-          "Spiderly.Shared": "[20.1.0, )",
+          "Spiderly.Shared": "[1.0.0, )",
           "System.IdentityModel.Tokens.Jwt": "[8.19.2, )"
         }
       },

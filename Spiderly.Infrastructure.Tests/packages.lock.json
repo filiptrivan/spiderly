@@ -540,8 +540,8 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.15, )",
-          "Spiderly.Security": "[20.1.0, )",
-          "Spiderly.Shared": "[20.1.0, )"
+          "Spiderly.Security": "[1.0.0, )",
+          "Spiderly.Shared": "[1.0.0, )"
         }
       },
       "spiderly.security": {
@@ -553,7 +553,7 @@
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.15, )",
           "Microsoft.Extensions.Caching.StackExchangeRedis": "[10.0.1, )",
           "Riok.Mapperly": "[3.5.1, )",
-          "Spiderly.Shared": "[20.1.0, )",
+          "Spiderly.Shared": "[1.0.0, )",
           "System.IdentityModel.Tokens.Jwt": "[8.19.2, )"
         }
       },

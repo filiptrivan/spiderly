@@ -92,6 +92,12 @@
         "resolved": "1.42.0",
         "contentHash": "Jx0mLBJNcSJ7QThxtGoVAWBmEybUf6krVkI4iu+IF3vXwmUQeqAhveuwhk3YxStaHqASeHd8Sc8wlPhfVXY92g=="
       },
+      "MinVer": {
+        "type": "Direct",
+        "requested": "[8.0.0, )",
+        "resolved": "8.0.0",
+        "contentHash": "AJy/KVjXgUbgjf6HiI8wAk4DSSq0SCmvXQF8aU6IB+pnIQq+YJvofvMczug2hqO8yEvnQY557ryew66KPpyCsA=="
+      },
       "NetVips": {
         "type": "Direct",
         "requested": "[3.2.0, )",

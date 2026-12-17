@@ -446,7 +446,7 @@
         "dependencies": {
           "Microsoft.Extensions.Configuration.CommandLine": "[9.0.3, )",
           "Spectre.Console": "[0.54.0, )",
-          "Spiderly.Shared": "[20.1.0, )"
+          "Spiderly.Shared": "[1.0.0, )"
         }
       },
       "spiderly.shared": {
