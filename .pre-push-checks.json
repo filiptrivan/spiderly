@@ -3,14 +3,14 @@
     {
       "name": ".NET tests",
       "fast": false,
-      "command": "trx=\"$(mktemp -d)\" && trap 'rm -rf \"$trx\"' EXIT && node \"$CI_WORKFLOWS/failing-items/run.mjs\" --trx \"$trx\" -- dotnet test -c Release --logger trx --results-directory \"$trx\"",
+      "command": "trx=\"$(mktemp -d)\" && trap 'rm -rf \"$trx\"' EXIT && node tools/test-times/run.mjs --check \".NET tests\" --suite dotnet-test --trx \"$trx\" -- node \"$CI_WORKFLOWS/failing-items/run.mjs\" --trx \"$trx\" -- dotnet test -c Release --logger trx --results-directory \"$trx\"",
       "ciWorkflows": true,
       "ci": ["Unit Tests (.NET)"]
     },
     {
       "name": "Angular tests",
       "fast": false,
-      "command": "cd Angular && npm ci && node \"$CI_WORKFLOWS/failing-items/run.mjs\" --karma projects/spiderly -- npx ng test spiderly --watch=false --browsers=ChromeHeadlessNoSandbox",
+      "command": "cd Angular && npm ci && node ../tools/test-times/run.mjs --check \"Angular tests\" --suite karma --karma -- node \"$CI_WORKFLOWS/failing-items/run.mjs\" --karma projects/spiderly -- npx ng test spiderly --watch=false --browsers=ChromeHeadlessNoSandbox",
       "browser": true,
       "ciWorkflows": true,
       "ci": ["Unit Tests (Angular)"]
