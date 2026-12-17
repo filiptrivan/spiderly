@@ -122,8 +122,12 @@ redirects (`scripts/published-urls.mjs`). A review judges only the redirect's ta
 
 ## Versions
 
-A diff leaves every version as it is, a breaking change's included: `.github/workflows/release.yml`
-bumps all packages together at publish time, and the maintainer owns the release cadence.
+No file holds a version, and a diff adds none. The `v*` tag holds it (umbrella ADR 0309): on each
+merge to `main`, `.github/workflows/release.yml` runs semantic-release, which reads the commit types
+since the last tag. So the commit type is the version decision: `!` or a `BREAKING CHANGE:` footer
+gives a major, `feat` a minor, `fix` or `perf` a patch, and any other type no release. MinVer gives
+the NuGet packages their version from the tag, and npm `spiderly`'s `package.json` holds
+`0.0.0-development`.
 
 ## Tests
 

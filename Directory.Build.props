@@ -6,4 +6,11 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
+
+  <!-- A release is a v* tag that semantic-release makes. MinVer reads it as the version of the five packed
+       projects, each of which references MinVer (umbrella ADR 0309). Between tags a build gets the next
+       patch with a prerelease label. -->
+  <PropertyGroup>
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+  </PropertyGroup>
 </Project>
