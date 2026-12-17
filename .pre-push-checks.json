@@ -1,4 +1,5 @@
 {
+  "installs": "cd Angular && npm ci",
   "checks": [
     {
       "name": ".NET tests",
@@ -9,7 +10,7 @@
     {
       "name": "Angular tests",
       "fast": false,
-      "command": "cd Angular && npm ci && npx ng test spiderly --watch=false --browsers=ChromeHeadlessNoSandbox",
+      "command": "cd Angular && npx ng test spiderly --watch=false --browsers=ChromeHeadlessNoSandbox",
       "browser": true,
       "ci": ["Unit Tests (Angular)"]
     },
