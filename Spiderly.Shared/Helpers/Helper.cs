@@ -26,9 +26,8 @@ namespace Spiderly.Shared.Helpers
         {
             if (data != null)
             {
-                StreamWriter sw = new StreamWriter(path, false);
+                using StreamWriter sw = new(path, false);
                 sw.WriteLine(data);
-                sw.Close();
             }
         }
 
