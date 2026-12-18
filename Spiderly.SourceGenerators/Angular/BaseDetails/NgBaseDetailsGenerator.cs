@@ -101,10 +101,12 @@ namespace Spiderly.SourceGenerators.Angular
             string rootPath = callingProjectDirectory.GetRootPath();
             string outputPath = Path.Combine(rootPath, "Frontend", "src", "app", "business", "components", "base-details.generated.ts");
 
-            string result = $$"""
-{{NgDetailsImportGenerator.GetImports(customDTOClasses, allEntities, currentProjectEntities)}}
+            string components = string.Join("\n\n", GetAngularBaseDetailsComponents(customDTOClasses, currentProjectEntities, allEntities));
 
-{{string.Join("\n\n", GetAngularBaseDetailsComponents(customDTOClasses, currentProjectEntities, allEntities))}}
+            string result = $$"""
+{{NgDetailsImportGenerator.GetImports(components, customDTOClasses, allEntities, currentProjectEntities)}}
+
+{{components}}
 """;
 
             SpiderlyTypeScriptEmission.WriteSpiderlyTypeScriptFile(outputPath, result, nameof(NgBaseDetailsGenerator), "the [SpiderlyEntity] and [SpiderlyDTO] classes and their UI attributes");

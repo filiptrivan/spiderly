@@ -74,6 +74,11 @@ jobs:
       - name: Agent-eval harness self-test
         run: cd tools && npm run test:evals
 
+      # The checks' test-times writer (tools/test-times): each check's suite and test times, kept
+      # when RATCHET_TEST_TIMES_DIR names a folder.
+      - name: Test-times self-test
+        run: cd tools && npm run test:test-times
+
   angular-unit-test:
     name: Unit Tests (Angular)
     runs-on: ubuntu-24.04

@@ -72,11 +72,16 @@ public class EnumDropdownOptionsTests
     {
         SpiderlyClass entity = EntityWith("Announcement", EnumProp("Severity", "AnnouncementSeverityCodes"));
 
-        List<string> imports = NgDetailsImportGenerator.GetEnumNamebookListImports(
-            new List<SpiderlyClass> { entity }, new List<SpiderlyClass> { entity }, new List<SpiderlyClass>());
+        string imports = NgDetailsImportGenerator.GetImports(
+            "this.severityOptionsForAnnouncement = getAnnouncementSeverityCodesNamebookList(this.translocoService);",
+            new List<SpiderlyClass>(), new List<SpiderlyClass> { entity }, new List<SpiderlyClass> { entity });
 
         Assert.Contains(
-            "import { getAnnouncementSeverityCodesNamebookList } from '../enums/enums.generated';",
+            """
+            import {
+                getAnnouncementSeverityCodesNamebookList,
+            } from '../enums/enums.generated';
+            """,
             imports);
     }
 }
