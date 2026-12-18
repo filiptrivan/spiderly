@@ -158,7 +158,11 @@ namespace {{basePartOfNamespace}}.DataMappers
             List<string> mappers = GetFromDTOToEntityConfig(entity, entities);
 
             string result = $$"""
-        public static TypeAdapterConfig {{methodName}}()
+        private static readonly TypeAdapterConfig _{{GetConfigFieldName(methodName)}} = Build{{methodName}}();
+
+        public static TypeAdapterConfig {{methodName}}() => _{{GetConfigFieldName(methodName)}};
+
+        private static TypeAdapterConfig Build{{methodName}}()
         {
             TypeAdapterConfig config = NewStrictConfig();
 
@@ -216,7 +220,11 @@ namespace {{basePartOfNamespace}}.DataMappers
                 return "";
 
             return $$"""
-        public static TypeAdapterConfig {{methodName}}()
+        private static readonly TypeAdapterConfig _{{GetConfigFieldName(methodName)}} = Build{{methodName}}();
+
+        public static TypeAdapterConfig {{methodName}}() => _{{GetConfigFieldName(methodName)}};
+
+        private static TypeAdapterConfig Build{{methodName}}()
         {
             TypeAdapterConfig config = NewStrictConfig();
 
@@ -303,6 +311,13 @@ namespace {{basePartOfNamespace}}.DataMappers
         #endregion
 
         #region Helpers
+
+        // A config is built once in a static field, not per call: Mapster keeps its projection cache on the
+        // TypeAdapterConfig instance, so a fresh config rebuilt every projection tree per request (issue #359).
+        private static string GetConfigFieldName(string methodName)
+        {
+            return char.ToLowerInvariant(methodName[0]) + methodName.Substring(1);
+        }
 
         private static string GetCustomizeHookDeclaration(string methodName)
         {
