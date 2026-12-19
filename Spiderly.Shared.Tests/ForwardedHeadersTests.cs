@@ -10,7 +10,7 @@ using Xunit;
 namespace Spiderly.Shared.Tests
 {
     /// <summary>
-    /// Pins which proxies <see cref="StartupExtensions.SpiderlyAddForwardedHeaders"/> trusts, through the real
+    /// Pins which proxies <see cref="ForwardedHeadersStartupExtensions.SpiderlyAddForwardedHeaders"/> trusts, through the real
     /// forwarded-headers middleware: a request from a trusted proxy takes the client address from
     /// X-Forwarded-For, and one from any other address keeps its own.
     /// </summary>
