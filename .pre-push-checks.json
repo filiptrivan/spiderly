@@ -1,4 +1,5 @@
 {
+  "installs": "cd Angular && npm ci",
   "checks": [
     {
       "name": ".NET tests",
@@ -10,7 +11,7 @@
     {
       "name": "Angular tests",
       "fast": false,
-      "command": "cd Angular && npm ci && node ../tools/test-times/run.mjs --check \"Angular tests\" --suite karma --karma -- node \"$CI_WORKFLOWS/failing-items/run.mjs\" --karma projects/spiderly -- npx ng test spiderly --watch=false --browsers=ChromeHeadlessNoSandbox",
+      "command": "cd Angular && node ../tools/test-times/run.mjs --check \"Angular tests\" --suite karma --karma -- node \"$CI_WORKFLOWS/failing-items/run.mjs\" --karma projects/spiderly -- npx ng test spiderly --watch=false --browsers=ChromeHeadlessNoSandbox",
       "browser": true,
       "ciWorkflows": true,
       "ci": ["Unit Tests (Angular)"]
