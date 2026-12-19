@@ -26,5 +26,6 @@ framework-metadata.json linguist-generated
 Angular/projects/spiderly/agent/** linguist-generated
 tests/e2e-fixtures/backend/entities/ZooShapes.cs linguist-generated
 package-lock.json linguist-generated
+packages.lock.json linguist-generated
 # Verify's snapshots, which the tests write.
 *.verified.* linguist-generated

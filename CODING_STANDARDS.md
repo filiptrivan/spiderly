@@ -69,7 +69,7 @@ the summary on `OptionsBindingTests`). A diff that adds or reshapes an option:
 - changes **all** of the options class, the `spiderly init` template's emitted `appsettings`,
   **`schemas/appsettings.schema.json`** and any consumer config together; the schema and the
   existing configs are the ones that drift silently;
-- adds a **`ValidateOnStart` guard** in `StartupExtensions.AddSpiderly` for config *required when a
+- adds a **`ValidateOnStart` guard** in `SpiderlyOptionsRegistration` for config *required when a
   feature is enabled*, mirroring the `JwtKey` / `EmailSender.Email` checks, so a missing or empty
   value **fails loudly at boot**, not at first use. `ValidateOnStart` validates *values*, not
   *shape*: a wrong-shape binding produces an empty default and passes unless the guard asserts the
