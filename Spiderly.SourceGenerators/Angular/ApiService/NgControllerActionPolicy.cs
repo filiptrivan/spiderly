@@ -12,7 +12,7 @@ namespace Spiderly.SourceGenerators.Angular
     /// What a controller method is as an endpoint: whether it is one, its HTTP verb, and the
     /// <c>httpOptions</c> its generated Angular method passes (text, blob, spinner or no spinner).
     /// </summary>
-    internal static class ControllerActionPolicy
+    internal static class NgControllerActionPolicy
     {
         internal static string GetHttpOptions(SpiderlyMethod controllerMethod, ImmutableArray<string> spiderlyEnumNames)
         {

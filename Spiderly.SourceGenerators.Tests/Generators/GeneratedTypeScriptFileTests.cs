@@ -83,7 +83,7 @@ public sealed class GeneratedTypeScriptFileTests : IDisposable
             text);
     }
 
-    // Why a Date goes in its ISO form, and a null Date as it does: NgApiMethodWriter.GetQueryParamValue.
+    // Why a Date goes in its ISO form, and a null Date as it does: NgApiMethodGenerator.GetQueryParamValue.
     [Fact]
     public void ApiService_DateTimeQueryParam_IsSentAsAnIsoString()
     {

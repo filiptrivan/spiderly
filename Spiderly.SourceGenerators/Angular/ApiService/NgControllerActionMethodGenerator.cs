@@ -7,14 +7,15 @@ using System.Linq;
 
 namespace Spiderly.SourceGenerators.Angular
 {
-    internal static class NgControllerActionMethods
+    internal static class NgControllerActionMethodGenerator
     {
         /// <summary>
         /// The generated Angular method of one controller action. A <c>[FromForm]</c> DTO with no
-        /// <c>IFormFile</c> parameter goes as <c>FormData</c>; any other action goes through <see cref="NgApiMethodWriter"/>.
+        /// <c>IFormFile</c> parameter goes as <c>FormData</c>; any other action goes through <see cref="NgApiMethodGenerator"/>.
         /// </summary>
         internal static string Write(SpiderlyMethod controllerMethod, string controllerUrlPath, List<SpiderlyClass> referencedDTOs, ImmutableArray<string> spiderlyEnumNames)
         {
+            // Non-null for a controller enrolled from syntax: see NgControllersGenerator.GetAngularHttpMethods.
             List<SpiderParameter> methodParameters = controllerMethod.Parameters!;
 
             if (methodParameters.Any(x => x.HasFromFormAttribute()) && methodParameters.Any(x => x.Type.Name == "IFormFile") == false)
@@ -27,7 +28,7 @@ namespace Spiderly.SourceGenerators.Angular
         {
             string angularReturnType = AngularTypeMapper.GetAngularType(controllerMethod.ReturnType, spiderlyEnumNames);
 
-            HttpTypeCodes httpType = ControllerActionPolicy.GetHttpType(controllerMethod);
+            HttpTypeCodes httpType = NgControllerActionPolicy.GetHttpType(controllerMethod);
 
             Dictionary<string, string> inputParameters = controllerMethod.Parameters
                 .ToDictionary(
@@ -35,9 +36,9 @@ namespace Spiderly.SourceGenerators.Angular
                     x => AngularTypeMapper.GetAngularType(x.Type, spiderlyEnumNames)
                 );
 
-            string httpOptions = ControllerActionPolicy.GetHttpOptions(controllerMethod, spiderlyEnumNames);
+            string httpOptions = NgControllerActionPolicy.GetHttpOptions(controllerMethod, spiderlyEnumNames);
 
-            return NgApiMethodWriter.Write(controllerMethod.Name, inputParameters, angularReturnType, httpType, controllerUrlPath, httpOptions);
+            return NgApiMethodGenerator.Write(controllerMethod.Name, inputParameters, angularReturnType, httpType, controllerUrlPath, httpOptions);
         }
 
         private static string GetCustomFromFormControllerMethod(SpiderlyMethod controllerMethod, string controllerUrlPath, List<SpiderlyClass> DTOList, ImmutableArray<string> spiderlyEnumNames)

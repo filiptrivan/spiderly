@@ -6,7 +6,7 @@ using Spiderly.SourceGenerators.Models;
 
 namespace Spiderly.SourceGenerators.Tests.Generators;
 
-public class ControllerActionPolicyTests
+public class NgControllerActionPolicyTests
 {
     private static SpiderlyMethod Method(string name, params string[] attributeNames) => new()
     {
@@ -33,10 +33,10 @@ public class ControllerActionPolicyTests
     [Fact]
     public void IsEndpointMethod_NonActionAndUIDoNotGenerate_AreSkipped()
     {
-        Assert.False(ControllerActionPolicy.IsEndpointMethod(Method("SaveProductVariant", "NonAction")));
-        Assert.False(ControllerActionPolicy.IsEndpointMethod(Method("Hidden", "UIDoNotGenerate")));
-        Assert.True(ControllerActionPolicy.IsEndpointMethod(Method("GetOrders", "HttpGet", "AuthGuard")));
-        Assert.True(ControllerActionPolicy.IsEndpointMethod(Method("NoAttributesYet")));
+        Assert.False(NgControllerActionPolicy.IsEndpointMethod(Method("SaveProductVariant", "NonAction")));
+        Assert.False(NgControllerActionPolicy.IsEndpointMethod(Method("Hidden", "UIDoNotGenerate")));
+        Assert.True(NgControllerActionPolicy.IsEndpointMethod(Method("GetOrders", "HttpGet", "AuthGuard")));
+        Assert.True(NgControllerActionPolicy.IsEndpointMethod(Method("NoAttributesYet")));
     }
 
     // A real endpoint with a missing Http* attribute is still an error — but the message must
@@ -46,7 +46,7 @@ public class ControllerActionPolicyTests
     public void GetHttpType_MissingHttpAttribute_NamesTheOffendingAction()
     {
         NotImplementedException ex = Assert.Throws<NotImplementedException>(
-            () => ControllerActionPolicy.GetHttpType(Method("OrderByToken", "AuthGuard")));
+            () => NgControllerActionPolicy.GetHttpType(Method("OrderByToken", "AuthGuard")));
 
         Assert.Contains("OrderByToken", ex.Message);
         Assert.Contains("NonAction", ex.Message); // the escape hatch is named too
@@ -62,17 +62,17 @@ public class ControllerActionPolicyTests
     [Fact]
     public void ShouldSkipSpinner_ReturnTypeMerelyContainsReadShapedDtoName_DoesNotSkip()
     {
-        Assert.False(ControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("BrandNamebookDTO"), ImmutableArray<string>.Empty));
-        Assert.False(ControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("ProductPaginatedResultDTO"), ImmutableArray<string>.Empty));
+        Assert.False(NgControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("BrandNamebookDTO"), ImmutableArray<string>.Empty));
+        Assert.False(NgControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("ProductPaginatedResultDTO"), ImmutableArray<string>.Empty));
     }
 
     [Fact]
     public void ShouldSkipSpinner_ExactReadShapedDtoReturnType_Skips()
     {
-        Assert.True(ControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("NamebookDTO<long>"), ImmutableArray<string>.Empty));
-        Assert.True(ControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("CodebookDTO<long>"), ImmutableArray<string>.Empty));
-        Assert.True(ControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("LazyLoadSelectedIdsResultDTO"), ImmutableArray<string>.Empty));
-        Assert.True(ControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("PaginatedResultDTO<UserDTO>"), ImmutableArray<string>.Empty));
+        Assert.True(NgControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("NamebookDTO<long>"), ImmutableArray<string>.Empty));
+        Assert.True(NgControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("CodebookDTO<long>"), ImmutableArray<string>.Empty));
+        Assert.True(NgControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("LazyLoadSelectedIdsResultDTO"), ImmutableArray<string>.Empty));
+        Assert.True(NgControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("PaginatedResultDTO<UserDTO>"), ImmutableArray<string>.Empty));
     }
 
     // Transport-wrapper/collection nesting must still unwrap down to the read-shaped DTO, matching what
@@ -80,13 +80,13 @@ public class ControllerActionPolicyTests
     [Fact]
     public void ShouldSkipSpinner_WrappedReadShapedDtoReturnType_Skips()
     {
-        Assert.True(ControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("Task<List<NamebookDTO<long>>>"), ImmutableArray<string>.Empty));
-        Assert.True(ControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("ActionResult<PaginatedResultDTO<UserDTO>>"), ImmutableArray<string>.Empty));
+        Assert.True(NgControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("Task<List<NamebookDTO<long>>>"), ImmutableArray<string>.Empty));
+        Assert.True(NgControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("ActionResult<PaginatedResultDTO<UserDTO>>"), ImmutableArray<string>.Empty));
     }
 
     [Fact]
     public void ShouldSkipSpinner_UnrelatedDtoReturnType_DoesNotSkip()
     {
-        Assert.False(ControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("UserDTO"), ImmutableArray<string>.Empty));
+        Assert.False(NgControllerActionPolicy.ShouldSkipSpinner(MethodWithReturnType("UserDTO"), ImmutableArray<string>.Empty));
     }
 }

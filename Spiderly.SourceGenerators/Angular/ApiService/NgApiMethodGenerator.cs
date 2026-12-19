@@ -9,7 +9,7 @@ namespace Spiderly.SourceGenerators.Angular
     /// Writes one method of the generated Angular <c>ApiGeneratedService</c>: its signature, its query
     /// params and the <c>HttpClient</c> call to <c>apiUrl/{controllerUrlPath}/{methodName}</c>.
     /// </summary>
-    internal static class NgApiMethodWriter
+    internal static class NgApiMethodGenerator
     {
         internal static string Write(
             string methodName,

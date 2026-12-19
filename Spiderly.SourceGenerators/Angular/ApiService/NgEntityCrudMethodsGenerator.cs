@@ -12,7 +12,7 @@ namespace Spiderly.SourceGenerators.Angular
     /// table data, export, get, autocomplete and dropdown lists, many-to-many, save, upload and delete.
     /// A name in <c>alreadyAddedMethods</c> (a hand-written controller method) is skipped.
     /// </summary>
-    internal static class NgEntityCrudApiMethods
+    internal static class NgEntityCrudMethodsGenerator
     {
         internal static string Write(SpiderlyClass entity, List<SpiderlyClass> allEntities, HashSet<string> alreadyAddedMethods)
         {
@@ -78,7 +78,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> getAndDeleteParameter = new Dictionary<string, string> { { "id", "number" } };
 
-            return NgApiMethodWriter.Write(
+            return NgApiMethodGenerator.Write(
                 methodName, getAndDeleteParameter, $"{Helpers.ExtractTypeFromGenericType(uiOrderedOneToManyProperty.Type)}[]", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsBase
             );
         }
@@ -125,7 +125,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> postAndPutParameter = new Dictionary<string, string> { { "filterDTO", "Filter" } };
 
-            return NgApiMethodWriter.Write(methodName, postAndPutParameter, "LazyLoadSelectedIdsResult", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsSkipSpinner);
+            return NgApiMethodGenerator.Write(methodName, postAndPutParameter, "LazyLoadSelectedIdsResult", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsSkipSpinner);
         }
 
         private static string GetBaseManyToManyTableDataAngularControllerMethod(SpiderlyProperty property, SpiderlyClass entity, List<SpiderlyClass> entities, HashSet<string> alreadyAddedMethods)
@@ -139,7 +139,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             SpiderlyClass extractedEntity = Helpers.GetEntityByPropertyType(property, entities);
 
-            return NgApiMethodWriter.Write(methodName, postAndPutParameter, $"PaginatedResult<{extractedEntity.Name}>", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsSkipSpinner);
+            return NgApiMethodGenerator.Write(methodName, postAndPutParameter, $"PaginatedResult<{extractedEntity.Name}>", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsSkipSpinner);
         }
 
         private static string GetBaseManyToManyTableDataExportAngularControllerMethod(SpiderlyProperty property, SpiderlyClass entity, HashSet<string> alreadyAddedMethods)
@@ -151,7 +151,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> postAndPutParameter = new Dictionary<string, string> { { "filterDTO", "Filter" } };
 
-            return NgApiMethodWriter.Write(methodName, postAndPutParameter, "any", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsBlob);
+            return NgApiMethodGenerator.Write(methodName, postAndPutParameter, "any", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsBlob);
         }
 
         #endregion
@@ -167,7 +167,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> getAndDeleteParameter = new Dictionary<string, string> { { "id", "number" } };
 
-            return NgApiMethodWriter.Write(
+            return NgApiMethodGenerator.Write(
                 methodName, getAndDeleteParameter, "Namebook[]", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsSkipSpinner
             );
         }
@@ -191,7 +191,7 @@ namespace Spiderly.SourceGenerators.Angular
                 if (alreadyAddedMethods.Contains(methodName))
                     continue;
 
-                result.Add(NgApiMethodWriter.Write(
+                result.Add(NgApiMethodGenerator.Write(
                     methodName, null, $"{junctionEntity.Name}[]", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsSkipSpinner
                 ));
             }
@@ -213,7 +213,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> getAndDeleteParameters = new Dictionary<string, string> { { "id", "number" } };
 
-            return NgApiMethodWriter.Write(methodName, getAndDeleteParameters, "any", HttpTypeCodes.Delete, entity.ControllerName!, Settings.HttpOptionsBase);
+            return NgApiMethodGenerator.Write(methodName, getAndDeleteParameters, "any", HttpTypeCodes.Delete, entity.ControllerName!, Settings.HttpOptionsBase);
         }
 
         private static string? GetBaseDeleteListAngularControllerMethods(SpiderlyClass entity, HashSet<string> alreadyAddedMethods)
@@ -228,7 +228,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> postAndPutParameter = new Dictionary<string, string> { { "ids", "number[]" } };
 
-            return NgApiMethodWriter.Write(methodName, postAndPutParameter, "any", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsBase);
+            return NgApiMethodGenerator.Write(methodName, postAndPutParameter, "any", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsBase);
         }
 
         private static List<string> GetBaseUploadBlobAngularControllerMethods(SpiderlyClass entity, HashSet<string> alreadyAddedMethods)
@@ -254,7 +254,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> postAndPutParameter = new Dictionary<string, string> { { "file", "FormData" } };
 
-            return NgApiMethodWriter.Write(methodName, postAndPutParameter, "string", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsText);
+            return NgApiMethodGenerator.Write(methodName, postAndPutParameter, "string", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsText);
         }
 
         private static List<string> GetBaseUploadEditorImageAngularControllerMethods(SpiderlyClass entity, HashSet<string> alreadyAddedMethods)
@@ -272,7 +272,7 @@ namespace Spiderly.SourceGenerators.Angular
 
                 Dictionary<string, string> postParameter = new Dictionary<string, string> { { "file", "FormData" } };
 
-                result.Add(NgApiMethodWriter.Write(methodName, postParameter, "EditorImageUploadResult", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsBase));
+                result.Add(NgApiMethodGenerator.Write(methodName, postParameter, "EditorImageUploadResult", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsBase));
             }
 
             return result;
@@ -290,7 +290,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> postAndPutParameter = new Dictionary<string, string> { { "saveBodyDTO", $"{entity.Name}SaveBody" } };
 
-            return NgApiMethodWriter.Write(methodName, postAndPutParameter, $"{entity.Name}SaveBody", HttpTypeCodes.Put, entity.ControllerName!, Settings.HttpOptionsBase);
+            return NgApiMethodGenerator.Write(methodName, postAndPutParameter, $"{entity.Name}SaveBody", HttpTypeCodes.Put, entity.ControllerName!, Settings.HttpOptionsBase);
         }
 
         private static string GetBaseGetListForAutocompleteAngularControllerMethods(SpiderlyClass entity, HashSet<string> alreadyAddedMethods)
@@ -312,7 +312,7 @@ namespace Spiderly.SourceGenerators.Angular
                         { "filter", "string" },
                     };
 
-                    sb.AppendLine(NgApiMethodWriter.Write(methodName, getAndDeleteParameters, "Namebook[]", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsSkipSpinner));
+                    sb.AppendLine(NgApiMethodGenerator.Write(methodName, getAndDeleteParameters, "Namebook[]", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsSkipSpinner));
                 }
             }
 
@@ -334,7 +334,7 @@ namespace Spiderly.SourceGenerators.Angular
 
                     Dictionary<string, string> getAndDeleteParameters = new();
 
-                    sb.AppendLine(NgApiMethodWriter.Write(methodName, getAndDeleteParameters, "Namebook[]", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsSkipSpinner));
+                    sb.AppendLine(NgApiMethodGenerator.Write(methodName, getAndDeleteParameters, "Namebook[]", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsSkipSpinner));
                 }
             }
 
@@ -350,7 +350,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> getAndDeleteParameters = new() { { "id", "number" } };
 
-            return NgApiMethodWriter.Write(methodName, getAndDeleteParameters, returnType: $"{entity.Name}MainUIForm", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsBase);
+            return NgApiMethodGenerator.Write(methodName, getAndDeleteParameters, returnType: $"{entity.Name}MainUIForm", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsBase);
         }
 
         private static string? GetBaseGetAngularControllerMethod(SpiderlyClass entity, HashSet<string> alreadyAddedMethods)
@@ -362,7 +362,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> getAndDeleteParameters = new() { { "id", "number" } };
 
-            return NgApiMethodWriter.Write(methodName, getAndDeleteParameters, $"{entity.Name}", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsBase);
+            return NgApiMethodGenerator.Write(methodName, getAndDeleteParameters, $"{entity.Name}", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsBase);
         }
 
         private static string? GetBaseGetListAngularControllerMethod(SpiderlyClass entity, HashSet<string> alreadyAddedMethods)
@@ -372,7 +372,7 @@ namespace Spiderly.SourceGenerators.Angular
             if (alreadyAddedMethods.Contains(methodName))
                 return null;
 
-            return NgApiMethodWriter.Write(methodName, null, $"{entity.Name}[]", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsBase);
+            return NgApiMethodGenerator.Write(methodName, null, $"{entity.Name}[]", HttpTypeCodes.Get, entity.ControllerName!, Settings.HttpOptionsBase);
         }
 
         private static string? GetBaseExportListToExcelAngularControllerMethod(SpiderlyClass entity, HashSet<string> alreadyAddedMethods)
@@ -384,7 +384,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> postAndPutParameter = new Dictionary<string, string> { { "filterDTO", "Filter" } };
 
-            return NgApiMethodWriter.Write(methodName, postAndPutParameter, "any", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsBlob);
+            return NgApiMethodGenerator.Write(methodName, postAndPutParameter, "any", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsBlob);
         }
 
         private static string? GetBaseTableDataAngularControllerMethod(SpiderlyClass entity, HashSet<string> alreadyAddedMethods)
@@ -396,7 +396,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> postAndPutParameter = new Dictionary<string, string> { { "filterDTO", "Filter" } };
 
-            return NgApiMethodWriter.Write(methodName, postAndPutParameter, $"PaginatedResult<{entity.Name}>", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsSkipSpinner);
+            return NgApiMethodGenerator.Write(methodName, postAndPutParameter, $"PaginatedResult<{entity.Name}>", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsSkipSpinner);
         }
     }
 }

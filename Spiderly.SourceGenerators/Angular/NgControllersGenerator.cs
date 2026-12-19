@@ -72,7 +72,7 @@ namespace Spiderly.SourceGenerators.Angular
             // ControllerName is documented nullable on SpiderlyClass ("set only for controller classes"), but
             // these entity classes are reconstructed by ReferencedAssemblyAnalyzer, which always populates it
             // (falls back to the type name when no [Controller] attribute is present) — never null on this
-            // path. The `entity.ControllerName!` uses in the Get*AngularControllerMethod helpers below rely on this.
+            // path. The `entity.ControllerName!` uses in NgEntityCrudMethodsGenerator rely on this.
             List<SpiderlyClass> allEntities = referencedProjectClasses
                 .Where(x => x.HasSpiderlyEntityAttribute())
                 .ToList();
@@ -132,7 +132,7 @@ export class ApiGeneratedService extends ApiSecurityService {
 
                 foreach (SpiderlyMethod controllerMethod in controllerClass.Methods)
                 {
-                    if (!ControllerActionPolicy.IsEndpointMethod(controllerMethod))
+                    if (!NgControllerActionPolicy.IsEndpointMethod(controllerMethod))
                         continue;
 
                     if (!alreadyAddedMethods.Add(controllerMethod.Name))
@@ -150,13 +150,13 @@ export class ApiGeneratedService extends ApiSecurityService {
                     foreach (SpiderParameter parameter in methodParameters)
                         ValidateControllerType(context, $"parameter '{parameter.Name}'", parameter.Type, controllerClass.Name, controllerMethod.Name, knownTsTypes, spiderlyEnumNames, controllerMethod.Location);
 
-                    result.Add(NgControllerActionMethods.Write(controllerMethod, controllerUrlPath, referencedDTOs, spiderlyEnumNames));
+                    result.Add(NgControllerActionMethodGenerator.Write(controllerMethod, controllerUrlPath, referencedDTOs, spiderlyEnumNames));
                 }
             }
 
             foreach (SpiderlyClass entity in allEntities.Where(x => x.HasUIDoNotGenerateAttribute() == false))
             {
-                result.Add(NgEntityCrudApiMethods.Write(entity, allEntities, alreadyAddedMethods));
+                result.Add(NgEntityCrudMethodsGenerator.Write(entity, allEntities, alreadyAddedMethods));
             }
 
             return result;
