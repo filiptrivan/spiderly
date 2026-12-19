@@ -9,7 +9,7 @@ description: Build, compose, or style any Spiderly Angular admin-panel UI — pa
 
 ## Where each section lives
 
-Each section in this table moved word for word into its own file in this folder. Read the file for the job you do.
+Each section in this table lives in its own file in this folder. Read the file for the job you do.
 
 | Section | File | Its subsections |
 | ------- | ---- | --------------- |
@@ -80,4 +80,4 @@ Reach for these before hand-rolling cards, panels, buttons, lists, or empty/load
 | Delete confirmation | `spiderly-delete-confirmation`               | Standard delete-confirm dialog                                          | —                                                                                                                             |
 | Not found           | `not-found`                                  | **Empty / 404 state** — use instead of a hand-rolled empty state        | —                                                                                                                             |
 
-For data lists, use `spiderly-data-table` (tabular — see Data Table section) or `spiderly-data-view` (card/grid) — don't build either from scratch.
+For data lists, use `spiderly-data-table` (tabular — see [data-table.md](data-table.md)) or `spiderly-data-view` (card/grid) — don't build either from scratch.

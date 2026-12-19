@@ -1,5 +1,7 @@
 # Angular Customization: data table filters, views and columns
 
+## Data Table: Filtering and Column chooser
+
 The rest of the data table: [data-table.md](data-table.md).
 
 ### Filtering — the filter store and chip bar
