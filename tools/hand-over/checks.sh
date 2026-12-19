@@ -11,11 +11,12 @@ set -euo pipefail
 
 items() { node "$CI_WORKFLOWS/failing-items/run.mjs" "$@"; }
 
-# The Angular packages of Angular/package-lock.json. npm ci runs again only when the lock differs from
-# the copy that the last install left in node_modules, since a worktree's first install takes minutes.
+# The hand-over installs nothing. With no Angular packages, a check exits 127: it gives no verdict,
+# and the Merge queue runs it.
 angular_packages() {
-    if ! cmp -s Angular/package-lock.json Angular/node_modules/.hand-over-lock; then
-        (cd Angular && npm ci --prefer-offline --no-audit --no-fund && cp package-lock.json node_modules/.hand-over-lock)
+    if [ ! -x Angular/node_modules/.bin/ng ] || [ ! -x Angular/node_modules/.bin/tsc ]; then
+        echo "hand-over: Angular/node_modules has no ng or tsc: run npm ci in Angular"
+        exit 127
     fi
 }
 

@@ -45,14 +45,16 @@ function repoWith(changed) {
   });
   const src = "Angular/projects/spiderly/src/lib";
   write({
-    "Angular/package-lock.json": "{}\n",
-    "Angular/node_modules/.hand-over-lock": "{}\n",
+    "Angular/node_modules/.bin/ng": "#!/bin/sh\n",
+    "Angular/node_modules/.bin/tsc": "#!/bin/sh\n",
     [`${src}/money.pipe.ts`]: "export class MoneyPipe {}\n",
     [`${src}/money.pipe.spec.ts`]: "import { MoneyPipe } from './money.pipe';\n",
     [`${src}/table/table.component.ts`]: "import { MoneyPipe } from '../money.pipe';\n",
     [`${src}/table/table.component.spec.ts`]: "import { TableComponent } from './table.component';\n",
     [`${src}/money.pipe.helper.ts`]: "export const x = 1;\n",
   });
+  for (const tool of ["ng", "tsc"]) chmodSync(join(dir, "Angular/node_modules/.bin", tool), 0o755);
+  writeFileSync(join(dir, ".gitignore"), "node_modules/\n");
   git("init", "--quiet", "--initial-branch=main");
   git("add", ".");
   git("commit", "--quiet", "-m", "base");
@@ -62,8 +64,8 @@ function repoWith(changed) {
   return { dir, base };
 }
 
-/** checks.sh angular-specs in `dir`, its Karma a stub that prints its arguments: what it printed. */
-function angularSpecs(dir, base) {
+/** checks.sh angular-specs in `dir`, its Karma a stub that prints its arguments: the run. */
+function runAngularSpecs(dir, base) {
   const ciWorkflows = join(dir, ".ci-workflows");
   mkdirSync(join(ciWorkflows, "failing-items"), { recursive: true });
   writeFileSync(join(ciWorkflows, "failing-items/run.mjs"), 'const a = process.argv.slice(2); console.log(a.slice(a.indexOf("--") + 1).join(" "));\n');
@@ -73,6 +75,12 @@ function angularSpecs(dir, base) {
   chmodSync(join(bin, "npx"), 0o755);
   const run = spawnSync("bash", [CHECKS, "angular-specs"], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HAND_OVER_BASE: base, CI_WORKFLOWS: ciWorkflows } });
   rmSync(dir, { recursive: true, force: true });
+  return run;
+}
+
+/** What checks.sh angular-specs printed, green. */
+function angularSpecs(dir, base) {
+  const run = runAngularSpecs(dir, base);
   assert.equal(run.status, 0, run.stderr);
   return run.stdout;
 }
@@ -94,4 +102,14 @@ test("checks.sh names its checks on a wrong one: exit 2", () => {
 
   assert.equal(run.status, 2);
   assert.match(run.stderr, /dotnet-build \| dotnet-tests \| angular-types \| angular-specs/);
+});
+
+test("with no Angular packages, a check gives no verdict (exit 127) and installs nothing", () => {
+  const { dir, base } = repoWith(["money.pipe.ts"]);
+  rmSync(join(dir, "Angular/node_modules"), { recursive: true });
+
+  const run = runAngularSpecs(dir, base);
+
+  assert.equal(run.status, 127, run.stdout + run.stderr);
+  assert.match(run.stdout, /run npm ci in Angular/);
 });
