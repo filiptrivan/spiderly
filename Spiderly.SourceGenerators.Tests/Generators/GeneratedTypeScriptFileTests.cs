@@ -83,7 +83,7 @@ public sealed class GeneratedTypeScriptFileTests : IDisposable
             text);
     }
 
-    // Why a Date goes in its ISO form, and a null Date as it does: NgControllersGenerator.GetQueryParamValue.
+    // Why a Date goes in its ISO form, and a null Date as it does: NgApiMethodWriter.GetQueryParamValue.
     [Fact]
     public void ApiService_DateTimeQueryParam_IsSentAsAnIsoString()
     {
@@ -193,7 +193,7 @@ public sealed class GeneratedTypeScriptFileTests : IDisposable
         Assert.DoesNotContain("formatReportName", text, StringComparison.OrdinalIgnoreCase);
     }
 
-    // How a [Route] template becomes the client's URL: NgControllersGenerator.GetControllerUrlPath.
+    // How a [Route] template becomes the client's URL: NgControllerRoute.GetUrlPath.
     [Theory]
     [InlineData("OrderController", "", "Order")]
     [InlineData("OrderController", "[Route(\"/api/[controller]/[action]\")]", "Order")]
