@@ -167,7 +167,7 @@ namespace Spiderly.Shared.Extensions
                     throw new InvalidOperationException(
                         "AddIntegrationEvents() requires the transactional outbox — call AddOutbox<TOutbox>() as well (integration events ride the outbox).");
 
-                services.SpiderlyAddIntegrationEvents(builder);
+                services.SpiderlyAddIntegrationEvents(builder.OutboxEntityType!, builder.IntegrationEventTypes); // OutboxEntityType: set by AddOutbox<TOutbox>(), checked just above
             }
 
             if (builder.JobsEnabled)
