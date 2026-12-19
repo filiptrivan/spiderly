@@ -180,7 +180,7 @@ namespace {{basePartOfNamespace}}.Controllers
 
         #region Save
 
-{{ControllerSaveGenerator.GetSaveMethods(controllerEntity, allEntities)}}
+{{ControllerSaveGenerator.GetSaveMethods(controllerEntity)}}
 
         #endregion
 

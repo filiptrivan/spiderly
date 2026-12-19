@@ -11,14 +11,14 @@ namespace Spiderly.SourceGenerators.Net
     /// </summary>
     internal static class ControllerSaveGenerator
     {
-        internal static string GetSaveMethods(SpiderlyClass entity, List<SpiderlyClass> allEntities)
+        internal static string GetSaveMethods(SpiderlyClass entity)
         {
             return $$"""
 {{GetSaveControllerMethod(entity)}}
 
-{{string.Join("\n\n", GetUploadBlobControllerMethods(entity, allEntities))}}
+{{string.Join("\n\n", GetUploadBlobControllerMethods(entity))}}
 
-{{string.Join("\n\n", GetUploadEditorImageControllerMethods(entity, allEntities))}}
+{{string.Join("\n\n", GetUploadEditorImageControllerMethods(entity))}}
 """;
         }
 
@@ -53,7 +53,7 @@ namespace Spiderly.SourceGenerators.Net
 """;
         }
 
-        private static List<string> GetUploadBlobControllerMethods(SpiderlyClass entity, List<SpiderlyClass> entities)
+        private static List<string> GetUploadBlobControllerMethods(SpiderlyClass entity)
         {
             List<string> result = new();
 
@@ -81,7 +81,7 @@ namespace Spiderly.SourceGenerators.Net
             return result;
         }
 
-        private static List<string> GetUploadEditorImageControllerMethods(SpiderlyClass entity, List<SpiderlyClass> entities)
+        private static List<string> GetUploadEditorImageControllerMethods(SpiderlyClass entity)
         {
             List<string> result = new();
 
