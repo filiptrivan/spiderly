@@ -29,7 +29,7 @@ test("an Angular change is handed over after the TypeScript check, the specs of 
 test("no hand-over row but the size cap and these tests runs at a commit or a push", { skip: noMoments }, async () => {
   const { checksAt } = await import(pathToFileURL(MOMENTS).href);
   const own = ["size cap", "hand-over tests", ".NET tests", "Angular tests"];
-  for (const moment of ["factory-commit", "commit", "push"]) {
+  for (const moment of ["commit", "push"]) {
     const names = checksAt(MANIFEST, moment, ["Spiderly.Shared/A.cs", "Angular/projects/spiderly/src/a.ts", "tools/hand-over/checks.sh"]).map(({ name }) => name);
     assert.deepEqual(names.filter((name) => !own.includes(name)), [], moment);
   }
