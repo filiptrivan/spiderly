@@ -13,7 +13,6 @@ Spiderly.SourceGenerators/Net/Services/ServiceSaveGenerator.cs
 Spiderly.SourceGenerators/Shared/Extensions.cs
 Spiderly.SourceGenerators/Shared/SpiderlyClassFactory.cs
 Spiderly.SourceGenerators/Shared/SpiderlyDiagnostics.cs
-claude-plugins/docs/angular-customization/index.md
 claude-plugins/docs/entity-design/index.md
 claude-plugins/skills/deployment/SKILL.md
 docs/data-table-operator-owned-view.md
