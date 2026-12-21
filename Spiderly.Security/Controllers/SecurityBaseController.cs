@@ -225,7 +225,7 @@ namespace Spiderly.Security.SecurityControllers // Needs to be other namespace b
             try
             {
                 string returnUrl = await _securityServiceBase.CompleteExternalLoginAsync(code, state, protectedState);
-                // returnUrl was validated against the configured frontend origin at challenge time (SanitizeReturnUrl).
+                // returnUrl was validated against the configured frontend origin at challenge time (CodeFlowExternalLogin.SanitizeReturnUrl).
                 return Redirect(returnUrl);
             }
             catch (Exception ex)
