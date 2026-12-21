@@ -1,12 +1,10 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Localization;
-using Microsoft.IdentityModel.JsonWebTokens;
-using Spiderly.Shared.Contracts;
 using Spiderly.Security.DTO;
+using Spiderly.Security.Helpers;
+using Spiderly.Shared.Contracts;
 using Spiderly.Shared.Exceptions;
 using Spiderly.Shared.ExternalAuth;
-using System.Security.Claims;
-using System.Text.Json;
 
 namespace Spiderly.Security.Services
 {
@@ -38,6 +36,7 @@ namespace Spiderly.Security.Services
             _timeProvider = timeProvider;
         }
 
+        /// <summary>The public config of each configured provider, for the SPA's sign-in buttons.</summary>
         public List<ExternalProviderPublicDTO> GetProviders()
         {
             return _providers.GetPublicConfigs()
@@ -53,7 +52,7 @@ namespace Spiderly.Security.Services
 
         public (string Nonce, string ProtectedNonce) CreateNonce()
         {
-            string nonce = CodeFlowExternalLogin.GenerateUrlToken();
+            string nonce = UrlSafeToken.New();
 
             ExternalLoginNonce payload = new()
             {
@@ -61,7 +60,7 @@ namespace Spiderly.Security.Services
                 ExpiresAt = _timeProvider.GetUtcNow().UtcDateTime.AddMinutes(NonceLifetimeMinutes),
             };
 
-            return (nonce, _nonceProtector.Protect(JsonSerializer.Serialize(payload)));
+            return (nonce, ExternalLoginProof.Protect(_nonceProtector, payload));
         }
 
         /// <summary>
@@ -77,40 +76,14 @@ namespace Spiderly.Security.Services
 
             ExternalIdentity externalIdentity = await _providers.Get(provider).ValidateAsync(idToken);
 
-            VerifyNonce(idToken, protectedNonce);
-
-            return externalIdentity;
-        }
-
-        /// <summary>The <c>nonce</c> claim of <paramref name="idToken"/>, read without validation, or <c>null</c>.</summary>
-        internal static string? ReadNonceClaim(string idToken)
-        {
-            return new JsonWebTokenHandler().ReadJsonWebToken(idToken).TryGetClaim("nonce", out Claim nonceClaim) ? nonceClaim.Value : null;
-        }
-
-        private void VerifyNonce(string idToken, string? protectedNonce)
-        {
-            ExternalLoginNonce? payload = null;
-
-            if (string.IsNullOrWhiteSpace(protectedNonce) == false)
-            {
-                try
-                {
-                    payload = JsonSerializer.Deserialize<ExternalLoginNonce>(_nonceProtector.Unprotect(protectedNonce));
-                }
-                catch
-                {
-                    payload = null; // tampered / expired / wrong key → treated as no nonce
-                }
-            }
+            ExternalLoginNonce? payload = ExternalLoginProof.Unprotect<ExternalLoginNonce>(_nonceProtector, protectedNonce);
 
             if (payload == null || payload.ExpiresAt < _timeProvider.GetUtcNow().UtcDateTime)
                 throw new SecurityViolationException("External login nonce is missing or expired.");
 
-            string? tokenNonce = ReadNonceClaim(idToken);
+            ExternalLoginProof.VerifyNonce(idToken, payload.Nonce);
 
-            if (string.IsNullOrWhiteSpace(tokenNonce) || tokenNonce != payload.Nonce)
-                throw new SecurityViolationException("External login nonce mismatch.");
+            return externalIdentity;
         }
 
         // Only ever round-tripped through the Data-Protection payload this class itself writes.

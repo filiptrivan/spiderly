@@ -36,10 +36,10 @@ namespace Spiderly.Security.Services
         private readonly AuthenticationService _authenticationService;
         private readonly IStringLocalizer _localizer;
         private readonly AuthPolicyOptions _authPolicySettings;
-        private readonly LoginCodeSender _loginCodes;
+        private readonly LoginVerificationEmailSender _loginVerificationEmailSender;
         private readonly CodeFlowExternalLogin _codeFlowLogin;
         private readonly IdTokenExternalLogin _idTokenLogin;
-        private readonly ExternalUserResolver<TUser, TUserExternalLogin> _externalUsers;
+        private readonly ExternalUserResolver<TUser, TUserExternalLogin> _externalUserResolver;
         private readonly string _frontendUrl;
 
         public SecurityServiceBase(
@@ -64,10 +64,10 @@ namespace Spiderly.Security.Services
             _localizer = localizer;
             _authPolicySettings = authPolicyOptions.Value;
             _frontendUrl = sharedSettings.Value.FrontendUrl;
-            _loginCodes = new LoginCodeSender(context, jwtAuthManagerService, emailingService, notifier, environment, localizer);
+            _loginVerificationEmailSender = new LoginVerificationEmailSender(context, jwtAuthManagerService, emailingService, notifier, environment, localizer);
             _codeFlowLogin = new CodeFlowExternalLogin(externalAuthCodeFlow, externalAuthProviderRegistry, localizer, dataProtectionProvider, _frontendUrl);
             _idTokenLogin = new IdTokenExternalLogin(externalAuthProviderRegistry, localizer, dataProtectionProvider, timeProvider);
-            _externalUsers = new ExternalUserResolver<TUser, TUserExternalLogin>(context, localizer, _authPolicySettings);
+            _externalUserResolver = new ExternalUserResolver<TUser, TUserExternalLogin>(context, localizer, _authPolicySettings);
         }
 
         public virtual async Task<SendLoginVerificationEmailResultDTO> SendLoginVerificationEmail(LoginDTO loginDTO)
@@ -87,7 +87,7 @@ namespace Spiderly.Security.Services
             if (user == null && _authPolicySettings.OnlyAdminCanAddUsers)
                 throw new BusinessException(_localizer["AuthenticationEmailDoesNotExistException"]);
 
-            return await _loginCodes.SendAsync(loginDTO.Email, loginDTO.BrowserId, CreateLoginEmailTemplate);
+            return await _loginVerificationEmailSender.SendAsync(loginDTO.Email, loginDTO.BrowserId, CreateLoginEmailTemplate);
         }
 
         /// <summary>
@@ -149,14 +149,17 @@ namespace Spiderly.Security.Services
                         throw new BusinessException(_localizer["DisabledAccountException"]);
                 }
 
-                return await StartSessionAsync(user, loginVerificationTokenDTO.BrowserId);
+                AuthResultDTO authResultDTO = await IssueTokensAsync(user, loginVerificationTokenDTO.BrowserId);
+
+                await OnAfterLogin(authResultDTO);
+
+                return authResultDTO;
             });
         }
 
         /// <summary>
         /// Step 1 of the server-side external-login flow (Option B2): the provider's authorize URL, and a signed
         /// state the caller stores in a short-lived cookie (see <see cref="CodeFlowExternalLogin"/>).
-        /// <paramref name="redirectUri"/> is the backend callback (must be registered with the provider).
         /// </summary>
         public virtual Task<(string AuthorizeUrl, string ProtectedState)> BeginExternalLoginAsync(string provider, string? returnUrl, string? browserId, string redirectUri)
             => _codeFlowLogin.BeginAsync(provider, returnUrl, browserId, redirectUri);
@@ -168,16 +171,18 @@ namespace Spiderly.Security.Services
         /// </summary>
         public virtual async Task<string> CompleteExternalLoginAsync(string? code, string? state, string protectedState)
         {
-            (ExternalIdentity externalIdentity, ExternalLoginState payload) = await _codeFlowLogin.CompleteAsync(code, state, protectedState);
+            (ExternalIdentity externalIdentity, string? browserId, string returnUrl) = await _codeFlowLogin.CompleteAsync(code, state, protectedState);
 
-            // StartSessionAsync fires OnAfterLogin inside the same transaction, as on every other login path,
-            // so consumer overrides (e.g. a first-login role bootstrap) run on the code flow too.
-            AuthResultDTO authResultDTO = await _context.WithTransactionAsync(async () =>
-                await StartSessionAsync(await ResolveExternalUser(externalIdentity), payload.BrowserId));
+            await _context.WithTransactionAsync(async () =>
+            {
+                AuthResultDTO authResultDTO = await IssueTokensAsync(await ResolveExternalUser(externalIdentity), browserId);
 
-            SetSessionCookies(authResultDTO);
+                SetSessionCookies(authResultDTO);
 
-            return payload.ReturnUrl;
+                await OnAfterLogin(authResultDTO);
+            });
+
+            return returnUrl;
         }
 
         /// <summary>
@@ -192,13 +197,10 @@ namespace Spiderly.Security.Services
             return $"{_frontendUrl.TrimEnd('/')}/?externalAuthError={Uri.EscapeDataString(code)}";
         }
 
-        /// <summary>
-        /// A one-time nonce for the client-side (GIS / id-token) external login: the raw nonce for the provider's
-        /// sign-in call, and a signed copy for a short-lived HttpOnly cookie, which <see cref="LoginExternal"/>
-        /// checks (see <see cref="IdTokenExternalLogin"/>).
-        /// </summary>
+        /// <summary>The one-time nonce of the id-token external login, which <see cref="LoginExternal"/> checks (see <see cref="IdTokenExternalLogin"/>).</summary>
         public virtual (string Nonce, string ProtectedNonce) CreateExternalLoginNonce() => _idTokenLogin.CreateNonce();
 
+        /// <summary>The public config of each configured external login provider, for the SPA's sign-in buttons.</summary>
         public virtual List<ExternalProviderPublicDTO> GetExternalProviders() => _idTokenLogin.GetProviders();
 
         public virtual async Task<AuthResultDTO> LoginExternal(ExternalProviderDTO externalProviderDTO, string? protectedNonce)
@@ -206,7 +208,13 @@ namespace Spiderly.Security.Services
             ExternalIdentity externalIdentity = await _idTokenLogin.ValidateAsync(externalProviderDTO.Provider, externalProviderDTO.IdToken, protectedNonce);
 
             return await _context.WithTransactionAsync(async () =>
-                await StartSessionAsync(await ResolveExternalUser(externalIdentity), externalProviderDTO.BrowserId));
+            {
+                AuthResultDTO authResultDTO = await IssueTokensAsync(await ResolveExternalUser(externalIdentity), externalProviderDTO.BrowserId);
+
+                await OnAfterLogin(authResultDTO);
+
+                return authResultDTO;
+            });
         }
 
         public virtual async Task OnAfterLogin(AuthResultDTO authResultDTO) { }
@@ -317,13 +325,13 @@ namespace Spiderly.Security.Services
         /// The application user for a validated external identity, found, linked or created as
         /// <see cref="ExternalUserResolver{TUser, TUserExternalLogin}"/> describes. Runs inside the caller's transaction.
         /// </summary>
-        protected virtual Task<TUser> ResolveExternalUser(ExternalIdentity externalIdentity) => _externalUsers.ResolveAsync(externalIdentity);
+        protected virtual Task<TUser> ResolveExternalUser(ExternalIdentity externalIdentity) => _externalUserResolver.ResolveAsync(externalIdentity);
 
         /// <summary>
-        /// Issues the access and refresh tokens of a signed-in <paramref name="user"/>, then fires
-        /// <see cref="OnAfterLogin"/>. Every login path calls it inside its transaction.
+        /// The tokens of a signed-in <paramref name="user"/>. Every login path calls it, then <see cref="OnAfterLogin"/>,
+        /// in one transaction, so an override (e.g. a first-login role bootstrap) runs on every path.
         /// </summary>
-        private async Task<AuthResultDTO> StartSessionAsync(TUser user, string? browserId)
+        private async Task<AuthResultDTO> IssueTokensAsync(TUser user, string? browserId)
         {
             JwtAuthResultDTO jwtAuthResultDTO = await _jwtAuthManagerService.GenerateAccessAndRefreshTokensAsync(user.Id, _authenticationService.GetIPAddress(), browserId);
 
@@ -336,12 +344,10 @@ namespace Spiderly.Security.Services
                 RefreshToken = jwtAuthResultDTO.RefreshTokenDTO.TokenString,
             };
 
-            await OnAfterLogin(authResultDTO);
-
             return authResultDTO;
         }
 
-        /// <summary>Writes the session of <paramref name="authResultDTO"/> as cookies: the HttpOnly tokens and the auth result the SPA reads.</summary>
+        /// <summary>Writes the session as cookies: the HttpOnly tokens and the auth result the SPA reads.</summary>
         private AuthResultWithCookiesDTO SetSessionCookies(AuthResultDTO authResultDTO)
         {
             AuthResultWithCookiesDTO authResultWithCookiesDTO = new AuthResultWithCookiesDTO

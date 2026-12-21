@@ -11,10 +11,10 @@ using Spiderly.Shared.Notifications;
 namespace Spiderly.Security.Services
 {
     /// <summary>
-    /// Makes a login code for an address and delivers it by one of three ways: the login mail on the outbox,
+    /// Makes a login verification code for an address and delivers it by one of three ways: the login mail on the outbox,
     /// the code in the response (development with no emailing), or nothing when the address is throttled.
     /// </summary>
-    internal sealed class LoginCodeSender
+    internal sealed class LoginVerificationEmailSender
     {
         private readonly IApplicationDbContext _context;
         private readonly IJwtAuthManager _jwtAuthManagerService;
@@ -23,7 +23,7 @@ namespace Spiderly.Security.Services
         private readonly IWebHostEnvironment _environment;
         private readonly IStringLocalizer _localizer;
 
-        public LoginCodeSender(
+        public LoginVerificationEmailSender(
             IApplicationDbContext context,
             IJwtAuthManager jwtAuthManagerService,
             IEmailingService emailingService,

@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Spiderly.Security.DTO;
+using Spiderly.Security.Helpers;
 using Spiderly.Security.Interfaces;
 using Spiderly.Shared;
 using Spiderly.Shared.Authorization;
@@ -141,7 +142,7 @@ namespace Spiderly.Security.Services
                 UserId = userId,
                 IpAddress = ipAddress,
                 BrowserId = browserId,
-                TokenString = RefreshTokens.NewTokenString(),
+                TokenString = UrlSafeToken.New(),
                 ExpiresAt = UtcNow().AddMinutes(_authPolicySettings.RefreshTokenExpiration),
             };
 

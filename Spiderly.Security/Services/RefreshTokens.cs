@@ -1,8 +1,6 @@
-using Microsoft.IdentityModel.Tokens;
 using Spiderly.Security.DTO;
 using Spiderly.Security.Interfaces;
 using System.Collections.Immutable;
-using System.Security.Cryptography;
 
 namespace Spiderly.Security.Services
 {
@@ -19,12 +17,6 @@ namespace Spiderly.Security.Services
         {
             _tokens = tokens;
             _timeProvider = timeProvider;
-        }
-
-        public static string NewTokenString()
-        {
-            // 32 bytes: it would take approximately 1.84 x 10^60 years to guess the token using brute force at a rate of 1 billion guesses per second
-            return Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32)); // Making it url safe
         }
 
         public async Task<IImmutableDictionary<string, RefreshTokenDTO>> GetAllAsync()
