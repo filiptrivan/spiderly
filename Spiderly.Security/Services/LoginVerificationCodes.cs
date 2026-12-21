@@ -73,17 +73,7 @@ namespace Spiderly.Security.Services
             return code;
         }
 
-        /// <summary>
-        /// Returns <c>true</c> when a new login-verification email to <paramref name="email"/> should be
-        /// suppressed by the per-address resend policy — either because the most recent code was issued
-        /// within <see cref="AuthPolicyOptions.VerificationCodeResendCooldownSeconds"/>, or because the
-        /// number of currently-valid codes has reached
-        /// <see cref="AuthPolicyOptions.MaxActiveVerificationCodesPerEmail"/>. Both limits are per-address
-        /// and IP-independent, so they hold against a distributed sender that the caller-key rate limiter
-        /// cannot stop. Expired codes are ignored. Callers should silently report success when this returns
-        /// <c>true</c> (the caller already holds a fresh code), so the endpoint leaks neither whether an
-        /// address exists nor that it is being targeted.
-        /// </summary>
+        /// <summary>The per-address resend policy: see <see cref="JwtAuthManagerService.IsLoginVerificationSendBlockedAsync"/>.</summary>
         public async Task<bool> IsSendBlockedAsync(string email)
         {
             DateTime now = UtcNow();

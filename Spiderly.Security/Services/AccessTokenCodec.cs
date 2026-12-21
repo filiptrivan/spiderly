@@ -17,16 +17,16 @@ namespace Spiderly.Security.Services
         private static readonly JsonWebTokenHandler _jsonWebTokenHandler = new();
 
         private readonly JwtOptions _jwtSettings;
-        private readonly int _lifetimeMinutes;
+        private readonly AuthPolicyOptions _authPolicySettings;
         private readonly IStringLocalizer _localizer;
         private readonly TimeProvider _timeProvider;
         private readonly SigningCredentials _signingCredentials;
         private readonly TokenValidationParameters _validationParameters;
 
-        public AccessTokenCodec(JwtOptions jwtSettings, int lifetimeMinutes, IStringLocalizer localizer, TimeProvider timeProvider)
+        public AccessTokenCodec(JwtOptions jwtSettings, AuthPolicyOptions authPolicySettings, IStringLocalizer localizer, TimeProvider timeProvider)
         {
             _jwtSettings = jwtSettings;
-            _lifetimeMinutes = lifetimeMinutes;
+            _authPolicySettings = authPolicySettings;
             _localizer = localizer;
             _timeProvider = timeProvider;
 
@@ -51,7 +51,7 @@ namespace Spiderly.Security.Services
         public AccessTokenDTO Issue(List<Claim> claims)
         {
             DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
-            DateTime expiresAt = now.AddMinutes(_lifetimeMinutes);
+            DateTime expiresAt = now.AddMinutes(_authPolicySettings.AccessTokenExpiration);
 
             SecurityTokenDescriptor tokenDescriptor = new SecurityTokenDescriptor
             {

@@ -15,15 +15,15 @@ namespace Spiderly.Security.Services
     /// <summary>
     /// Runs the session flows of JWT authentication: it issues an access and refresh token pair, rotates it
     /// on refresh and ends it on logout. It signs tokens with <see cref="AccessTokenCodec"/>, keeps refresh
-    /// tokens in <see cref="RefreshTokenStore"/> and hands the email login codes to <see cref="LoginVerificationCodes"/>.
+    /// tokens in <see cref="RefreshTokens"/> and hands the email login codes to <see cref="LoginVerificationCodes"/>.
     /// </summary>
     public class JwtAuthManagerService : IJwtAuthManager, IDisposable
     {
-        private readonly RefreshTokenStore _refreshTokens;
+        private readonly RefreshTokens _refreshTokens;
         private readonly IStringLocalizer _localizer;
         private readonly AuthPolicyOptions _authPolicySettings;
         private readonly TimeProvider _timeProvider;
-        private readonly AccessTokenCodec _accessTokens;
+        private readonly AccessTokenCodec _accessTokenCodec;
         private readonly LoginVerificationCodes _loginVerificationCodes;
 
         public JwtAuthManagerService(
@@ -34,11 +34,11 @@ namespace Spiderly.Security.Services
             IOptions<AuthPolicyOptions> authPolicyOptions,
             TimeProvider timeProvider)
         {
-            _refreshTokens = new RefreshTokenStore(refreshTokenStorage);
+            _refreshTokens = new RefreshTokens(refreshTokenStorage, timeProvider);
             _localizer = localizer;
             _authPolicySettings = authPolicyOptions.Value;
             _timeProvider = timeProvider;
-            _accessTokens = new AccessTokenCodec(jwtOptions.Value, _authPolicySettings.AccessTokenExpiration, localizer, timeProvider);
+            _accessTokenCodec = new AccessTokenCodec(jwtOptions.Value, _authPolicySettings, localizer, timeProvider);
             _loginVerificationCodes = new LoginVerificationCodes(loginVerificationTokenStorage, localizer, _authPolicySettings, timeProvider);
         }
 
@@ -114,7 +114,7 @@ namespace Spiderly.Security.Services
                 return new JwtAuthResultDTO
                 {
                     UserId = userId,
-                    AccessTokenDTO = _accessTokens.Issue(GenerateClaims(userId)), // the caller refreshed because its own was expiring
+                    AccessTokenDTO = _accessTokenCodec.Issue(GenerateClaims(userId)), // the caller refreshed because its own was expiring
                     RefreshTokenDTO = successorRefreshToken,
                 };
             }
@@ -134,14 +134,14 @@ namespace Spiderly.Security.Services
         {
             List<Claim> claims = GenerateClaims(userId);
 
-            AccessTokenDTO accessTokenDTO = _accessTokens.Issue(claims);
+            AccessTokenDTO accessTokenDTO = _accessTokenCodec.Issue(claims);
 
             RefreshTokenDTO refreshTokenDTO = new RefreshTokenDTO
             {
                 UserId = userId,
                 IpAddress = ipAddress,
                 BrowserId = browserId,
-                TokenString = RefreshTokenStore.NewTokenString(),
+                TokenString = RefreshTokens.NewTokenString(),
                 ExpiresAt = UtcNow().AddMinutes(_authPolicySettings.RefreshTokenExpiration),
             };
 
@@ -194,7 +194,7 @@ namespace Spiderly.Security.Services
 
             try
             {
-                JsonWebToken jwtToken = await _accessTokens.ReadAsync(accessToken); // We are not validating the jwt token here, we are just reading claims so we don't need to go to the database
+                JsonWebToken jwtToken = await _accessTokenCodec.ReadAsync(accessToken); // We are not validating the jwt token here, we are just reading claims so we don't need to go to the database
                 principalClaims = jwtToken.Claims.ToList();
             }
             catch (Exception)
@@ -262,11 +262,9 @@ namespace Spiderly.Security.Services
         /// If we didn't find the user => false
         /// </summary>
         public virtual Task<bool> RemoveLastRefreshTokenFromTheSameBrowserAndUserIdAsync(string? browserId, long userId)
-            // Every token for this (user, browser) goes, superseded ones included: logging out has to end the
-            // session, not just its newest hop, and a grace window routinely leaves a predecessor behind.
             => _refreshTokens.RemoveForBrowserAsync(userId, browserId);
 
-        public virtual Task RemoveExpiredRefreshTokensAsync() => _refreshTokens.RemoveExpiredAsync(UtcNow());
+        public virtual Task RemoveExpiredRefreshTokensAsync() => _refreshTokens.RemoveExpiredAsync();
 
         public virtual Task RemoveRefreshTokenByUserIdAsync(long userId) => _refreshTokens.RemoveForUserAsync(userId);
 
@@ -280,7 +278,23 @@ namespace Spiderly.Security.Services
         public virtual Task<string> GenerateAndSaveLoginVerificationCodeAsync(string userEmail, string? browserId)
             => _loginVerificationCodes.GenerateAndSaveAsync(userEmail, browserId);
 
-        /// <inheritdoc cref="LoginVerificationCodes.IsSendBlockedAsync"/>
+        /// <summary>
+        /// Returns <c>true</c> when a new login-verification email to <paramref name="email"/> should be
+        /// suppressed by the per-address resend policy — either because the most recent code was issued
+        /// within <see cref="AuthPolicyOptions.VerificationCodeResendCooldownSeconds"/>, or because the
+        /// number of currently-valid codes has reached
+        /// <see cref="AuthPolicyOptions.MaxActiveVerificationCodesPerEmail"/>. Both limits are per-address
+        /// and IP-independent, so they hold against a distributed sender that the caller-key rate limiter
+        /// cannot stop. Expired codes are ignored. Callers should silently report success when this returns
+        /// <c>true</c> (the caller already holds a fresh code), so the endpoint leaks neither whether an
+        /// address exists nor that it is being targeted.
+        /// </summary>
+        /// <example>
+        /// <code>
+        /// if (await _jwtAuthManagerService.IsLoginVerificationSendBlockedAsync(userEmail))
+        ///     return new SendLoginVerificationEmailResultDTO { Message = string.Empty };
+        /// </code>
+        /// </example>
         public virtual Task<bool> IsLoginVerificationSendBlockedAsync(string email)
             => _loginVerificationCodes.IsSendBlockedAsync(email);
 

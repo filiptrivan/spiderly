@@ -10,21 +10,21 @@ namespace Spiderly.Security.Services
     /// The refresh tokens of every session, read and removed by user, by (user, browser) pair or by expiry.
     /// A token's key in the storage is its token string.
     /// </summary>
-    internal sealed class RefreshTokenStore
+    internal sealed class RefreshTokens
     {
         private readonly ITokenStorage<RefreshTokenDTO> _tokens;
+        private readonly TimeProvider _timeProvider;
 
-        public RefreshTokenStore(ITokenStorage<RefreshTokenDTO> tokens)
+        public RefreshTokens(ITokenStorage<RefreshTokenDTO> tokens, TimeProvider timeProvider)
         {
             _tokens = tokens;
+            _timeProvider = timeProvider;
         }
 
         public static string NewTokenString()
         {
-            byte[] randomNumber = new byte[32]; // It would take approximately 1.84 x 10^60 years to guess the token using brute force at a rate of 1 billion guesses per second which is also nearly imposible
-            using RandomNumberGenerator randomNumberGenerator = RandomNumberGenerator.Create();
-            randomNumberGenerator.GetBytes(randomNumber);
-            return Base64UrlEncoder.Encode(randomNumber); // Making it url safe
+            // 32 bytes: it would take approximately 1.84 x 10^60 years to guess the token using brute force at a rate of 1 billion guesses per second
+            return Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32)); // Making it url safe
         }
 
         public async Task<IImmutableDictionary<string, RefreshTokenDTO>> GetAllAsync()
@@ -48,8 +48,9 @@ namespace Spiderly.Security.Services
         }
 
         /// <summary>
-        /// Removes every token of this (user, browser) pair, superseded ones included. Returns <c>false</c>
-        /// when the pair has none.
+        /// Removes every token of this (user, browser) pair, superseded ones included: logging out has to end
+        /// the session, not just its newest hop, and a grace window routinely leaves a predecessor behind.
+        /// Returns <c>false</c> when the pair has none.
         /// </summary>
         public async Task<bool> RemoveForBrowserAsync(long userId, string? browserId)
         {
@@ -67,8 +68,9 @@ namespace Spiderly.Security.Services
                 await _tokens.TryRemoveAsync(token.TokenString);
         }
 
-        public async Task RemoveExpiredAsync(DateTime now)
+        public async Task RemoveExpiredAsync()
         {
+            DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
             IEnumerable<KeyValuePair<string, RefreshTokenDTO>> expiredTokens = await _tokens.WhereAsync(x => x.Value.ExpiresAt < now);
             foreach (var expiredToken in expiredTokens)
                 await _tokens.TryRemoveAsync(expiredToken.Key);

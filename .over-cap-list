@@ -2,7 +2,6 @@
 Angular/projects/spiderly/src/lib/styles/layout/_variables.scss
 Spiderly.CLI/Commands/AddNewEntityCommand.cs
 Spiderly.CLI/Commands/AgentSyncCommand.cs
-Spiderly.Security/Services/JwtAuthManagerService.cs
 Spiderly.Security/Services/SecurityServiceBase.cs
 Spiderly.Shared/Helpers/Helper.cs
 Spiderly.SourceGenerators/Angular/BaseDetails/NgDetailsDataGenerator.cs
