@@ -1,11 +1,9 @@
-// Spiderly's exceptions to the shared preset (umbrella ADR 0374 decisions 8 and 9). The preset holds
-// the rules: each update is a pull request to main, and the Merge queue lands it from its labels and
-// checks. The weekly Renovate run on the Factory box runs it (umbrella ADR 0374 decision 11).
+// Spiderly's exceptions to the shared preset (umbrella ADR 0374 decisions 8 and 9).
 //
 // A commit's type decides the Package release (umbrella ADR 0309 decision 1). A library's package
-// reference is a minimum, so a routine bump of a runtime package forces every consumer up and fixes
-// nothing for them. So a runtime package moves only for a security fix (`fix`, a patch release) or a
-// major (a Software factory ticket, its type set by what changes for users).
+// reference is a minimum. A routine bump of a runtime package forces each consumer up and fixes
+// nothing for them. So a runtime package moves only for a security fix or a major. A security fix
+// is `fix`, a patch release. A major is a factory ticket, and its type follows what users see.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["github>filiptrivan/ci-workflows//renovate/default.json5"],
@@ -58,12 +56,12 @@
   ],
   packageRules: [
     {
-      // Directory.Packages.props names every package of the Spiderly.* projects. Each "!" name below is
-      // the test, build and CI packages: they update as `chore`, with no release. A package that is
-      // not in it counts as runtime, so a new test package moves only once someone adds it here.
-      // Hangfire.NetCore is a test package that must match the runtime Hangfire.Core pin, so it moves
-      // with it. Microsoft.EntityFrameworkCore.Tools and Microsoft.CodeAnalysis.Analyzers are
-      // PrivateAssets, so no nuspec names them.
+      // Directory.Packages.props names every package of the Spiderly.* projects. The "!" names below
+      // are the test, build and CI packages. They update as `chore`, with no release. This rule treats
+      // each other package as runtime. So a new test package moves only after you add its "!" name.
+      // Hangfire.NetCore is a test package. It must match the Hangfire.Core pin, so it is not here.
+      // Microsoft.EntityFrameworkCore.Tools and Microsoft.CodeAnalysis.Analyzers are PrivateAssets,
+      // so no nuspec names them.
       description: "A runtime package of the Spiderly.* projects gets no patch or minor pull request.",
       matchFileNames: ["Directory.Packages.props"],
       matchPackageNames: [
