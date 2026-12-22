@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using Spiderly.Shared.Exceptions;
 using Spiderly.Shared.Helpers;
 using Spiderly.Shared.Localization;
@@ -28,7 +29,7 @@ namespace Spiderly.Shared.Tests
             {
                 File.WriteAllText(Path.Combine(folder, "sr-Latn-RS.json"), json);
                 CultureInfo.CurrentCulture = new CultureInfo("sr-Latn-RS");
-                return act(new JsonStringLocalizer(folder));
+                return act(new JsonStringLocalizer(folder, NullLogger<JsonStringLocalizer>.Instance));
             }
             finally
             {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Extensions.Logging;
 using Spiderly.Shared.Localization;
 
 namespace Spiderly.Shared.Tests
@@ -9,7 +10,9 @@ namespace Spiderly.Shared.Tests
     /// </summary>
     public class JsonStringLocalizerTests
     {
-        private static string Translate(string json, string key, params object[] arguments)
+        private readonly RecordingLoggerProvider _logs = new();
+
+        private string Translate(string json, string key, params object[] arguments)
         {
             string folder = Directory.CreateTempSubdirectory("spiderly-translations-").FullName;
             CultureInfo culture = CultureInfo.CurrentCulture;
@@ -17,7 +20,8 @@ namespace Spiderly.Shared.Tests
             {
                 File.WriteAllText(Path.Combine(folder, "sr-Latn-RS.json"), json);
                 CultureInfo.CurrentCulture = new CultureInfo("sr-Latn-RS");
-                JsonStringLocalizer localizer = new(folder);
+                using ILoggerFactory loggerFactory = LoggerFactory.Create(logging => logging.AddProvider(_logs));
+                JsonStringLocalizer localizer = new(folder, loggerFactory.CreateLogger<JsonStringLocalizer>());
                 return localizer[key, arguments].Value;
             }
             finally
@@ -36,11 +40,22 @@ namespace Spiderly.Shared.Tests
         }
 
         [Fact]
+        public void A_translation_with_a_stray_brace_logs_one_warning_that_names_its_key()
+        {
+            Translate("""{ "ValueNotValid": "Vrednost {0 nije dobra" }""", "ValueNotValid", 42);
+
+            (LogLevel Level, string Category, string Message) entry = Assert.Single(_logs.Entries);
+            Assert.Equal(LogLevel.Warning, entry.Level);
+            Assert.Contains("ValueNotValid", entry.Message);
+        }
+
+        [Fact]
         public void A_correct_translation_answers_with_its_arguments_filled()
         {
             string text = Translate("""{ "ValueNotValid": "Vrednost {0} nije dobra" }""", "ValueNotValid", 42);
 
             Assert.Equal("Vrednost 42 nije dobra", text);
+            Assert.Empty(_logs.Entries);
         }
     }
 }
