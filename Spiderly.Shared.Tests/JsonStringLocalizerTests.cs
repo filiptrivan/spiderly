@@ -1,12 +1,10 @@
-using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Spiderly.Shared.Localization;
 
 namespace Spiderly.Shared.Tests
 {
     /// <summary>
-    /// Pins how <see cref="JsonStringLocalizer"/> fills a translation's arguments: a translation with a stray
-    /// brace answers as it is written, never a format error the caller sees as a 500.
+    /// Pins how <see cref="JsonStringLocalizer"/> fills a translation's arguments.
     /// </summary>
     public class JsonStringLocalizerTests
     {
@@ -14,21 +12,8 @@ namespace Spiderly.Shared.Tests
 
         private string Translate(string json, string key, params object[] arguments)
         {
-            string folder = Directory.CreateTempSubdirectory("spiderly-translations-").FullName;
-            CultureInfo culture = CultureInfo.CurrentCulture;
-            try
-            {
-                File.WriteAllText(Path.Combine(folder, "sr-Latn-RS.json"), json);
-                CultureInfo.CurrentCulture = new CultureInfo("sr-Latn-RS");
-                using ILoggerFactory loggerFactory = LoggerFactory.Create(logging => logging.AddProvider(_logs));
-                JsonStringLocalizer localizer = new(folder, loggerFactory.CreateLogger<JsonStringLocalizer>());
-                return localizer[key, arguments].Value;
-            }
-            finally
-            {
-                CultureInfo.CurrentCulture = culture;
-                Directory.Delete(folder, recursive: true);
-            }
+            using ILoggerFactory loggerFactory = LoggerFactory.Create(logging => logging.AddProvider(_logs));
+            return TranslationsFolder.With(json, loggerFactory.CreateLogger<JsonStringLocalizer>(), localizer => localizer[key, arguments].Value);
         }
 
         [Fact]
