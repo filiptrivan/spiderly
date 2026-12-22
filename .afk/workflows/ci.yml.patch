@@ -1,0 +1,33 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 2bc70418..ecafbdf3 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -13,6 +13,12 @@ concurrency:
+ 
+ env:
+   DOTNET_VERSION: "10.0.x"
++  # "true" on a run whose commit the Merge queue checks already: a push to main, which only the queue
++  # makes, or a pull request of the repo's owner, a member or a collaborator, which the queue lands.
++  # Such a run skips the steps that repeat the queue's Pre-push checks (".NET tests", "Angular
++  # tests"), and an outside author's pull request runs them (umbrella ADR 0320 decision 7). The other
++  # steps and jobs check what no Pre-push check does, so they run on every event.
++  QUEUE_CHECKED: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)) }}
+   TEST_APP_NAME: "TestApp"
+   SPIDERLY_CI_VERSION: "0.0.0-ci"
+ 
+@@ -39,6 +45,7 @@ jobs:
+         run: dotnet restore --locked-mode
+ 
+       - name: Run tests
++        if: env.QUEUE_CHECKED != 'true'
+         run: dotnet test -c Release --no-restore --verbosity normal
+ 
+       - name: Setup Node.js
+@@ -121,6 +128,7 @@ jobs:
+       # ChromeHeadlessNoSandbox launcher defined in projects/spiderly/karma.conf.js
+       # (the runner has no usable Chrome sandbox).
+       - name: Run Angular library unit tests
++        if: env.QUEUE_CHECKED != 'true'
+         run: cd Angular && npx ng test spiderly --watch=false --browsers=ChromeHeadlessNoSandbox
+ 
+   workflow-policy:
