@@ -1,6 +1,6 @@
 {
   "name": "spiderly",
-  "version": "20.1.0",
+  "version": "0.0.0-development",
   "author": "Filip Trivan",
   "license": "MIT",
   "description": "Spiderly Angular Library to use in combination with Spiderly.",

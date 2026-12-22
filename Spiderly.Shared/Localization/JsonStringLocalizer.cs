@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Spiderly.Shared.Localization
 {
@@ -8,6 +10,8 @@ namespace Spiderly.Shared.Localization
     /// JSON file-based <see cref="IStringLocalizer"/> implementation.
     /// Loads flat key-value JSON files named <c>{culture}.json</c> from the
     /// <c>Translations</c> directory under <see cref="AppContext.BaseDirectory"/>.
+    /// A translation whose braces <see cref="string.Format(IFormatProvider, string, object[])"/> cannot read
+    /// answers as it is written, with its arguments not filled, and logs a warning that names its key.
     /// <example>
     /// <code>
     /// spiderly.UseTranslations();
@@ -17,9 +21,21 @@ namespace Spiderly.Shared.Localization
     public class JsonStringLocalizer : IStringLocalizer
     {
         private readonly Dictionary<string, Dictionary<string, string>> _translations = new();
+        private readonly ILogger<JsonStringLocalizer> _logger;
 
+        /// <summary>
+        /// Loads the translation files and logs nothing. Dependency injection uses the constructor that takes a logger.
+        /// </summary>
         public JsonStringLocalizer()
-            : this(Path.Combine(AppContext.BaseDirectory, "Translations"))
+            : this(NullLogger<JsonStringLocalizer>.Instance)
+        {
+        }
+
+        /// <summary>
+        /// Loads the translation files, and logs a warning for each translation it cannot fill.
+        /// </summary>
+        public JsonStringLocalizer(ILogger<JsonStringLocalizer> logger)
+            : this(Path.Combine(AppContext.BaseDirectory, "Translations"), logger)
         {
         }
 
@@ -27,8 +43,10 @@ namespace Spiderly.Shared.Localization
         /// Loads the <c>{culture}.json</c> files of <paramref name="translationsPath"/>. Tests use it to read
         /// a folder of their own.
         /// </summary>
-        internal JsonStringLocalizer(string translationsPath)
+        internal JsonStringLocalizer(string translationsPath, ILogger<JsonStringLocalizer> logger)
         {
+            _logger = logger;
+
             if (!Directory.Exists(translationsPath))
                 return;
 
@@ -66,7 +84,7 @@ namespace Spiderly.Shared.Localization
             {
                 string? value = GetTranslation(name);
                 return value != null
-                    ? new LocalizedString(name, string.Format(value, arguments))
+                    ? new LocalizedString(name, FormatOrAsWritten(name, value, arguments))
                     : new LocalizedString(name, string.Format(name, arguments), resourceNotFound: true);
             }
         }
@@ -81,6 +99,20 @@ namespace Spiderly.Shared.Localization
                 {
                     yield return new LocalizedString(kvp.Key, kvp.Value);
                 }
+            }
+        }
+
+        private string FormatOrAsWritten(string key, string translation, object[] arguments)
+        {
+            try
+            {
+                return string.Format(translation, arguments);
+            }
+            catch (FormatException ex)
+            {
+                _logger.LogWarning(ex, "The translation of {Key} in culture {Culture} has braces string.Format cannot read. It answers with its arguments not filled.",
+                    key, CultureInfo.CurrentCulture.Name);
+                return translation;
             }
         }
 

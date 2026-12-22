@@ -7,7 +7,7 @@ namespace Spiderly.Shared.ExternalAuth
 {
     /// <summary>
     /// Validates <see cref="ExternalProviderOptions"/> at host startup. Wired via
-    /// <c>AddOptions&lt;ExternalProviderOptions&gt;().ValidateOnStart()</c> in <c>StartupExtensions</c>, so a
+    /// <c>AddOptions&lt;ExternalProviderOptions&gt;().ValidateOnStart()</c> in <c>SpiderlyOptionsRegistration</c>, so a
     /// misconfigured provider fails the boot with <b>every</b> problem aggregated — instead of throwing later
     /// from <see cref="ExternalAuthProviderRegistry"/>'s constructor at first resolution, which (for a lazy DI
     /// singleton) can be an unrelated background job at 3 AM rather than a login or startup. This validator owns

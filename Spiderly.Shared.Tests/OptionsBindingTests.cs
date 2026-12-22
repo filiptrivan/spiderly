@@ -10,7 +10,7 @@ namespace Spiderly.Shared.Tests
     /// documented config shape and the options class binds <em>silently</em> and only fails at runtime — exactly
     /// how a string-typed <c>EmailSender</c> (vs the <c>{ Email, Name }</c> object the code expects) shipped
     /// undetected and surfaced as Brevo "sender is missing". These tests pin the shapes so such drift fails CI,
-    /// and the matching <c>ValidateOnStart</c> guards (StartupExtensions) turn a missed value into a boot failure.
+    /// and the matching <c>ValidateOnStart</c> guards (SpiderlyOptionsRegistration) turn a missed value into a boot failure.
     /// </summary>
     public class OptionsBindingTests
     {
@@ -85,7 +85,7 @@ namespace Spiderly.Shared.Tests
         public void EmailSender_as_a_string_yields_no_usable_sender()
         {
             // Regression for the silent string→object drift: a scalar EmailSender binds to an empty object
-            // (Email == null), which later fails the send with Brevo "sender is missing". The StartupExtensions
+            // (Email == null), which later fails the send with Brevo "sender is missing". The SpiderlyOptionsRegistration
             // ValidateOnStart guard turns this into a boot-time failure; this documents the binding behaviour.
             EmailOptions options = Section(new()
             {
