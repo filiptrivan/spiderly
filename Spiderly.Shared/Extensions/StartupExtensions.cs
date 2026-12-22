@@ -156,6 +156,12 @@ namespace Spiderly.Shared.Extensions
                 services.SpiderlyAddOutbox(builder.OutboxEntityType!); // Set by AddOutbox<TOutbox>(), which sets OutboxEnabled
             }
 
+            if (builder.MediaStoreEnabled)
+            {
+                // Both types are set by AddMediaStore<TUploadRecord, TAddressHolders>(), which sets MediaStoreEnabled.
+                services.SpiderlyAddMediaStore(builder.UploadRecordType!, builder.MediaAddressHoldersType!, builder.MediaStoreConfigure);
+            }
+
             if (builder.NotificationsEnabled)
             {
                 services.SpiderlyAddNotifications(builder);

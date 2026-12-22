@@ -51,6 +51,35 @@ namespace Spiderly.Shared.Services
             return newFileName;
         }
 
+        /// <inheritdoc/>
+        public async Task<string> PutAsync(string key, Stream content)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+            await _s3Client.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = _bucketName,
+                Key = key,
+                InputStream = content,
+                DisablePayloadSigning = true,
+            });
+
+            return key;
+        }
+
+        /// <inheritdoc/>
+        public string AddressOf(string key) => key;
+
+        /// <inheritdoc/>
+        public Task<bool> ExistsAsync(string key) => _s3Client.ObjectExistsAsync(_bucketName, key);
+
+        /// <inheritdoc/>
+        public async Task DeleteAsync(string address)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(address);
+            await _s3Client.DeleteObjectAsync(_bucketName, address);
+        }
+
         /// <summary>
         /// Signs a URL that lets a browser PUT one file straight to the bucket, valid for
         /// <see cref="UploadUrlLifetime"/>. The URL signs the content type and the exact size.

@@ -66,6 +66,41 @@ namespace Spiderly.Shared.Services
             return BuildUrl(newFileName);
         }
 
+        /// <inheritdoc/>
+        public async Task<string> PutAsync(string key, Stream content)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+            FileExtensionContentTypeProvider provider = new();
+            if (!provider.TryGetContentType(key, out string? contentType))
+                contentType = "application/octet-stream";
+
+            await _s3Client.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = _bucketName,
+                Key = key,
+                InputStream = content,
+                ContentType = contentType,
+                DisablePayloadSigning = true, // R2 refuses a signed payload
+                Headers = { CacheControl = "public, max-age=31536000, immutable" },
+            });
+
+            return BuildUrl(key);
+        }
+
+        /// <inheritdoc/>
+        public string AddressOf(string key) => BuildUrl(key);
+
+        /// <inheritdoc/>
+        public Task<bool> ExistsAsync(string key) => _s3Client.ObjectExistsAsync(_bucketName, key);
+
+        /// <inheritdoc/>
+        public async Task DeleteAsync(string address)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(address);
+            await _s3Client.DeleteObjectAsync(_bucketName, ExtractS3KeyFromUrl(address));
+        }
+
         public async Task DeleteNonActiveBlobs(
             string? url,
             string keyPrefix,
