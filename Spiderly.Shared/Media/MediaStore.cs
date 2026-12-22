@@ -22,9 +22,6 @@ namespace Spiderly.Shared.Media
     public sealed class MediaStore<TUploadRecord> : IMediaStore
         where TUploadRecord : class, IUploadRecord, new()
     {
-        /// <summary>The hex characters of the SHA-256 in a key: 64 bits, so two different files share a key about once in 2^32 files of one prefix and name.</summary>
-        internal const int KeyHashLength = 16;
-
         private readonly IServiceProvider _services;
         private readonly IServiceScopeFactory _scopes;
         private readonly MediaStoreOptions _options;
@@ -74,13 +71,10 @@ namespace Spiderly.Shared.Media
             // Again after the rule, since a conversion can make a file larger.
             RefuseOverLimits(stored);
 
-            string extension = MediaFormats.ExtensionOf(mediaType)
-                ?? throw Refusal(_localizer.TranslateOrFallback("UploadFormatUnknown", "The file's format is unknown."));
+            string extension = MediaFormats.ExtensionOf(mediaType) ?? throw UnknownFormat();
 
             string hash = Convert.ToHexStringLower(SHA256.HashData(stored));
-            string? slug = BlobKeyConventions.SlugifyDescriptiveName(name, _blobKeyOptions);
-            string fileSegment = slug == null ? hash[..KeyHashLength] : $"{slug}-{hash[..KeyHashLength]}";
-            string key = $"{column.KeyPrefix.TrimEnd('/')}/{fileSegment}.{extension}";
+            string key = BlobKeyConventions.BuildContentKey(column.KeyPrefix, name, hash, extension, _blobKeyOptions);
 
             IFileManager storage = (IFileManager)_services.GetRequiredService(column.Storage);
             string address = storage.AddressOf(key);
@@ -104,40 +98,75 @@ namespace Spiderly.Shared.Media
                 DateTime cutoff = now - wait;
                 IFileManager storage = (IFileManager)_services.GetRequiredService(storageType);
 
-                List<string> addresses = await context.DbSet<TUploadRecord>()
+                List<TUploadRecord> due = await context.DbSet<TUploadRecord>()
+                    .AsNoTracking()
                     .Where(record => record.Bucket == bucket && record.Status == UploadStatusCodes.Pending && record.UploadedAt < cutoff)
-                    .Select(record => record.Address)
                     .ToListAsync(cancellationToken);
 
-                int deleted = 0, held = 0;
-                foreach (string address in addresses)
+                int deleted = 0, held = 0, failed = 0;
+                foreach (TUploadRecord record in due)
                 {
-                    if (await holders.IsHeldAsync(address, cancellationToken))
+                    try
                     {
-                        await context.DbSet<TUploadRecord>()
-                            .Where(record => record.Address == address)
-                            .ExecuteUpdateAsync(set => set.SetProperty(record => record.Status, UploadStatusCodes.Used), cancellationToken);
-                        held++;
-                        continue;
+                        if (await holders.IsHeldAsync(record.Address, cancellationToken))
+                        {
+                            await MarkUsedAsync(context, record.Address, cancellationToken);
+                            held++;
+                        }
+                        else if (await DeletePendingAsync(context, storage, record, cancellationToken))
+                        {
+                            deleted++;
+                        }
                     }
-
-                    // The record goes first, and only while it is still pending: a save that marked it used since the
-                    // read above keeps its file.
-                    int claimed = await context.DbSet<TUploadRecord>()
-                        .Where(record => record.Address == address && record.Status == UploadStatusCodes.Pending)
-                        .ExecuteDeleteAsync(cancellationToken);
-                    if (claimed == 0)
-                        continue;
-
-                    await storage.DeleteAsync(address);
-                    deleted++;
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // One record's failure stops neither the night's other records nor the other buckets.
+                        _logger.LogError(ex, "Media sweep of {Bucket}: the pending upload {Address} failed; the next sweep tries it again.", bucket, record.Address);
+                        failed++;
+                    }
                 }
 
-                if (deleted + held > 0)
+                if (deleted + held + failed > 0)
                     _logger.LogInformation(
-                        "Media sweep of {Bucket}: deleted {Deleted} pending upload(s) older than {Wait}, marked {Held} held one(s) used.",
-                        bucket, deleted, wait, held);
+                        "Media sweep of {Bucket}: deleted {Deleted} pending upload(s) older than {Wait}, marked {Held} held one(s) used, {Failed} failed.",
+                        bucket, deleted, wait, held, failed);
             }
+        }
+
+        private static Task MarkUsedAsync(IApplicationDbContext context, string address, CancellationToken cancellationToken) =>
+            context.DbSet<TUploadRecord>()
+                .Where(record => record.Address == address)
+                .ExecuteUpdateAsync(set => set.SetProperty(record => record.Status, UploadStatusCodes.Used), cancellationToken);
+
+        /// <summary>
+        /// Deletes the record, and only while it is still pending, then the file: a save that marked the address used
+        /// since the sweep read it keeps its file. When the file's delete fails, the record is written back, so no
+        /// file is left without a record, which only a listing could find.
+        /// </summary>
+        /// <returns>Whether the record was still pending, and so the file was deleted.</returns>
+        private static async Task<bool> DeletePendingAsync(
+            IApplicationDbContext context, IFileManager storage, TUploadRecord record, CancellationToken cancellationToken)
+        {
+            string address = record.Address;
+            int claimed = await context.DbSet<TUploadRecord>()
+                .Where(pending => pending.Address == address && pending.Status == UploadStatusCodes.Pending)
+                .ExecuteDeleteAsync(cancellationToken);
+            if (claimed == 0)
+                return false;
+
+            try
+            {
+                await storage.DeleteAsync(address);
+            }
+            catch
+            {
+                context.DbSet<TUploadRecord>().Add(record);
+                await context.SaveChangesAsync(CancellationToken.None);
+                context.ChangeTracker.Clear();
+                throw;
+            }
+
+            return true;
         }
 
         private void RefuseOverLimits(byte[] bytes)
@@ -146,13 +175,23 @@ namespace Spiderly.Shared.Media
                 return; // The limits are a raster picture's: a video, a PDF or an SVG passes.
 
             if (_options.MaxImageBytes is long maxBytes && bytes.LongLength > maxBytes)
-                throw Refusal(_localizer.TranslateOrFallback("UploadImageBytesExceeded",
-                    "The picture is larger than {0} MB.", FormatMillions(maxBytes)));
+                throw Refusal(_localizer.TranslateOrFallback("FileSizeExceeded",
+                    "File size must not exceed {0} MB.", FormatMillions(maxBytes)));
 
             if (_options.MaxImagePixels is long maxPixels)
             {
-                ImageSize? size = SizeOf(bytes);
-                if (size is ImageSize { Width: var width, Height: var height } && (long)width * height > maxPixels)
+                ImageSize size;
+                try
+                {
+                    size = ImageReader.Identify(bytes).Size;
+                }
+                catch (ImageRefusedException ex)
+                {
+                    // A header the reader cannot read gives no pixel count, so the picture cannot pass the limit.
+                    throw Refusal(ex.Message);
+                }
+
+                if ((long)size.Width * size.Height > maxPixels)
                     throw Refusal(_localizer.TranslateOrFallback("UploadImagePixelsExceeded",
                         "The picture has more than {0} MP (megapixels).", FormatMillions(maxPixels)));
             }
@@ -163,8 +202,7 @@ namespace Spiderly.Shared.Media
         {
             if (_options.UploadRule == null)
             {
-                string mediaType = MediaFormats.DetectMediaType(bytes)
-                    ?? throw Refusal(_localizer.TranslateOrFallback("UploadFormatUnknown", "The file's format is unknown."));
+                string mediaType = MediaFormats.DetectMediaType(bytes) ?? throw UnknownFormat();
                 return (bytes, mediaType);
             }
 
@@ -241,6 +279,9 @@ namespace Spiderly.Shared.Media
 
         private static string FormatMillions(long value) =>
             (value / 1_000_000m).ToString("0.##", CultureInfo.InvariantCulture);
+
+        private SpiderlyValidationException UnknownFormat() =>
+            Refusal(_localizer.TranslateOrFallback("UploadFormatUnknown", "The file's format is unknown."));
 
         private static SpiderlyValidationException Refusal(string message) =>
             new(new Dictionary<string, string[]> { [Helper.UploadedFileFieldPointer] = [message] });

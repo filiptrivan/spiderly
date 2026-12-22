@@ -38,32 +38,9 @@ namespace Spiderly.Shared.Services
             string? newFileName = null
         )
         {
-            if (newFileName == null)
-            {
-                newFileName = BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
-            }
+            newFileName ??= BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
 
-            FileExtensionContentTypeProvider provider = new FileExtensionContentTypeProvider();
-            if (!provider.TryGetContentType(fileName, out string? contentType))
-            {
-                contentType = "application/octet-stream";
-            }
-
-            PutObjectRequest putRequest = new PutObjectRequest
-            {
-                BucketName = _bucketName,
-                Key = newFileName,
-                InputStream = content,
-                ContentType = contentType,
-                DisablePayloadSigning = true, // Essential fix for R2
-                Headers = {
-                    CacheControl = "public, max-age=31536000, immutable"
-                },
-            };
-
-            await _s3Client.PutObjectAsync(putRequest);
-
-            return BuildUrl(newFileName);
+            return await PutAsync(newFileName, content);
         }
 
         /// <inheritdoc/>
@@ -81,7 +58,7 @@ namespace Spiderly.Shared.Services
                 Key = key,
                 InputStream = content,
                 ContentType = contentType,
-                DisablePayloadSigning = true, // R2 refuses a signed payload
+                DisablePayloadSigning = true, // Essential fix for R2
                 Headers = { CacheControl = "public, max-age=31536000, immutable" },
             });
 

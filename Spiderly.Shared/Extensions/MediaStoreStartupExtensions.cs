@@ -16,10 +16,11 @@ namespace Spiderly.Shared.Extensions
         internal static void SpiderlyAddMediaStore(
             this IServiceCollection services, Type uploadRecordType, Type addressHoldersType, Action<MediaStoreOptions>? configure)
         {
-            services.AddScoped(typeof(IMediaStore), typeof(MediaStore<>).MakeGenericType(uploadRecordType));
+            // TryAdd, so an app that registers its own implementation first keeps it.
+            services.TryAddScoped(typeof(IMediaStore), typeof(MediaStore<>).MakeGenericType(uploadRecordType));
             services.TryAddScoped(typeof(IMediaAddressHolders), addressHoldersType);
-            services.AddScoped<MediaSweepJob>();
-            services.AddSingleton(new MediaStoreRegistration(uploadRecordType));
+            services.TryAddScoped<MediaSweepJob>();
+            services.TryAddSingleton(new MediaStoreRegistration(uploadRecordType));
 
             services.AddOptions<MediaStoreOptions>();
             if (configure != null)

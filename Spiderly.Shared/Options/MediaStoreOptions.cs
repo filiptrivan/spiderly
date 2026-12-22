@@ -6,7 +6,7 @@ namespace Spiderly.Shared
     /// <summary>
     /// The app's values for the media store (<see cref="IMediaStore"/>), set in
     /// <c>spiderly.AddMediaStore&lt;TUploadRecord, TAddressHolders&gt;(options =&gt; …)</c>. Spiderly holds no default for
-    /// any of them, as Rails Active Storage holds none: without a limit Put refuses no size, without a rule the bytes
+    /// any of them: without a limit Put refuses no size, without a rule the bytes
     /// stay as they are, and a bucket without a wait gets no sweep. A value the same for every app, such as the key's
     /// 16 hex, is Spiderly's and is not here.
     /// </summary>

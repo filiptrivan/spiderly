@@ -2,20 +2,11 @@ using System.Buffers.Binary;
 using System.Text.RegularExpressions;
 using Hangfire;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Localization;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
-using Microsoft.Extensions.Time.Testing;
-using Spiderly.Shared.Authorization;
 using Spiderly.Shared.Exceptions;
 using Spiderly.Shared.Extensions;
 using Spiderly.Shared.Helpers;
 using Spiderly.Shared.Interfaces;
-using Spiderly.Shared.Localization;
 using Spiderly.Shared.Media;
 using Spiderly.Shared.Services;
 
@@ -38,6 +29,7 @@ namespace Spiderly.Shared.Tests
             StoredMedia second = await harness.PutAsync(Png, "Cordless drill");
 
             Assert.Equal(first.Address, second.Address);
+            Assert.Equal(1, harness.Storage.Puts);
             Assert.Single(harness.Files());
             Assert.Single(await harness.RecordsAsync());
             Assert.Equal((6, 4), (first.Width, first.Height));
@@ -118,6 +110,58 @@ namespace Spiderly.Shared.Tests
         }
 
         [Fact]
+        public async Task With_a_pixel_limit_a_picture_whose_header_cannot_be_read_is_refused_before_the_rule_runs()
+        {
+            int ruleRuns = 0;
+            await using MediaStoreHarness harness = new(options =>
+            {
+                options.MaxImagePixels = 64_000_000;
+                options.UploadRule = (input, _) =>
+                {
+                    ruleRuns++;
+                    return Task.FromResult(UploadRuleResult.Store(input.Bytes, "image/bmp"));
+                };
+            });
+
+            await Assert.ThrowsAsync<SpiderlyValidationException>(() => harness.PutAsync("BM"u8.ToArray()));
+
+            Assert.Equal(0, ruleRuns);
+            Assert.Empty(harness.Files());
+        }
+
+        [Fact]
+        public async Task A_key_that_exists_without_a_record_is_not_put_again()
+        {
+            await using MediaStoreHarness harness = new();
+            StoredMedia first = await harness.PutAsync(Png);
+            await harness.DeleteRecordsAsync();
+
+            StoredMedia second = await harness.PutAsync(Png);
+
+            Assert.Equal(first.Address, second.Address);
+            Assert.Equal(1, harness.Storage.Puts);
+            Assert.Single(await harness.RecordsAsync());
+        }
+
+        [Fact]
+        public async Task A_failed_file_delete_keeps_its_record_and_the_sweep_goes_on_to_the_next_bucket()
+        {
+            await using MediaStoreHarness harness = new(options => options
+                .SetWait<RecordingStorage>(TimeSpan.FromDays(30))
+                .SetWait<DiskStorageService>(TimeSpan.FromDays(30)));
+            StoredMedia failing = await harness.PutAsync(Png);
+            StoredMedia other = await harness.PutAsync(Png, "other", typeof(DiskStorageService));
+            harness.Storage.DeleteFailure = new IOException("storage is down");
+            harness.Clock.Advance(TimeSpan.FromDays(31));
+
+            await harness.SweepAsync();
+
+            Assert.True(harness.Exists(failing.Address));
+            Assert.Equal(UploadStatusCodes.Pending, Assert.Single(await harness.RecordsAsync()).Status);
+            Assert.False(harness.Exists(other.Address));
+        }
+
+        [Fact]
         public async Task With_no_limit_set_a_picture_over_64_MP_is_stored()
         {
             await using MediaStoreHarness harness = new();
@@ -191,7 +235,7 @@ namespace Spiderly.Shared.Tests
         }
 
         [Fact]
-        public void NegativeControl_an_app_that_registers_an_upload_record_gets_the_sweep_job_and_the_container_knows_it()
+        public void An_app_that_registers_an_upload_record_gets_the_sweep_job_and_the_container_knows_it()
         {
             RecordingRecurringJobManager recurring = new();
             ServiceCollection services = new();
@@ -225,150 +269,5 @@ namespace Spiderly.Shared.Tests
             BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(22), height);
             return bmp;
         }
-    }
-
-    /// <summary>
-    /// The media store over a SQLite file and a disk storage in a temporary folder, with a clock the test moves.
-    /// </summary>
-    internal sealed class MediaStoreHarness : IAsyncDisposable
-    {
-        private readonly string _database = Path.Combine(Path.GetTempPath(), $"spiderly-media-{Guid.NewGuid():N}.db");
-        private readonly string _root = Path.Combine(Path.GetTempPath(), $"spiderly-media-{Guid.NewGuid():N}");
-        private readonly ServiceProvider _services;
-
-        public MediaStoreHarness(Action<MediaStoreOptions>? configure = null)
-        {
-            string connectionString = new SqliteConnectionStringBuilder { DataSource = _database, Pooling = false }.ToString();
-            MediaStoreOptions options = new();
-            configure?.Invoke(options);
-
-            Storage = new RecordingStorage(new DiskStorageService(_root, NullLogger<DiskStorageService>.Instance));
-
-            ServiceCollection services = new();
-            services.AddLogging();
-            services.AddSingleton<TimeProvider>(Clock);
-            services.AddSingleton(Options.Create(options));
-            services.AddSingleton<IStringLocalizer, PassthroughStringLocalizer>();
-            services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
-            services.AddSingleton<ISpiderlyPrincipalAccessor, SpiderlyPrincipalAccessor>();
-            services.AddSingleton(Storage);
-            services.AddSingleton(new DiskStorageService(_root, NullLogger<DiskStorageService>.Instance)); // a second bucket
-            services.AddSingleton<IMediaAddressHolders>(Holders);
-            services.AddScoped<IMediaStore, MediaStore<TestUploadRecord>>();
-            services.AddDbContext<IApplicationDbContext, MediaDbContext>(o => o.UseSqlite(connectionString));
-            _services = services.BuildServiceProvider();
-
-            using IServiceScope scope = _services.CreateScope();
-            ((DbContext)scope.ServiceProvider.GetRequiredService<IApplicationDbContext>()).Database.EnsureCreated();
-        }
-
-        public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 22, 3, 0, 0, TimeSpan.Zero));
-
-        public RecordingStorage Storage { get; }
-
-        public HeldAddresses Holders { get; } = new();
-
-        public async Task<StoredMedia> PutAsync(byte[] bytes, string? name = null)
-        {
-            using IServiceScope scope = _services.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<IMediaStore>()
-                .PutAsync(bytes, new MediaColumn("Tool/Picture", typeof(RecordingStorage), ["image/*"]), name);
-        }
-
-        public async Task SweepAsync()
-        {
-            using IServiceScope scope = _services.CreateScope();
-            await scope.ServiceProvider.GetRequiredService<IMediaStore>().SweepAsync();
-        }
-
-        public async Task<List<TestUploadRecord>> RecordsAsync()
-        {
-            using IServiceScope scope = _services.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<IApplicationDbContext>().DbSet<TestUploadRecord>().AsNoTracking().ToListAsync();
-        }
-
-        public string[] Files() =>
-            Directory.Exists(_root) ? Directory.GetFiles(_root, "*", SearchOption.AllDirectories) : [];
-
-        public byte[] Read(string address) => File.ReadAllBytes(Path.Combine(_root, address));
-
-        public bool Exists(string address) => File.Exists(Path.Combine(_root, address));
-
-        public async ValueTask DisposeAsync()
-        {
-            await _services.DisposeAsync();
-            File.Delete(_database);
-            if (Directory.Exists(_root))
-                Directory.Delete(_root, recursive: true);
-        }
-    }
-
-    internal sealed class TestUploadRecord : IUploadRecord
-    {
-        public long Id { get; set; }
-        public string Address { get; set; } = "";
-        public string Hash { get; set; } = "";
-        public string Bucket { get; set; } = "";
-        public long? UploadedBy { get; set; }
-        public DateTime UploadedAt { get; set; }
-        public UploadStatusCodes Status { get; set; }
-    }
-
-    internal sealed class MediaDbContext : DbContext, IApplicationDbContext
-    {
-        public MediaDbContext(DbContextOptions<MediaDbContext> options) : base(options) { }
-
-        public DbSet<TEntity> DbSet<TEntity>() where TEntity : class => Set<TEntity>();
-
-        protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-            modelBuilder.Entity<TestUploadRecord>().HasIndex(record => record.Address).IsUnique();
-    }
-
-    /// <summary>The holders function of a test: an address is held when the test adds it.</summary>
-    internal sealed class HeldAddresses : IMediaAddressHolders
-    {
-        public HashSet<string> Held { get; } = new();
-
-        public Task<bool> IsHeldAsync(string address, CancellationToken cancellationToken) => Task.FromResult(Held.Contains(address));
-    }
-
-    /// <summary>The storage test double: the disk storage, with each delete and each listing call counted.</summary>
-    internal sealed class RecordingStorage(DiskStorageService disk) : IFileManager
-    {
-        public int ListCalls { get; private set; }
-
-        public List<string> Deleted { get; } = new();
-
-        public Task<string> PutAsync(string key, Stream content) => disk.PutAsync(key, content);
-
-        public string AddressOf(string key) => disk.AddressOf(key);
-
-        public Task<bool> ExistsAsync(string key) => disk.ExistsAsync(key);
-
-        public Task DeleteAsync(string address)
-        {
-            Deleted.Add(address);
-            return disk.DeleteAsync(address);
-        }
-
-        public Task<string> UploadFileAsync(string fileName, string keyPrefix, string objectId, Stream content, string? descriptiveName = null, string? newFileName = null) =>
-            disk.UploadFileAsync(fileName, keyPrefix, objectId, content, descriptiveName, newFileName);
-
-        public Task DeleteNonActiveBlobs(string? activeBlobName, string keyPrefix, string objectId)
-        {
-            ListCalls++;
-            return disk.DeleteNonActiveBlobs(activeBlobName, keyPrefix, objectId);
-        }
-
-        public Task DeleteNonActiveEditorImages(List<string> activeImageUrls, string keyPrefix, string objectId)
-        {
-            ListCalls++;
-            return Task.CompletedTask;
-        }
-
-        public Task<string?> GetFileDataAsync(string key) => disk.GetFileDataAsync(key);
-
-        public Task<string> MoveBlobToEntityPathAsync(string currentKeyOrUrl, string keyPrefix, string objectId, Func<Task<string>>? resolveDescriptiveName = null) =>
-            disk.MoveBlobToEntityPathAsync(currentKeyOrUrl, keyPrefix, objectId, resolveDescriptiveName);
     }
 }

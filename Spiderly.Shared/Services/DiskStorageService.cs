@@ -44,23 +44,9 @@ namespace Spiderly.Shared.Services
         )
         {
 
-            if (newFileName == null)
-            {
-                newFileName = BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
-            }
+            newFileName ??= BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
 
-            string fullPath = Path.Combine(_rootPath, newFileName.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-
-            using FileStream fileStream = new FileStream(
-                fullPath,
-                FileMode.CreateNew,
-                FileAccess.Write,
-                FileShare.None
-            );
-            await content.CopyToAsync(fileStream).ConfigureAwait(false);
-
-            return newFileName;
+            return await PutAsync(newFileName, content);
         }
 
         /// <inheritdoc/>

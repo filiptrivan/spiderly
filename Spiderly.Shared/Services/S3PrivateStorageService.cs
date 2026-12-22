@@ -33,22 +33,9 @@ namespace Spiderly.Shared.Services
             string? newFileName = null
         )
         {
-            if (newFileName == null)
-            {
-                newFileName = BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
-            }
+            newFileName ??= BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
 
-            var putRequest = new PutObjectRequest
-            {
-                BucketName = _bucketName,
-                Key = newFileName,
-                InputStream = content,
-                DisablePayloadSigning = true,
-            };
-
-            await _s3Client.PutObjectAsync(putRequest);
-
-            return newFileName;
+            return await PutAsync(newFileName, content);
         }
 
         /// <inheritdoc/>
