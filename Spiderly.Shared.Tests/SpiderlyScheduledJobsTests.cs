@@ -6,6 +6,7 @@ using Spiderly.Shared.Attributes;
 using Spiderly.Shared.Enums;
 using Spiderly.Shared.Extensions;
 using Spiderly.Shared.Interfaces;
+using Spiderly.Shared.Media;
 using Spiderly.Shared.Notifications;
 using Spiderly.Shared.Outbox;
 
@@ -30,6 +31,7 @@ namespace Spiderly.Shared.Tests
                     typeof(OutboxDispatcherJob<TestOutboxMessage>),
                     typeof(OutboxRetentionJob<TestOutboxMessage>),
                     typeof(OutboxHealthJob<TestOutboxMessage>),
+                    typeof(MediaSweepJob),
                     typeof(NotificationDeliveryJob),
                 },
                 jobs.Scheduled);
@@ -58,12 +60,14 @@ namespace Spiderly.Shared.Tests
             ServiceCollection services = new();
             SpiderlyTestApp.AddSpiderly(services, spiderly => spiderly
                 .AddOutbox<TestOutboxMessage>()
+                .AddMediaStore<TestUploadRecord, HeldAddresses>()
                 .AddNotifications(routes => routes.Route<TestNotification>().To(StubChannel.ChannelCode)));
             services.AddSingleton<IRecurringJobManager>(recurring);
             afterAddSpiderly(services);
             using ServiceProvider provider = services.BuildServiceProvider();
 
             new ApplicationBuilder(provider).SpiderlyUseOutboxRecurringJob<TestOutboxMessage>();
+            new ApplicationBuilder(provider).SpiderlyUseMediaSweepRecurringJob();
             new Notifier(new StubRouter(), enqueued, Array.Empty<IOutbox>()).NotifyAdmins(new TestNotification());
 
             Type[] scheduled = recurring.Added.Select(a => a.Job.Type)

@@ -44,23 +44,50 @@ namespace Spiderly.Shared.Services
         )
         {
 
-            if (newFileName == null)
-            {
-                newFileName = BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
-            }
+            newFileName ??= BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
 
-            string fullPath = Path.Combine(_rootPath, newFileName.Replace('/', Path.DirectorySeparatorChar));
+            return await PutAsync(newFileName, content);
+        }
+
+        /// <inheritdoc/>
+        public async Task<string> PutAsync(string key, Stream content)
+        {
+            string fullPath = FullPathOf(key);
             Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
 
-            using FileStream fileStream = new FileStream(
-                fullPath,
-                FileMode.CreateNew,
-                FileAccess.Write,
-                FileShare.None
-            );
+            using FileStream fileStream = new(fullPath, FileMode.Create, FileAccess.Write, FileShare.None);
             await content.CopyToAsync(fileStream).ConfigureAwait(false);
 
-            return newFileName;
+            return key;
+        }
+
+        /// <inheritdoc/>
+        public string AddressOf(string key) => key;
+
+        /// <inheritdoc/>
+        public Task<bool> ExistsAsync(string key) => Task.FromResult(File.Exists(FullPathOf(key)));
+
+        /// <inheritdoc/>
+        public Task DeleteAsync(string address)
+        {
+            File.Delete(FullPathOf(address)); // A missing file is no error for File.Delete.
+            return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// The file's path under the root. A key that leaves the root (<c>..</c>, a rooted path) is refused, since a
+        /// plain put's key comes from its caller.
+        /// </summary>
+        private string FullPathOf(string key)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+            string root = Path.GetFullPath(_rootPath);
+            string fullPath = Path.GetFullPath(Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar)));
+            if (!fullPath.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                throw new ArgumentException($"The key '{key}' leaves the storage root.", nameof(key));
+
+            return fullPath;
         }
 
         /// <summary>

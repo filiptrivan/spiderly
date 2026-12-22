@@ -24,6 +24,8 @@ env:
 jobs:
   release:
     name: Release
+    # Its secrets live in the `base` Environment, whose branch rule allows only main.
+    environment: base
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

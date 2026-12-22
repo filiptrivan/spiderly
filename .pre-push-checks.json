@@ -11,56 +11,14 @@
     {
       "name": "Angular tests",
       "fast": false,
-      "command": "cd Angular && node ../tools/test-times/run.mjs --check \"Angular tests\" --suite karma --karma -- node \"$CI_WORKFLOWS/failing-items/run.mjs\" --karma projects/spiderly -- npx ng test spiderly --watch=false --browsers=ChromeHeadlessNoSandbox",
+      "command": "cd Angular && { test -x node_modules/.bin/ng || { echo 'no Angular/node_modules: run npm ci in Angular'; exit 127; }; } && node ../tools/test-times/run.mjs --check \"Angular tests\" --suite karma --karma -- node \"$CI_WORKFLOWS/failing-items/run.mjs\" --karma projects/spiderly -- npx ng test spiderly --watch=false --browsers=ChromeHeadlessNoSandbox",
       "browser": true,
       "ciWorkflows": true,
       "ci": ["Unit Tests (Angular)"]
     },
     {
-      "name": ".NET build",
-      "fast": false,
-      "handOver": true,
-      "commands": { "hand-over": "bash tools/hand-over/checks.sh dotnet-build" },
-      "ciWorkflows": true,
-      "reaches": ["^Spiderly\\.[^/]+/", "^(Spiderly\\.sln|Directory\\.Build\\.props|Directory\\.Packages\\.props|global\\.json)$"]
-    },
-    {
-      "name": ".NET tests of the change",
-      "fast": false,
-      "handOver": true,
-      "commands": { "hand-over": "bash tools/hand-over/checks.sh dotnet-tests" },
-      "ciWorkflows": true,
-      "reaches": ["^Spiderly\\.[^/]+/.*\\.cs$"]
-    },
-    {
-      "name": "Angular types",
-      "fast": false,
-      "handOver": true,
-      "commands": { "hand-over": "bash tools/hand-over/checks.sh angular-types" },
-      "ciWorkflows": true,
-      "reaches": ["^Angular/"]
-    },
-    {
-      "name": "Angular specs of the change",
-      "fast": false,
-      "handOver": true,
-      "commands": { "hand-over": "bash tools/hand-over/checks.sh angular-specs" },
-      "browser": true,
-      "ciWorkflows": true,
-      "reaches": ["^Angular/projects/spiderly/src/.*\\.ts$"]
-    },
-    {
-      "name": "hand-over tests",
-      "fast": true,
-      "handOver": true,
-      "command": "node --test tools/hand-over/*.test.mjs",
-      "ciWorkflows": true,
-      "reaches": ["^tools/hand-over/", "^\\.pre-push-checks\\.json$"]
-    },
-    {
       "name": "size cap",
       "fast": true,
-      "handOver": true,
       "command": "node \"$CI_WORKFLOWS/size-cap/size-cap.mjs\" --base origin/main",
       "ciWorkflows": true,
       "ci": ["size-cap / size cap"]

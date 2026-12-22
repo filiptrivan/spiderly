@@ -64,6 +64,11 @@ namespace Spiderly.Shared.Extensions
         internal bool OutboxEnabled { get; private set; }
         internal Type? OutboxEntityType { get; private set; }
 
+        internal bool MediaStoreEnabled { get; private set; }
+        internal Type? UploadRecordType { get; private set; }
+        internal Type? MediaAddressHoldersType { get; private set; }
+        internal Action<MediaStoreOptions>? MediaStoreConfigure { get; private set; }
+
         internal bool NotificationsEnabled { get; private set; }
         internal NotificationRoutingBuilder? NotificationRouting { get; private set; }
 
@@ -220,6 +225,36 @@ namespace Spiderly.Shared.Extensions
         {
             OutboxEnabled = true;
             OutboxEntityType = typeof(TOutbox);
+            return this;
+        }
+
+        /// <summary>
+        /// Enables the media store (<see cref="IMediaStore"/>) over the app's Upload record entity
+        /// <typeparamref name="TUploadRecord"/> (a <c>[SpiderlyEntity]</c> implementing <see cref="IUploadRecord"/>) and its
+        /// holders function <typeparamref name="TAddressHolders"/>, which every delete asks first. The two come in one
+        /// call, since a sweep without a holders function could delete a file a page shows. <paramref name="configure"/>
+        /// sets the app's values (<see cref="MediaStoreOptions"/>): the Upload rule, the size limits and each bucket's
+        /// wait. Spiderly holds no default for them. Schedule the nightly sweep in the Configure phase with
+        /// <c>app.SpiderlyUseMediaSweepRecurringJob()</c>.
+        /// <example>
+        /// <code>
+        /// spiderly.AddMediaStore&lt;UploadRecord, AddressHolders&gt;(media =&gt;
+        /// {
+        ///     media.MaxImagePixels = 64_000_000;
+        ///     media.MaxImageBytes = 16_000_000;
+        ///     media.SetWait&lt;S3PublicStorageService&gt;(TimeSpan.FromDays(30));
+        /// });
+        /// </code>
+        /// </example>
+        /// </summary>
+        public SpiderlyBuilder AddMediaStore<TUploadRecord, TAddressHolders>(Action<MediaStoreOptions>? configure = null)
+            where TUploadRecord : class, IUploadRecord, new()
+            where TAddressHolders : class, IMediaAddressHolders
+        {
+            MediaStoreEnabled = true;
+            UploadRecordType = typeof(TUploadRecord);
+            MediaAddressHoldersType = typeof(TAddressHolders);
+            MediaStoreConfigure = configure;
             return this;
         }
 
