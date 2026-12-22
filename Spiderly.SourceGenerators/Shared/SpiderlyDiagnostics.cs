@@ -399,15 +399,14 @@ namespace Spiderly.SourceGenerators.Shared
             isEnabledByDefault: true);
 
         /// <summary>
-        /// A column whose <c>[AcceptedFileTypes]</c> names a raster picture format that Spiderly's image
-        /// reader cannot read, such as HEIC or BMP. Each upload of that format would be refused at run
-        /// time. Raised by <see cref="UnreadablePictureFormatValidator"/>, hosted by
-        /// <see cref="EntityValidationGenerator"/>.
+        /// A column whose <c>[AcceptedFileTypes]</c> names a raster image format that Spiderly's image
+        /// reader cannot read, such as HEIC or BMP. Each upload of that format fails at run time. Raised
+        /// by <see cref="UnreadableImageFormatValidator"/>, hosted by <see cref="EntityValidationGenerator"/>.
         /// </summary>
-        public static readonly DiagnosticDescriptor UnreadablePictureFormat = new(
+        public static readonly DiagnosticDescriptor UnreadableImageFormat = new(
             id: "SPIDERLY034",
-            title: "[AcceptedFileTypes] names a picture format the image reader cannot read",
-            messageFormat: "[AcceptedFileTypes] on '{0}.{1}' names '{2}', a picture format Spiderly's image reader cannot read, so each upload of it would be refused. The reader reads JPEG, PNG, WebP, GIF, AVIF and TIFF. Remove '{2}'.",
+            title: "[AcceptedFileTypes] names an image format the image reader cannot read",
+            messageFormat: "[AcceptedFileTypes] on '{0}.{1}' names '{2}', an image format that Spiderly's image reader cannot read. Each upload of it fails. The reader reads JPEG, PNG, WebP, GIF, AVIF and TIFF. Remove '{2}'.",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true);

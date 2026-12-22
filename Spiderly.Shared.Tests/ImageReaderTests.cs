@@ -91,8 +91,8 @@ namespace Spiderly.Shared.Tests
 
         /// <summary>
         /// A HEIC: an ISO-BMFF <c>ftyp</c> box whose major brand is <c>heic</c>. The bundled libvips has no
-        /// HEVC decoder, so no real HEIC can be made here, and the reader must refuse one before any loader
-        /// runs.
+        /// HEVC codec (why: <c>ImageReader</c>'s remarks). So no real HEIC can be made here. The reader must
+        /// refuse one before any loader runs.
         /// </summary>
         [Fact]
         public void AHeic_IsRefusedAsAFormatTheReaderCannotRead()
@@ -101,6 +101,21 @@ namespace Spiderly.Shared.Tests
 
             Assert.Null(Assert.Throws<ImageRefusedException>(() => ImageReader.Load(heic)).Format);
             Assert.Null(Assert.Throws<ImageRefusedException>(() => ImageReader.Identify(heic)).Format);
+        }
+
+        /// <summary>
+        /// Some encoders write the major brand <c>mif1</c> and name <c>avif</c> only among the compatible
+        /// brands. The fixture names <c>mif1</c> there already, so a new major brand makes it such a file.
+        /// </summary>
+        [Fact]
+        public void AnAvifWithTheMajorBrandMif1_IsReadAsAnAvif()
+        {
+            byte[] mif1 = Fixture("six-by-four.avif");
+            "mif1"u8.CopyTo(mif1.AsSpan(8));
+
+            Assert.Equal(new ImageHeader(new ImageSize(6, 4), ImageFormat.Avif), ImageReader.Identify(mif1));
+            using LoadedImage image = ImageReader.Load(mif1);
+            Assert.Equal(new ImageSize(6, 4), image.Size);
         }
 
         /// <summary>

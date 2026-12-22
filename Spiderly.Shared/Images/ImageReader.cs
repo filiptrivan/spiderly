@@ -22,8 +22,9 @@ namespace Spiderly.Shared.Images
     /// for a BMP, QOI, PBM or TGA, which the bundled libvips does not read.</item>
     /// </list>
     /// libvips' untrusted loaders (ImageMagick, MATLAB, FITS and others) stay blocked for the process.
-    /// The bundled libvips has no HEVC decoder, so a HEIC is no format the reader knows: its signature is
-    /// refused with no format, as any other unknown bytes.
+    /// The bundled libvips has no HEVC decoder: its libheif holds only the AOM AV1 codec (measured
+    /// 2026-12-22 on NetVips.Native 8.18.6, linux-x64). So the reader does not know HEIC. It refuses a
+    /// HEIC with no format, as it refuses any other unknown bytes.
     /// </remarks>
     public static class ImageReader
     {
@@ -171,8 +172,8 @@ namespace Spiderly.Shared.Images
     /// </summary>
     /// <param name="Size">The image's size in pixels.</param>
     /// <param name="Format">The image's format.</param>
-    /// <param name="Pages">The image's pages or frames: 2 or more for an animation or a TIFF of more
-    /// pages, else 1.</param>
+    /// <param name="Pages">The image's pages or frames: 2 or more for an animated GIF or WebP, or a TIFF
+    /// of more pages, else 1. For an AVIF, it counts the top-level images, not the frames of a sequence.</param>
     public sealed record ImageHeader(ImageSize Size, ImageFormat Format, int Pages = 1);
 
     /// <summary>

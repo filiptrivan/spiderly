@@ -43,13 +43,33 @@ namespace Spiderly.Shared.Images
         }
 
         /// <summary>
-        /// An AVIF: an ISO-BMFF <c>ftyp</c> box whose major brand is <c>avif</c> (a still picture) or
-        /// <c>avis</c> (a sequence). A HEIF with AVIF only among its compatible brands is no AVIF here,
-        /// as in the upload's content check.
+        /// An AVIF: an ISO-BMFF <c>ftyp</c> box whose major brand is <c>avif</c> (a still image) or
+        /// <c>avis</c> (a sequence). Some encoders write the general HEIF brand <c>mif1</c>, <c>msf1</c>
+        /// or <c>miaf</c> as the major brand, with <c>avif</c> or <c>avis</c> among the compatible
+        /// brands. libheif reads both kinds. A HEIC major brand is never an AVIF.
         /// </summary>
-        private static bool IsAvif(ReadOnlySpan<byte> bytes) =>
-            bytes.Length >= 12 && bytes[4..8].SequenceEqual("ftyp"u8)
-            && (bytes[8..12].SequenceEqual("avif"u8) || bytes[8..12].SequenceEqual("avis"u8));
+        private static bool IsAvif(ReadOnlySpan<byte> bytes)
+        {
+            if (bytes.Length < 12 || !bytes[4..8].SequenceEqual("ftyp"u8))
+                return false;
+
+            ReadOnlySpan<byte> major = bytes[8..12];
+            if (IsAvifBrand(major))
+                return true;
+            if (!(major.SequenceEqual("mif1"u8) || major.SequenceEqual("msf1"u8) || major.SequenceEqual("miaf"u8)))
+                return false;
+
+            // The ftyp box: its size, "ftyp", the major brand, a minor version, then the compatible brands.
+            int boxEnd = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(bytes), (uint)bytes.Length);
+            for (int at = 16; at + 4 <= boxEnd; at += 4)
+            {
+                if (IsAvifBrand(bytes[at..(at + 4)]))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsAvifBrand(ReadOnlySpan<byte> brand) => brand.SequenceEqual("avif"u8) || brand.SequenceEqual("avis"u8);
 
         /// <summary>
         /// The size in the header of a BMP, QOI, PBM or TGA, or null when the header is cut off, is broken,

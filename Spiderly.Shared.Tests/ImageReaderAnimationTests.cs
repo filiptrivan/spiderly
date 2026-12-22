@@ -3,8 +3,8 @@ using Spiderly.Shared.Images;
 namespace Spiderly.Shared.Tests
 {
     /// <summary>
-    /// An animated GIF or WebP through <see cref="ImageReader"/>'s public methods: its size is one frame's,
-    /// before and after a resize, and its header counts its frames. <see cref="ImageReaderNetVipsTests"/> proves the encoded WebP keeps
+    /// An animated GIF or WebP through <see cref="ImageReader"/>'s public methods. Its size is one frame's,
+    /// before and after a resize. Its header counts its frames. <see cref="ImageReaderNetVipsTests"/> proves the encoded WebP keeps
     /// every frame.
     /// </summary>
     public class ImageReaderAnimationTests

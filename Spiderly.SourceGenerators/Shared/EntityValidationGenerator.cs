@@ -94,7 +94,7 @@ namespace Spiderly.SourceGenerators.Shared
 
             // SPIDERLY034 reports rather than throws for the same reason. A referenced project's
             // columns were checked when that project built.
-            foreach (Diagnostic diagnostic in UnreadablePictureFormatValidator.Validate(currentProjectEntities))
+            foreach (Diagnostic diagnostic in UnreadableImageFormatValidator.Validate(currentProjectEntities))
                 context.ReportDiagnostic(diagnostic);
         }
     }
