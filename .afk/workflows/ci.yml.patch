@@ -1,0 +1,48 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 08c1c2c6..afd2e858 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -15,9 +15,11 @@ env:
+   DOTNET_VERSION: "10.0.x"
+   # "true" when the Merge queue checks the run's commit already. Only the queue pushes to main. It
+   # also lands each pull request of the owner, a member or a collaborator. Such a run skips the
+-  # steps that repeat the queue's Pre-push checks (".NET tests", "Angular tests"). An outside
+-  # author's pull request runs them (umbrella ADR 0320 decision 7). size-cap.yml tests the same
+-  # authors. The other steps and jobs check what no Pre-push check does, so they always run.
++  # steps and jobs that repeat the queue's Pre-push checks (".NET tests", "Angular tests", "workflow
++  # policy", "Test CLI Generated Application"). An outside author's pull request runs them (umbrella
++  # ADR 0320 decision 7). size-cap.yml tests the same authors. The other steps and jobs check what no
++  # Pre-push check does, so they always run. A job's `if` reads no `env`, so the two jobs repeat the
++  # test as OUTSIDE_PULL_REQUEST.
+   QUEUE_CHECKED: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)) }}
+   TEST_APP_NAME: "TestApp"
+   SPIDERLY_CI_VERSION: "0.0.0-ci"
+@@ -91,6 +93,10 @@ jobs:
+       - name: Test-times self-test
+         run: cd tools && npm run test:test-times
+ 
++      # The Failing items of the CLI test (tools/cli-test), which the Merge queue runs.
++      - name: CLI test items self-test
++        run: cd tools && npm run test:cli-test
++
+   angular-unit-test:
+     name: Unit Tests (Angular)
+     runs-on: ubuntu-24.04
+@@ -133,6 +139,8 @@ jobs:
+ 
+   workflow-policy:
+     name: Workflow Policy
++    # OUTSIDE_PULL_REQUEST: an outside author's pull request, the only run the Merge queue does not check.
++    if: github.event_name == 'pull_request' && !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+     runs-on: ubuntu-24.04
+     timeout-minutes: 5
+ 
+@@ -156,6 +164,8 @@ jobs:
+   integration-test:
+     name: Test CLI Generated Application
+     needs: unit-test
++    # OUTSIDE_PULL_REQUEST, as the job above.
++    if: github.event_name == 'pull_request' && !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+     # The generated Frontend's pinned Playwright has no chromium build for ubuntu-latest's 26.04 image.
+     runs-on: ubuntu-24.04
+     timeout-minutes: 20
