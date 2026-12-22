@@ -1,9 +1,20 @@
-// Renovate keeps the .NET pins current. The shared preset holds the rules, and this file adds
-// Spiderly's managers. A weekly self-hosted Renovate run, outside this repo, runs it.
+// Spiderly's exceptions to the shared preset (umbrella ADR 0374 decisions 8 and 9). The preset holds
+// the rules: each update is a pull request to main, and the Merge queue lands it from its labels and
+// checks. The weekly Renovate run on the Factory box runs it (umbrella ADR 0374 decision 11).
+//
+// A commit's type decides the Package release (umbrella ADR 0309 decision 1). A library's package
+// reference is a minimum, so a routine bump of a runtime package forces every consumer up and fixes
+// nothing for them. So a runtime package moves only for a security fix (`fix`, a patch release) or a
+// major (a Software factory ticket, its type set by what changes for users).
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
-  extends: ["github>filiptrivan/ci-workflows//renovate/dotnet.json5"],
-  // nuget: the SDK in global.json and Directory.Packages.props. custom.regex: the dotnet-ef pin below.
+  extends: ["github>filiptrivan/ci-workflows//renovate/default.json5"],
+  // The release reads Conventional Commits, so every Renovate commit has a type.
+  semanticCommits: "enabled",
+  // A security fix raises the package's minimum, so a consumer gets the fix in a patch release.
+  vulnerabilityAlerts: { semanticCommitType: "fix" },
+  // nuget: the SDK in global.json and Directory.Packages.props. custom.regex: the dotnet-ef pin of CI,
+  // and the versions that `spiderly init` writes into a new app.
   enabledManagers: ["nuget", "custom.regex"],
   // The eval fixture is a frozen app, so an eval run gives the same result after an update.
   ignorePaths: ["**/node_modules/**", "tools/agent-evals/fixtures/**"],
@@ -17,6 +28,68 @@
       // NuGet versioning reads a bare "9.0.1" as "9.0.1 or later", and so proposed no update (a dry
       // run, 2026-11-30). The command installs exactly that version.
       versioningTemplate: "semver",
+    },
+    {
+      // `spiderly init` writes these exact NuGet versions into a new app's projects and its
+      // dotnet-tools.json. A floating version ("1.8.*") and `{{version}}` (Spiderly's own) stay.
+      // A quote inside a C# string has a backslash before it.
+      customType: "regex",
+      managerFilePatterns: ["/^Spiderly\\.Shared/Helpers/Scaffold/[^/]+\\.cs$/"],
+      matchStrings: [
+        '<PackageReference Include=\\\\?"(?<depName>[^"\\\\]+)\\\\?" Version=\\\\?"(?<currentValue>\\d+\\.\\d+\\.\\d+)\\\\?"',
+        '"(?<depName>dotnet-ef)": \\{\\s*"version": "(?<currentValue>\\d+\\.\\d+\\.\\d+)"',
+      ],
+      datasourceTemplate: "nuget",
+      versioningTemplate: "semver",
+    },
+    {
+      // `spiderly init` writes these exact npm versions into a new app's package.json. The Angular
+      // peers and toolchain come from Angular/package.json (AngularLibraryPackage), so they are not here.
+      // A dependency line has 8 spaces before it, so the app's own "version" line (4 spaces) is not one.
+      customType: "regex",
+      managerFilePatterns: ["/^Spiderly\\.Shared/Helpers/Scaffold/FrontendTemplate\\.cs$/"],
+      matchStrings: [
+        '\\["(?<depName>[^"]+)"\\] = "(?<currentValue>\\d+\\.\\d+\\.\\d+)"',
+        '\\n {8}"(?<depName>[^"]+)": "(?<currentValue>\\d+\\.\\d+\\.\\d+)"',
+      ],
+      datasourceTemplate: "npm",
+      versioningTemplate: "npm",
+    },
+  ],
+  packageRules: [
+    {
+      // Directory.Packages.props names every package of the Spiderly.* projects. Each "!" name below is
+      // the test, build and CI packages: they update as `chore`, with no release. A package that is
+      // not in it counts as runtime, so a new test package moves only once someone adds it here.
+      // Hangfire.NetCore is a test package that must match the runtime Hangfire.Core pin, so it moves
+      // with it. Microsoft.EntityFrameworkCore.Tools and Microsoft.CodeAnalysis.Analyzers are
+      // PrivateAssets, so no nuspec names them.
+      description: "A runtime package of the Spiderly.* projects gets no patch or minor pull request.",
+      matchFileNames: ["Directory.Packages.props"],
+      matchPackageNames: [
+        "!Microsoft.NET.Test.Sdk",
+        "!xunit",
+        "!xunit.runner.visualstudio",
+        "!coverlet.collector",
+        "!Verify.Xunit",
+        "!Verify.SourceGenerators",
+        "!Microsoft.Extensions.TimeProvider.Testing",
+        "!Hangfire.InMemory",
+        "!Microsoft.AspNetCore.TestHost",
+        "!Microsoft.EntityFrameworkCore.InMemory",
+        "!Microsoft.EntityFrameworkCore.Sqlite",
+        "!Microsoft.EntityFrameworkCore.Tools",
+        "!Microsoft.CodeAnalysis.Analyzers",
+        "!MinVer",
+      ],
+      matchUpdateTypes: ["patch", "minor"],
+      enabled: false,
+    },
+    {
+      // A new app starts on these versions, so they are product content: a patch release ships them.
+      description: "The versions that `spiderly init` writes update as `fix`.",
+      matchFileNames: ["Spiderly.Shared/Helpers/Scaffold/**"],
+      semanticCommitType: "fix",
     },
   ],
 }
