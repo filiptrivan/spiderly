@@ -8,7 +8,7 @@ namespace Spiderly.Shared.Images
     /// </summary>
     /// <remarks>
     /// The formats are the nine ImageSharp 3.1.12 knew, so a size or format read names each one as it did
-    /// when ImageSharp was the reader's library. Each detection agrees with ImageSharp's on
+    /// when ImageSharp was the reader's library, and AVIF. Each detection agrees with ImageSharp's on
     /// valid files. It also takes a short header, and BigTIFF, which ImageSharp refused.
     /// </remarks>
     internal static class ImageSignatures
@@ -29,6 +29,8 @@ namespace Spiderly.Shared.Images
                 return ImageFormat.Webp;
             if (bytes.StartsWith("II*\0"u8) || bytes.StartsWith("MM\0*"u8) || bytes.StartsWith("II+\0"u8) || bytes.StartsWith("MM\0+"u8))
                 return ImageFormat.Tiff;
+            if (IsAvif(bytes))
+                return ImageFormat.Avif;
             if (bytes.StartsWith("BM"u8))
                 return ImageFormat.Bmp;
             if (bytes.Length >= 14 && bytes.StartsWith("qoif"u8))
@@ -39,6 +41,15 @@ namespace Spiderly.Shared.Images
                 return ImageFormat.Tga;
             return null;
         }
+
+        /// <summary>
+        /// An AVIF: an ISO-BMFF <c>ftyp</c> box whose major brand is <c>avif</c> (a still picture) or
+        /// <c>avis</c> (a sequence). A HEIF with AVIF only among its compatible brands is no AVIF here,
+        /// as in the upload's content check.
+        /// </summary>
+        private static bool IsAvif(ReadOnlySpan<byte> bytes) =>
+            bytes.Length >= 12 && bytes[4..8].SequenceEqual("ftyp"u8)
+            && (bytes[8..12].SequenceEqual("avif"u8) || bytes[8..12].SequenceEqual("avis"u8));
 
         /// <summary>
         /// The size in the header of a BMP, QOI, PBM or TGA, or null when the header is cut off, is broken,

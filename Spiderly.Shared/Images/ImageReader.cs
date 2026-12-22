@@ -18,23 +18,26 @@ namespace Spiderly.Shared.Images
     /// <list type="bullet">
     /// <item><see cref="Load"/> calls only the loaders of <see cref="DecodedFormats"/>, so no other decoder
     /// runs on the bytes, not even before a check.</item>
-    /// <item><see cref="Identify"/> reads only a header: with the TIFF loader for a TIFF, and by hand for
-    /// a BMP, QOI, PBM or TGA, which the bundled libvips does not read.</item>
+    /// <item><see cref="Identify"/> reads only a header: with the loader of a decoded format, and by hand
+    /// for a BMP, QOI, PBM or TGA, which the bundled libvips does not read.</item>
     /// </list>
     /// libvips' untrusted loaders (ImageMagick, MATLAB, FITS and others) stay blocked for the process.
+    /// The bundled libvips has no HEVC decoder, so a HEIC is no format the reader knows: its signature is
+    /// refused with no format, as any other unknown bytes.
     /// </remarks>
     public static class ImageReader
     {
         /// <summary>
-        /// The formats <see cref="Load"/> decodes: JPEG, PNG, WebP and GIF. A decode of any other
-        /// format is refused.
+        /// The formats <see cref="Load"/> decodes: JPEG, PNG, WebP, GIF, AVIF and TIFF. A decode of any
+        /// other format is refused.
         /// </summary>
         public static IReadOnlyList<ImageFormat> DecodedFormats { get; } =
-            [ImageFormat.Jpeg, ImageFormat.Png, ImageFormat.Webp, ImageFormat.Gif];
+            [ImageFormat.Jpeg, ImageFormat.Png, ImageFormat.Webp, ImageFormat.Gif, ImageFormat.Avif, ImageFormat.Tiff];
 
         /// <summary>
-        /// The one libvips loader of each format whose header libvips reads. Each fails on the first
-        /// error it meets. <c>n: -1</c> loads every frame of an animation, one below the other.
+        /// The one libvips loader of each format in <see cref="DecodedFormats"/>. Each fails on the first
+        /// error it meets. <c>n: -1</c> loads every frame of an animation, one below the other. An AVIF
+        /// (libvips's heif loader) and a TIFF load their first image or page only.
         /// </summary>
         private static readonly Dictionary<ImageFormat, Func<byte[], VipsEnums.Access, VipsImage>> Loaders = new()
         {
@@ -42,6 +45,7 @@ namespace Spiderly.Shared.Images
             [ImageFormat.Png] = (buffer, access) => VipsImage.PngloadBuffer(buffer, access: access, failOn: VipsEnums.FailOn.Error),
             [ImageFormat.Webp] = (buffer, access) => VipsImage.WebploadBuffer(buffer, n: -1, access: access, failOn: VipsEnums.FailOn.Error),
             [ImageFormat.Gif] = (buffer, access) => VipsImage.GifloadBuffer(buffer, n: -1, access: access, failOn: VipsEnums.FailOn.Error),
+            [ImageFormat.Avif] = (buffer, access) => VipsImage.HeifloadBuffer(buffer, access: access, failOn: VipsEnums.FailOn.Error),
             [ImageFormat.Tiff] = (buffer, access) => VipsImage.TiffloadBuffer(buffer, access: access, failOn: VipsEnums.FailOn.Error),
         };
 
@@ -61,8 +65,8 @@ namespace Spiderly.Shared.Images
             ImageSignatures.FormatOf(bytes) ?? throw new ImageRefusedException(null);
 
         /// <summary>
-        /// The size and format of <paramref name="bytes"/>, read from its header with no full decode.
-        /// The size of an animation is the size of one frame.
+        /// The size, format and page count of <paramref name="bytes"/>, read from its header with no
+        /// decode. The size of an animation or a TIFF of more pages is the size of its first frame or page.
         /// </summary>
         /// <exception cref="ImageRefusedException">The bytes are no image the reader can read.</exception>
         public static ImageHeader Identify(ReadOnlySpan<byte> bytes)
@@ -71,9 +75,11 @@ namespace Spiderly.Shared.Images
             if (!Loaders.ContainsKey(format))
                 return new ImageHeader(ImageSignatures.SizeOf(format, bytes) ?? throw new ImageRefusedException(format), format);
 
-            // The loaders are lazy: until a pixel is asked for, they read only the header.
+            // The loaders are lazy: until a pixel is asked for, they read only the header. A loader
+            // sets n-pages only on a format that can hold more than one page or frame.
             using VipsImage header = Open(bytes, format, VipsEnums.Access.Sequential);
-            return new ImageHeader(new ImageSize(header.Width, header.PageHeight), format);
+            int pages = header.GetTypeOf("n-pages") == GValue.GIntType ? (int)header.Get("n-pages") : 1;
+            return new ImageHeader(new ImageSize(header.Width, header.PageHeight), format, pages);
         }
 
         /// <summary>
@@ -134,7 +140,10 @@ namespace Spiderly.Shared.Images
         /// <summary>GIF, <c>image/gif</c>.</summary>
         public static readonly ImageFormat Gif = new("image/gif");
 
-        /// <summary>TIFF, <c>image/tiff</c>. The reader reads its size, and does not decode it.</summary>
+        /// <summary>AVIF, <c>image/avif</c>.</summary>
+        public static readonly ImageFormat Avif = new("image/avif");
+
+        /// <summary>TIFF, <c>image/tiff</c>. The reader decodes its first page.</summary>
         public static readonly ImageFormat Tiff = new("image/tiff");
 
         /// <summary>BMP, <c>image/bmp</c>. The reader reads its size, and does not decode it.</summary>
@@ -162,7 +171,9 @@ namespace Spiderly.Shared.Images
     /// </summary>
     /// <param name="Size">The image's size in pixels.</param>
     /// <param name="Format">The image's format.</param>
-    public sealed record ImageHeader(ImageSize Size, ImageFormat Format);
+    /// <param name="Pages">The image's pages or frames: 2 or more for an animation or a TIFF of more
+    /// pages, else 1.</param>
+    public sealed record ImageHeader(ImageSize Size, ImageFormat Format, int Pages = 1);
 
     /// <summary>
     /// A decoded image from <see cref="ImageReader.Load"/>. Resize it, then encode it; dispose it after.

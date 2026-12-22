@@ -16,6 +16,11 @@ namespace Spiderly.Shared.Tests
             { "six-by-four.png", "image/png" },
             { "six-by-four.webp", "image/webp" },
             { "six-by-four.gif", "image/gif" },
+            { "six-by-four.avif", "image/avif" },
+            { "six-by-four.tiff", "image/tiff" },
+            // A tiled TIFF (tags 322 to 325) with CCITT Group 4 compression, the decoder of ImageSharp's
+            // GHSA-v76p-62qx-wwq2; libvips's libtiff decodes it.
+            { "six-by-four-fax-tiled.tiff", "image/tiff" },
         };
 
         internal static byte[] Fixture(string name) =>
@@ -29,6 +34,7 @@ namespace Spiderly.Shared.Tests
 
             Assert.Equal(new ImageSize(6, 4), header.Size);
             Assert.Equal(new ImageFormat(mimeType), header.Format);
+            Assert.Equal(1, header.Pages);
         }
 
         [Theory]
@@ -84,15 +90,26 @@ namespace Spiderly.Shared.Tests
         }
 
         /// <summary>
-        /// Formats the reader knows but does not decode (why: <c>ImageReader</c>'s remarks). The fax one is a
-        /// hand-built tiled TIFF (tags 322 to 325) with CCITT Group 4 compression, the decoder of ImageSharp's
-        /// GHSA-v76p-62qx-wwq2. With the <c>DecodedFormats</c> check removed, these tests fail.
+        /// A HEIC: an ISO-BMFF <c>ftyp</c> box whose major brand is <c>heic</c>. The bundled libvips has no
+        /// HEVC decoder, so no real HEIC can be made here, and the reader must refuse one before any loader
+        /// runs.
+        /// </summary>
+        [Fact]
+        public void AHeic_IsRefusedAsAFormatTheReaderCannotRead()
+        {
+            byte[] heic = [0, 0, 0, 24, .. "ftypheic"u8, 0, 0, 0, 0, .. "mif1heic"u8, 0, 0, 0, 8, .. "meta"u8];
+
+            Assert.Null(Assert.Throws<ImageRefusedException>(() => ImageReader.Load(heic)).Format);
+            Assert.Null(Assert.Throws<ImageRefusedException>(() => ImageReader.Identify(heic)).Format);
+        }
+
+        /// <summary>
+        /// Formats the reader knows but does not decode (why: <c>ImageReader</c>'s remarks). With the
+        /// <c>DecodedFormats</c> check removed, these tests fail.
         /// </summary>
         public static TheoryData<string, string> RefusedFixtures => new()
         {
-            { "six-by-four.tiff", "image/tiff" },
             { "six-by-four.bmp", "image/bmp" },
-            { "six-by-four-fax-tiled.tiff", "image/tiff" },
         };
 
         [Theory]
@@ -103,7 +120,7 @@ namespace Spiderly.Shared.Tests
 
             Assert.Equal(new ImageFormat(mimeType), refusal.Format);
             Assert.Equal(
-                $"The image reader does not decode {mimeType} images. It decodes only image/jpeg, image/png, image/webp, image/gif.",
+                $"The image reader does not decode {mimeType} images. It decodes only image/jpeg, image/png, image/webp, image/gif, image/avif, image/tiff.",
                 refusal.Message);
         }
 
@@ -131,9 +148,9 @@ namespace Spiderly.Shared.Tests
         }
 
         [Fact]
-        public void DecodedFormats_AreJpegPngWebpAndGif()
+        public void DecodedFormats_AreJpegPngWebpGifAvifAndTiff()
         {
-            Assert.Equal([ImageFormat.Jpeg, ImageFormat.Png, ImageFormat.Webp, ImageFormat.Gif], ImageReader.DecodedFormats);
+            Assert.Equal([ImageFormat.Jpeg, ImageFormat.Png, ImageFormat.Webp, ImageFormat.Gif, ImageFormat.Avif, ImageFormat.Tiff], ImageReader.DecodedFormats);
         }
 
         private const string ReaderPath = "Spiderly.Shared/Images/ImageReader.cs";
