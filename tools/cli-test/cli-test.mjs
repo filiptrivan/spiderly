@@ -219,11 +219,19 @@ async function prepare({ always = false } = {}) {
   console.log(failed ? `cli-test: prepare stopped at "${failed.step}"; the check reports it` : `cli-test: prepared in ${dir}`);
 }
 
-/** The Playwright config of the run: the backend and the built frontend as web servers, and a JSON report at `report`. */
+/**
+ * The Playwright config of the run: the backend and the built frontend as web servers, and a JSON
+ * report at `report`. Its time limits are 4 and 3 times Playwright's (30 s a test, 5 s an expect):
+ * the Check runner shares its machine with other checks. In a run there on 2026-12-23 the suite took
+ * 4.5 min against 47 s hosted, and the longest spec passed its 30 s on each try. On the Factory box,
+ * at a load average of 80, that spec then took 1.2 min.
+ */
 const playwrightConfig = (report) => `import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
+  timeout: 120000,
+  expect: { timeout: 15000 },
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
