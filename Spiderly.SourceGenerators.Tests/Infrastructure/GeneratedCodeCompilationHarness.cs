@@ -138,18 +138,17 @@ internal static class GeneratedCodeCompilationHarness
     /// <c>NullableContextOptions</c> — lives on the compilation, not the tree.
     /// </summary>
     private static readonly Lazy<ImmutableArray<SyntaxTree>> ScaffoldTrees = new(() =>
-        new[] { ImplicitUsings, HandWrittenScaffolding }
-            .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))
-            .ToImmutableArray());
+        Parse([ImplicitUsings, HandWrittenScaffolding]).ToImmutableArray());
 
     /// <summary>
     /// The fixture and template entities, parsed once per test run. Without this, every caller re-read the
     /// embedded resources and re-parsed ~18 sources (multiple callers per run).
     /// </summary>
-    private static readonly Lazy<ImmutableArray<SyntaxTree>> AppEntityTrees = new(() =>
-        EntitySources()
-            .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))
-            .ToImmutableArray());
+    private static readonly Lazy<ImmutableArray<SyntaxTree>> EntityTrees = new(() =>
+        Parse(EntitySources()).ToImmutableArray());
+
+    private static IEnumerable<SyntaxTree> Parse(IEnumerable<string> sources) =>
+        sources.Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions));
 
     /// <summary>
     /// Compiles all generator output plus the input sources in ONE compilation, the way a real build does
@@ -158,18 +157,18 @@ internal static class GeneratedCodeCompilationHarness
     /// <param name="generatorDiagnostics">Diagnostics the GENERATORS reported — SPIDERLY### ids and any
     /// generator fault. These do NOT appear in the returned compilation's own diagnostics, so discarding them
     /// let a SPIDERLY028 on the type-zoo fixture pass this harness and fail CI's real build instead.</param>
-    /// <param name="appEntities">False leaves out the fixture and template entities, for a probe that brings
-    /// its own: they are most of the generated code, so a runtime harness that never reads them compiles and
-    /// emits faster.</param>
+    /// <param name="entities">False leaves out <see cref="EntitySources"/>, for a probe that brings its own
+    /// entities. Measured 2026-12-23, two runs each of UniqueViolationRuntimeTests alone: leaving them out of
+    /// the save probe took the run from 43 s and 30 s to 26 s and 20 s.</param>
     internal static Compilation CompileAllGenerators(
         out ImmutableArray<Diagnostic> generatorDiagnostics,
         IEnumerable<string>? extraSources = null,
         NullableContextOptions nullable = NullableContextOptions.Enable,
-        bool appEntities = true)
+        bool entities = true)
     {
         IEnumerable<SyntaxTree> trees = ScaffoldTrees.Value
-            .Concat(appEntities ? AppEntityTrees.Value : [])
-            .Concat((extraSources ?? []).Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions)));
+            .Concat(entities ? EntityTrees.Value : [])
+            .Concat(Parse(extraSources ?? []));
 
         CSharpCompilation compilation = CSharpCompilation.Create(
             assemblyName: $"{AppName}.Business",
@@ -192,10 +191,11 @@ internal static class GeneratedCodeCompilationHarness
     /// <c>AssertCompilesClean</c> does, so a SPIDERLY### warning cannot pass a runtime test and fail the
     /// compilation one. The compilation references the same Spiderly.Shared, EF Core and FluentValidation files this test
     /// process has loaded, so the emitted assembly binds to them by identity, and their types are shared.
+    /// A runtime probe brings its own entities, so the compilation leaves out <see cref="EntitySources"/>.
     /// </summary>
     internal static Assembly EmitAndLoad(params string[] extraSources)
     {
-        Compilation compilation = CompileAllGenerators(out ImmutableArray<Diagnostic> generatorDiagnostics, extraSources);
+        Compilation compilation = CompileAllGenerators(out ImmutableArray<Diagnostic> generatorDiagnostics, extraSources, entities: false);
         ThrowOnGeneratorDiagnostics(generatorDiagnostics);
         return Assembly.Load(EmitOrThrow(compilation));
     }

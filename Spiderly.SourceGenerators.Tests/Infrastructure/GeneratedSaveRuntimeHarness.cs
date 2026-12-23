@@ -58,7 +58,7 @@ internal static class GeneratedSaveRuntimeHarness
         Compilation business = GeneratedCodeCompilationHarness.CompileAllGenerators(
             out ImmutableArray<Diagnostic> businessDiagnostics,
             extraSources: [SaveProbeBusinessSource.Text],
-            appEntities: false);
+            entities: false);
         GeneratedCodeCompilationHarness.ThrowOnGeneratorDiagnostics(businessDiagnostics);
         byte[] businessImage = GeneratedCodeCompilationHarness.EmitOrThrow(business);
 
