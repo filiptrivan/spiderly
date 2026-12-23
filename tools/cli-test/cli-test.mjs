@@ -177,7 +177,10 @@ function prepareSteps(dir, ports) {
       env: toVerdaccio,
     },
     // Playwright's own system libraries are the machine's: the Session sandbox image installs them.
-    { name: "install Playwright's Chromium", cwd: frontend, script: "npx playwright install chromium", download: true },
+    // PLAYWRIGHT_SKIP_BROWSER_GC: an install deletes each browser that no installed Playwright names
+    // (playwright-core 1.59.1, _validateInstallationCache). The image's Chromium, which CHROME_BIN and
+    // the Angular tests use, is such a browser, so it was deleted (Merge queue red, 2026-12-23).
+    { name: "install Playwright's Chromium", cwd: frontend, script: "npx playwright install chromium", env: { PLAYWRIGHT_SKIP_BROWSER_GC: "1" }, download: true },
     // From npm itself, as the run's web server fetches it.
     { name: `fetch ${SERVE}`, cwd: frontend, script: `npx -y ${SERVE} --version`, download: true },
   ];
