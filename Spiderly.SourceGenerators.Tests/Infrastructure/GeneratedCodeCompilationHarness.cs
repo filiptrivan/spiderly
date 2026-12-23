@@ -133,15 +133,21 @@ internal static class GeneratedCodeCompilationHarness
     }
 
     /// <summary>
-    /// The invariant sources (implicit usings + fixture/template entities + scaffolding), parsed once per
-    /// test run. Syntax trees are immutable and safely shared across compilations; the only per-call
-    /// variation — <c>NullableContextOptions</c> — lives on the compilation, not the tree. Without this,
-    /// every caller re-read the embedded resources and re-parsed ~18 sources (multiple callers per run).
+    /// The sources every compilation holds (implicit usings + scaffolding), parsed once per test run. Syntax
+    /// trees are immutable and safely shared across compilations; the only per-call variation —
+    /// <c>NullableContextOptions</c> — lives on the compilation, not the tree.
     /// </summary>
-    private static readonly Lazy<ImmutableArray<SyntaxTree>> BaseTrees = new(() =>
-        new[] { ImplicitUsings }
-            .Concat(EntitySources())
-            .Append(HandWrittenScaffolding)
+    private static readonly Lazy<ImmutableArray<SyntaxTree>> ScaffoldTrees = new(() =>
+        new[] { ImplicitUsings, HandWrittenScaffolding }
+            .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))
+            .ToImmutableArray());
+
+    /// <summary>
+    /// The fixture and template entities, parsed once per test run. Without this, every caller re-read the
+    /// embedded resources and re-parsed ~18 sources (multiple callers per run).
+    /// </summary>
+    private static readonly Lazy<ImmutableArray<SyntaxTree>> AppEntityTrees = new(() =>
+        EntitySources()
             .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))
             .ToImmutableArray());
 
@@ -152,12 +158,17 @@ internal static class GeneratedCodeCompilationHarness
     /// <param name="generatorDiagnostics">Diagnostics the GENERATORS reported — SPIDERLY### ids and any
     /// generator fault. These do NOT appear in the returned compilation's own diagnostics, so discarding them
     /// let a SPIDERLY028 on the type-zoo fixture pass this harness and fail CI's real build instead.</param>
+    /// <param name="appEntities">False leaves out the fixture and template entities, for a probe that brings
+    /// its own: they are most of the generated code, so a runtime harness that never reads them compiles and
+    /// emits faster.</param>
     internal static Compilation CompileAllGenerators(
         out ImmutableArray<Diagnostic> generatorDiagnostics,
         IEnumerable<string>? extraSources = null,
-        NullableContextOptions nullable = NullableContextOptions.Enable)
+        NullableContextOptions nullable = NullableContextOptions.Enable,
+        bool appEntities = true)
     {
-        IEnumerable<SyntaxTree> trees = BaseTrees.Value
+        IEnumerable<SyntaxTree> trees = ScaffoldTrees.Value
+            .Concat(appEntities ? AppEntityTrees.Value : [])
             .Concat((extraSources ?? []).Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions)));
 
         CSharpCompilation compilation = CSharpCompilation.Create(

@@ -10,6 +10,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// <c>ValidateShelfItemAsync</c> covers with a read, and one on <c>Shelf.NameKey</c>, a column the write fills
 /// from <c>Name</c> under <c>[DerivedFrom(nameof(Name))]</c>, which no Validate rule covers.
 /// </summary>
+[Collection(GeneratedSaveProbeCollection.Name)]
 public class UniqueViolationRuntimeTests
 {
     private const string ItemCodePointer = "/orderedItemsSaveBodyDTO/0/shelfItemDTO/code";
@@ -35,7 +36,7 @@ public class UniqueViolationRuntimeTests
     }
 
     [Fact]
-    public async Task An_index_no_Validate_rule_covers_answers_UniqueValueTaken_under_its_field_with_no_query_after_the_violation()
+    public async Task An_index_no_Validate_rule_covers_answers_UniqueValueTaken_under_its_DerivedFrom_source_field_with_no_query_after_the_violation()
     {
         // "OAK" passes every validator; its NameKey "oak" clashes with the stored "Oak".
         GeneratedSaveRuntimeHarness.Outcome outcome = await GeneratedSaveRuntimeHarness.RunAsync("OAK", [], dryRun: false, storedShelfNames: ["Oak"]);
@@ -45,18 +46,9 @@ public class UniqueViolationRuntimeTests
         Assert.Equal(StatusCodes.Status422UnprocessableEntity, status);
         Assert.Equal("validation_failed", body.RootElement.GetProperty("errorCode").GetString());
         Assert.Equal("UniqueValueTaken", body.RootElement.GetProperty("fieldErrors").GetProperty("/shelfDTO/name")[0].GetString());
-        Assert.Equal(0, outcome.CommandsAfterFailure);
-    }
-
-    [Fact]
-    public async Task DerivedFrom_moves_the_error_key_from_the_derived_column_to_its_source_field()
-    {
-        GeneratedSaveRuntimeHarness.Outcome outcome = await GeneratedSaveRuntimeHarness.RunAsync("OAK", [], dryRun: false, storedShelfNames: ["Oak"]);
-
-        (_, JsonDocument body) = await ExceptionAnswer.HandleAsync(outcome.Thrown!);
-
-        // NameKey is the violated column; without [DerivedFrom] the key would be /shelfDTO/nameKey.
+        // NameKey is the violated column; [DerivedFrom] moves its key to Name, else it would be /shelfDTO/nameKey.
         Assert.Equal(["/shelfDTO/name"], ExceptionAnswer.FieldErrorKeys(body));
+        Assert.Equal(0, outcome.CommandsAfterFailure);
     }
 
     [Fact]
