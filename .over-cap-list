@@ -7,14 +7,12 @@ Spiderly.SourceGenerators/Angular/BaseDetails/NgDetailsDataGenerator.cs
 Spiderly.SourceGenerators/Angular/BaseDetails/NgDetailsPropertyBlockGenerator.cs
 Spiderly.SourceGenerators/Net/PaginatedResultGenerator.cs
 Spiderly.SourceGenerators/Net/Services/ServiceOneToManyGenerator.cs
-Spiderly.SourceGenerators/Net/Services/ServiceSaveGenerator.cs
 Spiderly.SourceGenerators/Shared/Extensions.cs
 Spiderly.SourceGenerators/Shared/SpiderlyClassFactory.cs
 Spiderly.SourceGenerators/Shared/SpiderlyDiagnostics.cs
 claude-plugins/docs/entity-design/index.md
 claude-plugins/skills/deployment/SKILL.md
 docs/data-table-operator-owned-view.md
-docs/external-auth-providers.md
 docs/superpowers/plans/2026-05-30-one-to-one-support.md
 docs/superpowers/plans/2026-06-14-agent-eval-harness-phase1.md
 docs/superpowers/plans/2026-06-17-agent-guidance-finalize.md
