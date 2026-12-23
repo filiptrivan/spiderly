@@ -23,19 +23,16 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 public class GeneratedCodeCompilationTests
 {
     /// <summary>
-    /// Both nullable contexts, because the generators emit differently for each: an NRT-off consumer gets
-    /// <c>#nullable disable</c> headers and un-annotated DTO properties. The Disable branch had no coverage
-    /// beyond a two-entity fixture whose references did not resolve, which is exactly the gap
-    /// <c>docs/TODO.md</c> records — one entity SSOT compiled twice closes it without a second fixture to
-    /// keep in step.
+    /// The fixture graph in an NRT-off consumer, which gets <c>#nullable disable</c> headers and un-annotated
+    /// DTO properties. The NRT-on context has no test of its own here. Each test below with
+    /// <c>AssertCompilesClean</c> compiles the same graph in it, plus one source, and asserts the same. Each names
+    /// <c>Enable</c>, so a change of the harness default cannot remove it.
     /// </summary>
-    [Theory]
-    [InlineData(NullableContextOptions.Disable)]
-    [InlineData(NullableContextOptions.Enable)]
-    public void EveryDotNetGenerator_EmitsCodeThatCompiles(NullableContextOptions nullable)
+    [Fact]
+    public void EveryDotNetGenerator_EmitsCodeThatCompilesWithNullableDisabled()
     {
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics, nullable: nullable);
+            out ImmutableArray<Diagnostic> generatorDiagnostics, nullable: NullableContextOptions.Disable);
 
         GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }
@@ -61,7 +58,7 @@ public class GeneratedCodeCompilationTests
             """;
 
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics, [ServiceInAFolder]);
+            out ImmutableArray<Diagnostic> generatorDiagnostics, [ServiceInAFolder], NullableContextOptions.Enable);
 
         GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }
@@ -110,7 +107,7 @@ public class GeneratedCodeCompilationTests
             """;
 
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics, [OptionalEditorWithImages]);
+            out ImmutableArray<Diagnostic> generatorDiagnostics, [OptionalEditorWithImages], NullableContextOptions.Enable);
 
         GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }
@@ -151,7 +148,7 @@ public class GeneratedCodeCompilationTests
             """;
 
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics, [NullableServerOwnedValues]);
+            out ImmutableArray<Diagnostic> generatorDiagnostics, [NullableServerOwnedValues], NullableContextOptions.Enable);
 
         GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }
