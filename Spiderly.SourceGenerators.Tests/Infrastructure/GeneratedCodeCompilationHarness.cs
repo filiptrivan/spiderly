@@ -194,8 +194,9 @@ internal static class GeneratedCodeCompilationHarness
     /// <summary>
     /// Compiles all generators over <paramref name="extraSources"/>, emits the result and loads it, for a test
     /// that RUNS generated code. The fixture and template entities stay out: <c>GeneratedCodeCompilationTests</c>
-    /// proves the whole graph compiles, a runtime test needs only its own entity, and the whole graph cost each
-    /// runtime test class most of its time. A generator diagnostic of Warning or worse
+    /// proves the whole graph compiles, and a runtime test needs only its own entity. Measured 2026-12-23, the
+    /// class run alone: with the whole graph, <c>PaginatedBuildRuntimeBehaviorTests</c>' first test took 34 to 39 s;
+    /// without it, and with only its one generator, 10 to 16 s. A generator diagnostic of Warning or worse
     /// fails it, as <c>AssertCompilesClean</c> does, so a SPIDERLY### warning cannot pass a runtime test and
     /// fail the compilation one. The compilation references the same Spiderly.Shared, EF Core and
     /// FluentValidation files this test process has loaded, so the emitted assembly binds to them by identity,
@@ -205,12 +206,13 @@ internal static class GeneratedCodeCompilationHarness
         EmitAndLoad(DotNetGenerators, extraSources);
 
     /// <summary>
-    /// <see cref="EmitAndLoad(string[])"/> with only <paramref name="generator"/>, for a runtime test of one
-    /// generator's output. That output is the same as in a build of every generator, since no generator sees
-    /// another's output. The other generators only add code to compile and emit.
+    /// <see cref="EmitAndLoad(string[])"/> with only <typeparamref name="TGenerator"/>, for a runtime test of one
+    /// generator's output. That output is the same as in a build of every generator (see
+    /// <see cref="CompileAllGenerators"/>), so the other generators would only add code to compile and emit.
     /// </summary>
-    internal static Assembly EmitAndLoad(IIncrementalGenerator generator, params string[] extraSources) =>
-        EmitAndLoad([generator], extraSources);
+    internal static Assembly EmitAndLoad<TGenerator>(params string[] extraSources)
+        where TGenerator : IIncrementalGenerator, new() =>
+        EmitAndLoad([new TGenerator()], extraSources);
 
     private static Assembly EmitAndLoad(IEnumerable<IIncrementalGenerator> generators, string[] extraSources)
     {

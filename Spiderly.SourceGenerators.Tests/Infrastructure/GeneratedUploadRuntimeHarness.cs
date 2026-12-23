@@ -24,7 +24,7 @@ namespace Spiderly.SourceGenerators.Tests.Infrastructure;
 /// text. A blob upload (<c>Upload{Property}For{Entity}</c>) stores through a real <see cref="DiskStorageService"/>
 /// in a temp folder. An editor image upload (<c>Upload{Property}ImageFor{Entity}</c>) stores through
 /// <see cref="S3PublicStorageService"/> over a fake S3 client that records each call. The entity's rows live in
-/// Sqlite. The emitted assembly comes from <see cref="GeneratedCodeCompilationHarness.EmitAndLoad"/>.
+/// Sqlite. The emitted assembly comes from <see cref="GeneratedCodeCompilationHarness.EmitAndLoad(string[])"/>.
 /// </summary>
 internal static class GeneratedUploadRuntimeHarness
 {
