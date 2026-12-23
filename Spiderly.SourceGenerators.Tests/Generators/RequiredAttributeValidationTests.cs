@@ -127,6 +127,11 @@ public class RequiredAttributeValidationTests
             .ToString();
     }
 
+    // The server rules of Source, which 7 tests read. The generator runs on Source once for the class,
+    // not once for each test: each run took 0.1 to 1 s (Stored readings of 2026-12-23).
+    private static readonly Lazy<string> SourceServerRules =
+        new(() => GeneratedFile<FluentValidationGenerator>(Source, "ValidationRules.generated.cs"));
+
     private static SpiderlyAttribute Attribute(string name, string? value = null) => new() { Name = name, Value = value };
 
     private static SpiderlyProperty Property(string name, string type, params SpiderlyAttribute[] attributes) =>
@@ -194,7 +199,7 @@ public class RequiredAttributeValidationTests
     [InlineData("ShipmentIds")]
     public void RequiredNonString_ServerRefusesOnlyNull(string property)
     {
-        string rules = GeneratedFile<FluentValidationGenerator>(Source, "ValidationRules.generated.cs");
+        string rules = SourceServerRules.Value;
 
         Assert.Contains($"RuleFor(x => x.{property}).NotNull();", rules);
     }
@@ -202,7 +207,7 @@ public class RequiredAttributeValidationTests
     [Fact]
     public void RequiredString_ServerRefusesAnEmptyOrWhitespaceString()
     {
-        string rules = GeneratedFile<FluentValidationGenerator>(Source, "ValidationRules.generated.cs");
+        string rules = SourceServerRules.Value;
 
         Assert.Contains("RuleFor(x => x.Recipient).NotEmpty().Length(1, 100);", rules);
     }
@@ -210,7 +215,7 @@ public class RequiredAttributeValidationTests
     [Fact]
     public void RequiredRelation_ServerRefusesIdZero()
     {
-        string rules = GeneratedFile<FluentValidationGenerator>(Source, "ValidationRules.generated.cs");
+        string rules = SourceServerRules.Value;
 
         Assert.Contains("RuleFor(x => x.CourierId).NotEmpty();", rules);
     }
