@@ -73,9 +73,15 @@ namespace Spiderly.SourceGenerators.Net
                 context.AddSpiderlyCSharpSource($"{entity.Name}Service.generated", entityServiceCode, nullableContext);
             }
 
+            // The holders check over every blob column, and the save's file step, for an app with a blob column.
+            bool appHasBlobColumns = currentProjectEntities.Any(ServiceBlobSaveGenerator.NeedsSaveFileStep);
+            if (appHasBlobColumns)
+                context.AddSpiderlyCSharpSource($"{BlobAddressHoldersGenerator.ClassName}.generated",
+                    BlobAddressHoldersGenerator.GetClass(allEntities, basePartOfNamespace), nullableContext);
+
             // Generate DI registration
             context.AddSpiderlyCSharpSource("EntityServiceRegistration.generated",
-                GetEntityServiceRegistration(currentProjectEntities, userEntityServices, basePartOfNamespace), nullableContext);
+                GetEntityServiceRegistration(currentProjectEntities, userEntityServices, basePartOfNamespace, appHasBlobColumns), nullableContext);
         }
 
         #region EntityServiceDependencies
@@ -143,7 +149,9 @@ namespace {{basePartOfNamespace}}.Services
             bool entityNeedsS3Private = entity.Properties.Any(x => x.HasS3PrivateStorageAttribute());
             bool entityNeedsDisk = entity.Properties.Any(x => x.HasDiskStorageAttribute());
 
-            string storageFields = GetStorageFields(entityNeedsS3Public, entityNeedsS3Private, entityNeedsDisk);
+            bool entityNeedsSaveFileStep = ServiceBlobSaveGenerator.NeedsSaveFileStep(entity);
+
+            string storageFields = GetStorageFields(entityNeedsS3Public, entityNeedsS3Private, entityNeedsDisk, entityNeedsSaveFileStep);
             string storageInit = GetStorageInit(entityNeedsS3Public, entityNeedsS3Private, entityNeedsDisk);
 
             string methods = GetEntityServiceMethods(entity, allEntities, nullableContext);
@@ -175,7 +183,7 @@ namespace {{basePartOfNamespace}}.Services
 """;
         }
 
-        private static string GetStorageFields(bool needsS3Public, bool needsS3Private, bool needsDisk)
+        private static string GetStorageFields(bool needsS3Public, bool needsS3Private, bool needsDisk, bool needsSaveFileStep)
         {
             StringBuilder sb = new();
             if (needsS3Public)
@@ -184,6 +192,11 @@ namespace {{basePartOfNamespace}}.Services
                 sb.AppendLine("        private readonly S3PrivateStorageService _s3PrivateStorageService;");
             if (needsDisk)
                 sb.AppendLine("        private readonly DiskStorageService _diskStorageService;");
+            if (needsSaveFileStep)
+            {
+                sb.AppendLine("        /// <summary>The save's file step, resolved when a save or a delete uses it.</summary>");
+                sb.AppendLine($"        private {ServiceBlobSaveGenerator.SaveFileStepType} {ServiceBlobSaveGenerator.SaveFileStepField} => _deps.ServiceProvider.GetRequiredService<{ServiceBlobSaveGenerator.SaveFileStepType}>();");
+            }
             return sb.ToString();
         }
 
@@ -225,7 +238,7 @@ namespace {{basePartOfNamespace}}.Services
 
         #region Save
 
-{{ServiceSaveGenerator.GetSavingData(entity, allEntities)}}
+{{ServiceSaveGenerator.GetSavingData(entity, allEntities, nullableContext)}}
 
 {{string.Join("\n\n", ServiceUploadGenerator.GetUploadBlobMethods(entity, allEntities))}}
 
@@ -273,7 +286,7 @@ namespace {{basePartOfNamespace}}.Services
             registrations.AppendLine($"            services.AddTransient<{generatedTypeName}>(sp => sp.GetRequiredService<{userTypeName}>());");
         }
 
-        private static string GetEntityServiceRegistration(List<SpiderlyClass> entities, List<SpiderlyClass> userEntityServices, string basePartOfNamespace)
+        private static string GetEntityServiceRegistration(List<SpiderlyClass> entities, List<SpiderlyClass> userEntityServices, string basePartOfNamespace, bool appHasBlobColumns)
         {
             StringBuilder registrations = new();
 
@@ -289,6 +302,15 @@ namespace {{basePartOfNamespace}}.Services
             foreach (SpiderlyClass entity in entities)
             {
                 AppendServiceRegistration(registrations, entity.Name, userEntityServices);
+            }
+
+            if (appHasBlobColumns)
+            {
+                // TryAdd, so the app's own registration wins; spiderly.AddMediaStore<TUploadRecord, TAddressHolders>()
+                // replaces the default holders function in either order.
+                registrations.AppendLine();
+                registrations.AppendLine($"            global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<{ServiceBlobSaveGenerator.SaveFileStepType}>(services);");
+                registrations.AppendLine($"            global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<global::Spiderly.Shared.Interfaces.IMediaAddressHolders, {BlobAddressHoldersGenerator.ClassName}>(services);");
             }
 
             return $$"""
