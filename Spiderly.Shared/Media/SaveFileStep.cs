@@ -15,7 +15,7 @@ namespace Spiderly.Shared.Media
     /// <item><see cref="CheckAsync"/>, before the write and in a dry run: a changed address must be on its storage's
     /// host, and an address with no Upload record must answer a HEAD.</item>
     /// <item><see cref="WrittenAsync"/> and <see cref="EditorWrittenAsync"/>, in the save's transaction: each written
-    /// address becomes used.</item>
+    /// address becomes used. <see cref="Replaced"/> and <see cref="RowDeleted"/> queue the deletes below.</item>
     /// <item>After the commit, the replaced file and each file of a deleted row go, with their Upload records, unless
     /// the holders function (<see cref="IMediaAddressHolders"/>) says a row holds the address.</item>
     /// </list>
@@ -45,7 +45,9 @@ namespace Spiderly.Shared.Media
         /// Checks the address a save writes in a blob column, when it differs from <paramref name="current"/>. A
         /// refusal goes in <paramref name="fieldErrors"/> under <paramref name="pointer"/>.
         /// <list type="bullet">
-        /// <item>An address under the column's <c>_tmp/</c> prefix passes: the save moves it to its row's path.</item>
+        /// <item>An address under the column's <c>_tmp/</c> prefix passes: the save moves it to its row's path. This
+        /// lasts while the generated upload stages a new row's file there; Spiderly 21 refuses it with "upload
+        /// again".</item>
         /// <item>Any other address must be on <paramref name="storage"/>'s host (<see cref="IFileManager.KeyOf"/>).</item>
         /// <item>An address with an Upload record passes. One without, such as an old address or a copy of another
         /// row's, must answer a HEAD (<see cref="IFileManager.ExistsAsync"/>).</item>
@@ -94,21 +96,25 @@ namespace Spiderly.Shared.Media
 
         /// <summary>
         /// The save wrote <paramref name="written"/> in a blob column that held <paramref name="current"/>. Call it
-        /// inside the save's transaction, after the row's write. When the two differ, the written address becomes
-        /// used, and after the commit the replaced file goes, unless <paramref name="retainReplaced"/>
-        /// (<c>[RetainReplacedBlobs]</c>) or a row holds it.
+        /// inside the save's transaction, after the row's write. When the two differ, the written address becomes used.
         /// </summary>
-        public async Task WrittenAsync(
-            IFileManager storage, string? current, string? written, bool retainReplaced, CancellationToken cancellationToken = default)
+        public async Task WrittenAsync(string? current, string? written, CancellationToken cancellationToken = default)
         {
-            ArgumentNullException.ThrowIfNull(storage);
-            if (written == current)
+            if (written == current || string.IsNullOrEmpty(written))
                 return;
 
-            if (!string.IsNullOrEmpty(written))
-                await MarkUsedAsync([written], cancellationToken);
+            await MarkUsedAsync([written], cancellationToken);
+        }
 
-            if (!retainReplaced)
+        /// <summary>
+        /// The save replaced <paramref name="current"/> with <paramref name="written"/> in a blob column without
+        /// <c>[RetainReplacedBlobs]</c>. Call it inside the save's transaction. After the commit the replaced file goes
+        /// with its Upload record, unless a row holds it.
+        /// </summary>
+        public void Replaced(IFileManager storage, string? current, string? written)
+        {
+            ArgumentNullException.ThrowIfNull(storage);
+            if (written != current)
                 DeleteAfterCommit(storage, current);
         }
 
@@ -161,8 +167,8 @@ namespace Spiderly.Shared.Media
         }
 
         /// <summary>
-        /// Deletes the file, then its record, unless a row holds the address. A failure leaves the record, so no file
-        /// is left without one, and stops nothing: the save is committed.
+        /// Deletes the file and its record, unless a row holds the address. A failure leaves the record, so no file is
+        /// left without one, and stops nothing: the save is committed.
         /// </summary>
         private async Task DeleteUnheldAsync(IFileManager storage, string address)
         {
@@ -171,10 +177,10 @@ namespace Spiderly.Shared.Media
                 if (_holders == null || await _holders.IsHeldAsync(address, CancellationToken.None))
                     return;
 
-                await storage.DeleteAsync(address);
-
                 if (_records != null)
-                    await _records.DeleteAsync(address, CancellationToken.None);
+                    await _records.DeleteWithFileAsync(storage, address, onlyPending: false, CancellationToken.None);
+                else
+                    await storage.DeleteAsync(address);
             }
             catch (Exception ex)
             {

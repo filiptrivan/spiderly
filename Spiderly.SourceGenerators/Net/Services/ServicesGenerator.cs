@@ -73,11 +73,10 @@ namespace Spiderly.SourceGenerators.Net
                 context.AddSpiderlyCSharpSource($"{entity.Name}Service.generated", entityServiceCode, nullableContext);
             }
 
-            // The holders check over every blob column, and the save's file step, for an app with a blob column.
             bool appHasBlobColumns = currentProjectEntities.Any(ServiceBlobSaveGenerator.NeedsSaveFileStep);
             if (appHasBlobColumns)
-                context.AddSpiderlyCSharpSource($"{BlobAddressHoldersGenerator.ClassName}.generated",
-                    BlobAddressHoldersGenerator.GetClass(allEntities, basePartOfNamespace), nullableContext);
+                context.AddSpiderlyCSharpSource($"{MediaAddressHoldersGenerator.ClassName}.generated",
+                    MediaAddressHoldersGenerator.GetClass(allEntities, basePartOfNamespace), nullableContext);
 
             // Generate DI registration
             context.AddSpiderlyCSharpSource("EntityServiceRegistration.generated",
@@ -310,7 +309,7 @@ namespace {{basePartOfNamespace}}.Services
                 // replaces the default holders function in either order.
                 registrations.AppendLine();
                 registrations.AppendLine($"            global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<{ServiceBlobSaveGenerator.SaveFileStepType}>(services);");
-                registrations.AppendLine($"            global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<global::Spiderly.Shared.Interfaces.IMediaAddressHolders, {BlobAddressHoldersGenerator.ClassName}>(services);");
+                registrations.AppendLine($"            global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<global::Spiderly.Shared.Interfaces.IMediaAddressHolders, {MediaAddressHoldersGenerator.ClassName}>(services);");
             }
 
             return $$"""

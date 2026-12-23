@@ -21,8 +21,9 @@ namespace Spiderly.SourceGenerators.Tests.Infrastructure;
 /// <summary>
 /// Runs the generated save, dry run and delete of one test entity, <c>Poster</c>, so a test reads what the save's file
 /// step left: the files on a disk storage, the Upload records and the rows, all in Sqlite. Its blob columns are
-/// <c>ImageUrl</c> and <c>CopiedImageUrl</c> (<c>[RetainReplacedBlobs]</c>), on the disk. The holders function asks
-/// those two columns, as the generated <c>BlobAddressHolders</c> asks every blob column; the generated one asks the
+/// <c>ImageUrl</c> and <c>CopiedImageUrl</c> (<c>[RetainReplacedBlobs]</c>), on the disk; its editor column <c>Body</c>
+/// is on a public bucket at <see cref="MediaHost"/>, over a fake S3 client that throws on any call. The holders function asks
+/// those two columns, as the generated <c>MediaAddressHoldersGenerated</c> asks every blob column; the generated one asks the
 /// emitted app's other entities too, which this probe's database does not hold. The Upload records are registered as <c>AddMediaStore</c> registers them,
 /// unless the probe is made without.
 /// </summary>
@@ -33,9 +34,14 @@ internal sealed class GeneratedFileStepRuntimeHarness : IAsyncDisposable
     /// <summary>The key prefix of <c>ImageUrl</c>, the default <c>{Entity}/{Property}</c>.</summary>
     internal const string ImagePrefix = "Poster/ImageUrl";
 
+    /// <summary>The host of the editor column's public bucket.</summary>
+    internal const string MediaHost = "https://media.example.test";
+
     private static readonly string EntitySource = $$"""
         using Spiderly.Shared.Attributes.Entity;
+        using Spiderly.Shared.Attributes.Entity.UI;
         using Spiderly.Shared.BaseEntities;
+        using Spiderly.Shared.Enums;
         using System.ComponentModel.DataAnnotations;
 
         namespace {{GeneratedCodeCompilationHarness.AppName}}.Business.Entities
@@ -58,6 +64,12 @@ internal sealed class GeneratedFileStepRuntimeHarness : IAsyncDisposable
                 [AcceptedFileTypes("image/png")]
                 [StringLength(1000)]
                 public string? CopiedImageUrl { get; set; }
+
+                [UIControlType(nameof(UIControlTypeCodes.Editor))]
+                [S3PublicStorage]
+                [AcceptedFileTypes("image/png")]
+                [StringLength(10000)]
+                public string? Body { get; set; }
             }
         }
         """;
@@ -75,6 +87,10 @@ internal sealed class GeneratedFileStepRuntimeHarness : IAsyncDisposable
         ServiceCollection services = new();
         services.AddLogging();
         services.AddSingleton(new DiskStorageService(_root, NullLogger<DiskStorageService>.Instance));
+        services.AddSingleton(new S3PublicStorageService(
+            DispatchProxy.Create<Amazon.S3.IAmazonS3, GeneratedUploadRuntimeHarness.RecordingS3Client>(),
+            NullLogger<S3PublicStorageService>.Instance,
+            Options.Create(new S3Options { S3BucketName = "probe-bucket", S3PublicEndpoint = MediaHost })));
         services.AddScoped<IApplicationDbContext>(_ => new ProbeDbContext(new DbContextOptionsBuilder<ProbeDbContext>().UseSqlite(_connection).Options));
         services.AddScoped<SaveFileStep>();
         services.AddScoped<IMediaAddressHolders, PosterAddressHolders>();
@@ -118,9 +134,9 @@ internal sealed class GeneratedFileStepRuntimeHarness : IAsyncDisposable
     internal async Task<string?> StoredImageAsync(long id) => (string?)Property(await LoadAsync(id), "ImageUrl");
 
     /// <summary>Saves a new Poster through the generated <c>SavePoster</c>, and answers its id.</summary>
-    internal async Task<long> InsertAsync(string? image, string? copiedImage = null)
+    internal async Task<long> InsertAsync(string? image, string? copiedImage = null, string? body = null)
     {
-        object saved = await WithServiceAsync((service, _) => InvokeAsync(service, "SavePoster", NewDto(0, null, image, copiedImage), false, false));
+        object saved = await WithServiceAsync((service, _) => InvokeAsync(service, "SavePoster", NewDto(0, null, image, copiedImage, body), false, false));
         return (long)Property(saved, "Id")!;
     }
 
@@ -167,7 +183,7 @@ internal sealed class GeneratedFileStepRuntimeHarness : IAsyncDisposable
             return null!;
         });
 
-    private object NewDto(long id, object? version, string? image, string? copiedImage)
+    private object NewDto(long id, object? version, string? image, string? copiedImage, string? body = null)
     {
         object dto = Activator.CreateInstance(EmittedType($"Business.DTO.{EntityName}DTO"))!;
         SetProperty(dto, "Id", id);
@@ -175,6 +191,7 @@ internal sealed class GeneratedFileStepRuntimeHarness : IAsyncDisposable
         SetProperty(dto, "Title", "A poster");
         SetProperty(dto, "ImageUrl", image);
         SetProperty(dto, "CopiedImageUrl", copiedImage);
+        SetProperty(dto, "Body", body);
         return dto;
     }
 

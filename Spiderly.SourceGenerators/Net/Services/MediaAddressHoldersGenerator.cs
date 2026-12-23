@@ -5,13 +5,13 @@ using System.Linq;
 namespace Spiderly.SourceGenerators.Net
 {
     /// <summary>
-    /// Writes the app's holders check (<c>BlobAddressHolders</c>): whether any row holds an address in any blob
+    /// Writes the app's holders check (<c>MediaAddressHoldersGenerated</c>): whether any row holds an address in any blob
     /// column of the app. It is the default <c>IMediaAddressHolders</c>, so a new blob column joins it with no code by
     /// hand. It reads no editor column, since an editor column's value is HTML.
     /// </summary>
-    internal static class BlobAddressHoldersGenerator
+    internal static class MediaAddressHoldersGenerator
     {
-        internal const string ClassName = "BlobAddressHolders";
+        internal const string ClassName = "MediaAddressHoldersGenerated";
 
         internal static string GetClass(List<SpiderlyClass> allEntities, string basePartOfNamespace)
         {
@@ -52,12 +52,24 @@ namespace {{basePartOfNamespace}}.Services
     {
         private readonly IApplicationDbContext _context;
 
+        /// <summary>Creates the check over the request's context.</summary>
         public {{ClassName}}(IApplicationDbContext context)
         {
             _context = context;
         }
 
-        /// <inheritdoc/>
+        /// <summary>Whether a row holds <paramref name="address"/> in any blob column of the app.</summary>
+        /// <example>
+        /// An app whose rows copy an address into another column holds it there too:
+        /// <code>
+        /// public sealed class MediaAddressHolders(IApplicationDbContext context) : {{ClassName}}(context)
+        /// {
+        ///     public override async Task&lt;bool&gt; IsHeldAsync(string address, CancellationToken cancellationToken) =&gt;
+        ///         await base.IsHeldAsync(address, cancellationToken)
+        ///         || await context.DbSet&lt;OrderLine&gt;().AnyAsync(line =&gt; line.ImageUrl == address, cancellationToken);
+        /// }
+        /// </code>
+        /// </example>
 {{body}}
     }
 }

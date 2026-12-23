@@ -6,10 +6,10 @@ using Xunit;
 namespace Spiderly.SourceGenerators.Tests.Generators;
 
 /// <summary>
-/// The generated holders check (<c>BlobAddressHolders</c>) asks every blob column of the app, so a new blob column
+/// The generated holders check (<c>MediaAddressHoldersGenerated</c>) asks every blob column of the app, so a new blob column
 /// joins it with no code by hand. It asks no editor column, whose value is HTML.
 /// </summary>
-public class BlobAddressHoldersGeneratorTests
+public class MediaAddressHoldersGeneratorTests
 {
     private const string Source = """
         namespace TestApp.Business.Entities
@@ -84,7 +84,7 @@ public class BlobAddressHoldersGeneratorTests
     private static string GeneratedHolders(string source)
     {
         var result = GeneratorTestHarness.Run<ServicesGenerator>(source).GetRunResult();
-        var holders = result.GeneratedTrees.SingleOrDefault(tree => tree.FilePath.EndsWith("BlobAddressHolders.generated.cs"));
+        var holders = result.GeneratedTrees.SingleOrDefault(tree => tree.FilePath.EndsWith("MediaAddressHoldersGenerated.generated.cs"));
         Assert.True(holders != null, string.Join("\n", result.Diagnostics));
         return holders!.ToString();
     }

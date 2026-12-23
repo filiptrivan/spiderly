@@ -154,6 +154,21 @@ public class SaveFileStepRuntimeTests
     }
 
     [Fact]
+    public async Task EditorColumn_MarksEachImageOnTheMediaHostUsed_AndIgnoresAnImageOnAnotherHost()
+    {
+        await using GeneratedFileStepRuntimeHarness probe = new();
+        string ours = $"{MediaHost}/Poster/BodyImage/a-picture-0123456789abcdef.png";
+        const string foreign = "https://elsewhere.example.test/a-picture.png";
+        await probe.AddPendingRecordAsync(ours);
+        await probe.AddPendingRecordAsync(foreign);
+
+        await probe.InsertAsync(null, body: $"<p>Text</p><img src=\"{ours}\"><img src=\"{foreign}\">");
+
+        Assert.Equal(UploadStatusCodes.Used, await probe.RecordStatusAsync(ours));
+        Assert.Equal(UploadStatusCodes.Pending, await probe.RecordStatusAsync(foreign));
+    }
+
+    [Fact]
     public async Task AnAppWithNoUploadRecord_SavesAndMarksNothing()
     {
         await using GeneratedFileStepRuntimeHarness probe = new(withUploadRecords: false);

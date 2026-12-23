@@ -543,8 +543,9 @@ namespace TestApp.Business.Services
                 }
                 if (anyBlobMoved) await _deps.Context.SaveChangesAsync();
 
-                await _saveFileStep.WrittenAsync(_s3PublicStorageService, currentSnapshottedUrl, poco.SnapshottedUrl, retainReplaced: true);
-                await _saveFileStep.WrittenAsync(_s3PublicStorageService, currentLogoUrl, poco.LogoUrl, retainReplaced: false);
+                await _saveFileStep.WrittenAsync(currentSnapshottedUrl, poco.SnapshottedUrl);
+                await _saveFileStep.WrittenAsync(currentLogoUrl, poco.LogoUrl);
+                _saveFileStep.Replaced(_s3PublicStorageService, currentLogoUrl, poco.LogoUrl);
 
 
             });

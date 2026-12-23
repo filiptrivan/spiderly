@@ -33,7 +33,7 @@ namespace Spiderly.SourceGenerators.Net
 
         /// <summary>
         /// Declares the address each file and editor column holds before the write, null for a new row. Each line
-        /// ends with its newline, so an entity with no such column gets the text it got before the file step.
+        /// ends with its newline, so an entity with no such column gets no blank line.
         /// </summary>
         internal static string GetCurrentAddressDeclarations(SpiderlyClass entity, NullableContextOptions nullableContext) =>
             Lines(GetFileAndEditorColumns(entity)
@@ -158,8 +158,9 @@ namespace Spiderly.SourceGenerators.Net
 
             foreach (SpiderlyProperty property in GetFileColumns(entity))
             {
-                string retain = property.HasRetainReplacedBlobsAttribute() ? "true" : "false";
-                result.Add($"                await {SaveFileStepField}.WrittenAsync({ServicesGenerator.GetFileManagerServiceField(property)}, current{property.Name}, poco.{property.Name}, retainReplaced: {retain});");
+                result.Add($"                await {SaveFileStepField}.WrittenAsync(current{property.Name}, poco.{property.Name});");
+                if (!property.HasRetainReplacedBlobsAttribute())
+                    result.Add($"                {SaveFileStepField}.Replaced({ServicesGenerator.GetFileManagerServiceField(property)}, current{property.Name}, poco.{property.Name});");
             }
 
             return result;
