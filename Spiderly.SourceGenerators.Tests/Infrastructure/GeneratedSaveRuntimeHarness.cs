@@ -24,13 +24,18 @@ namespace Spiderly.SourceGenerators.Tests.Infrastructure;
 /// <para>
 /// It is the fixture of the <see cref="GeneratedSaveProbeCollection"/>: xUnit builds it once, before the first
 /// test of the collection. The build counts in the suite's time, and not in the time of the test that xUnit runs
-/// first. The Business project keeps the app's entities: this WebAPI build is the one
-/// test that compiles their generated controllers.
+/// first: the build took 40 s, and each test takes under 1 s (measured 2026-12-23). Use this form, not a static
+/// <c>Lazy</c>, for a harness whose build alone is over a test's time target.
+/// </para>
+/// <para>
+/// The Business project keeps the app's entities. On 2026-12-23 no other test ran <c>ControllerGenerator</c>
+/// over them (a grep for <c>ControllerGenerator</c> in this project), so this WebAPI build is the one check that
+/// their generated controllers compile.
 /// </para>
 /// </summary>
 public sealed class GeneratedSaveRuntimeHarness
 {
-    public sealed record Outcome(
+    internal sealed record Outcome(
         int? ActionStatusCode,
         Exception? Thrown,
         IReadOnlyList<string> Log,
@@ -137,8 +142,8 @@ public sealed class GeneratedSaveRuntimeHarness
 /// <summary>
 /// The test classes that run the save probe. They share one <see cref="GeneratedSaveRuntimeHarness"/>.
 /// </summary>
-[CollectionDefinition(Name)]
+[CollectionDefinition(Collection)]
 public sealed class GeneratedSaveProbeCollection : ICollectionFixture<GeneratedSaveRuntimeHarness>
 {
-    public const string Name = "Generated save probe";
+    public const string Collection = "Generated save probe";
 }

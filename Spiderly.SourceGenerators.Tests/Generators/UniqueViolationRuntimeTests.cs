@@ -10,7 +10,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// <c>ValidateShelfItemAsync</c> covers with a read, and one on <c>Shelf.NameKey</c>, a column the write fills
 /// from <c>Name</c> under <c>[DerivedFrom(nameof(Name))]</c>, which no Validate rule covers.
 /// </summary>
-[Collection(GeneratedSaveProbeCollection.Name)]
+[Collection(GeneratedSaveProbeCollection.Collection)]
 public class UniqueViolationRuntimeTests(GeneratedSaveRuntimeHarness probe)
 {
     private const string ItemCodePointer = "/orderedItemsSaveBodyDTO/0/shelfItemDTO/code";
