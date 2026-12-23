@@ -227,9 +227,9 @@ namespace {{basePartOfNamespace}}.Services
 
 {{ServiceSaveGenerator.GetSavingData(entity, allEntities)}}
 
-{{string.Join("\n\n", ServiceSaveGenerator.GetUploadBlobMethods(entity, allEntities))}}
+{{string.Join("\n\n", ServiceUploadGenerator.GetUploadBlobMethods(entity, allEntities))}}
 
-{{string.Join("\n\n", ServiceSaveGenerator.GetUploadEditorImageMethods(entity, allEntities))}}
+{{string.Join("\n\n", ServiceUploadGenerator.GetUploadEditorImageMethods(entity, allEntities))}}
 
         #endregion
 

@@ -946,7 +946,7 @@ namespace Spiderly.SourceGenerators.Shared
         /// This duplicates <c>Spiderly.Shared.BlobKeyConventions.DefaultKeyPrefix</c> by necessity:
         /// the source generator is a dependency-free netstandard2.0 analyzer and cannot reference
         /// the runtime library. Its other twin is
-        /// <see cref="ServiceSaveGenerator.GetBlobKeyPrefixExpression"/>, which composes the same
+        /// <see cref="BlobKeyPrefixExpression.ForBlob"/>, which composes the same
         /// default from <c>nameof</c> so renames track — an expression, not a value. Three
         /// spellings, one rule: change one, change all three.
         /// </para>
