@@ -144,8 +144,8 @@ namespace Spiderly.SourceGenerators.Shared
 
         /// <summary>
         /// True when the property carries <c>[ExcludeFromDTO]</c>. Narrow attribute check only —
-        /// use this (NOT <see cref="DtoShapeExtensions.ShouldSkipPropertyInDTO"/>) when filtering the SaveBody /
-        /// MainUIForm collection loops, where <see cref="DtoShapeExtensions.ShouldSkipPropertyInDTO"/> would wrongly
+        /// use this (NOT <see cref="DTOShapeExtensions.ShouldSkipPropertyInDTO"/>) when filtering the SaveBody /
+        /// MainUIForm collection loops, where <see cref="DTOShapeExtensions.ShouldSkipPropertyInDTO"/> would wrongly
         /// drop every ordered-one-to-many / many-to-many property (they are one-to-many types
         /// without <c>[GenerateCommaSeparatedDisplayName]</c>/<c>[IncludeInDTO]</c>).
         /// </summary>

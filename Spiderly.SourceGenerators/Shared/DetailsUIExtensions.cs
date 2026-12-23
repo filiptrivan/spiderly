@@ -7,7 +7,7 @@ namespace Spiderly.SourceGenerators.Shared
     /// <summary>
     /// Decides which entities get a details page, and which properties it renders.
     /// </summary>
-    public static class DetailsUiExtensions
+    public static class DetailsUIExtensions
     {
         /// <summary>
         /// True when this entity gets a generated base-details component. The component emitter

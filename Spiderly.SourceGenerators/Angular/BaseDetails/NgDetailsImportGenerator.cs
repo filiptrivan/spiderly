@@ -71,7 +71,7 @@ import {
         /// The generated <c>get{Enum}NamebookList</c> builder of every enum that renders as a dropdown on a generated
         /// entity component, from the same per-entity dropdown walk as the option-population emitter
         /// (<see cref="NgDetailsPropertyBlockGenerator.GetEnumDropdownContexts"/>) and the same
-        /// <see cref="DetailsUiExtensions.GeneratesDetailsComponent"/> entity filter as the component emitter.
+        /// <see cref="DetailsUIExtensions.GeneratesDetailsComponent"/> entity filter as the component emitter.
         /// </summary>
         private static IEnumerable<string> GetEnumNamebookListNames(List<SpiderlyClass> currentProjectEntities, List<SpiderlyClass> entities, List<SpiderlyClass> customDTOClasses)
         {

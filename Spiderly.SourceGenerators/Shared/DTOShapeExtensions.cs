@@ -5,7 +5,7 @@ namespace Spiderly.SourceGenerators.Shared
     /// <summary>
     /// Decides the shape of an entity's DTO: its base type, which properties it skips and which columns are nullable.
     /// </summary>
-    public static class DtoShapeExtensions
+    public static class DTOShapeExtensions
     {
         public static string? GetDTOBaseType(this SpiderlyClass c)
         {
