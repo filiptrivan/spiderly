@@ -14,7 +14,6 @@ Spiderly.SourceGenerators/Shared/SpiderlyDiagnostics.cs
 claude-plugins/docs/entity-design/index.md
 claude-plugins/skills/deployment/SKILL.md
 docs/data-table-operator-owned-view.md
-docs/external-auth-providers.md
 docs/superpowers/plans/2026-05-30-one-to-one-support.md
 docs/superpowers/plans/2026-06-14-agent-eval-harness-phase1.md
 docs/superpowers/plans/2026-06-17-agent-guidance-finalize.md
