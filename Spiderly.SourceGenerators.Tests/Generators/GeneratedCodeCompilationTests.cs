@@ -69,9 +69,7 @@ public class GeneratedCodeCompilationTests
     /// <summary>
     /// An optional editor property with stored images. The generated save passes the property to
     /// <c>Helper.ExtractImageUrlsFromHtml</c>, so the helper must take a null value without a warning.
-    /// The entity shape compiles alone (<c>entities: false</c>): the fixture graph adds no proof of it, and the
-    /// two tests that the class summary names compile that graph. Run alone, the test took 9 s and 11 s with
-    /// the graph, and 5 s and 5 s without it (measured 2026-12-23).
+    /// The shape compiles without the entity SSOTs (<c>CompileAllGenerators</c> → <c>entities</c> says why).
     /// </summary>
     [Fact]
     public void EveryDotNetGenerator_PassesANullableEditorPropertyToItsImageCleanup()
