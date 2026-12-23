@@ -1,8 +1,5 @@
 using System.Collections.Generic;
-using System.IO;
 using System.Reflection;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Spiderly.SourceGenerators.Net;
 using Xunit.Abstractions;
 using Xunit.Sdk;
@@ -24,7 +21,7 @@ namespace Spiderly.SourceGenerators.Tests.Infrastructure;
 /// </para>
 /// <para>
 /// xUnit v2 has no assembly fixture. A test framework that runs code before its test assembly runner is the
-/// usual replacement. A filtered run pays the warm-up too, about 2 s.
+/// usual replacement. A filtered run pays the warm-up too.
 /// </para>
 /// </summary>
 public sealed class RoslynWarmUpFramework : XunitTestFramework
@@ -50,41 +47,28 @@ public sealed class RoslynWarmUpFramework : XunitTestFramework
             base.RunTestCases(testCases, executionMessageSink, executionOptions);
         }
 
-        // Binds, runs a generator and emits, so each of the three pays its JIT here. A warm-up that fails
-        // costs only time, so it does not stop the run: the diagnostic message says why.
-        private void WarmUp()
+        // Runs a generator on each of the two harnesses the tests use, so their bind, generator run and emit
+        // pay their JIT here. GeneratedSaveProbeCollection's warm-up also throws when it fails: a broken
+        // warm-up fails the run, and nobody misses it.
+        private static void WarmUp()
         {
-            const string source = """
-                using Spiderly.Shared.Attributes;
+            const string source = $$"""
                 using Spiderly.Shared.Attributes.Entity;
                 using Spiderly.Shared.BaseEntities;
 
-                namespace WarmUp.Business.Entities
+                namespace {{GeneratedCodeCompilationHarness.AppName}}.Business.Entities
                 {
                     [SpiderlyEntity]
-                    public class Brand : BusinessObject<long>
+                    public class WarmUpBrand : BusinessObject<long>
                     {
                         [DisplayName]
-                        public string Name { get; set; }
+                        public string Name { get; set; } = null!;
                     }
                 }
                 """;
 
-            try
-            {
-                CSharpCompilation compilation = CSharpCompilation.Create(
-                    assemblyName: "Spiderly.SourceGenerators.Tests.WarmUp",
-                    syntaxTrees: [CSharpSyntaxTree.ParseText(source)],
-                    references: TestMetadataReferences.All,
-                    options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-                CSharpGeneratorDriver.Create(new EntitiesToDTOGenerator().AsSourceGenerator())
-                    .RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out _);
-                output.Emit(Stream.Null);
-            }
-            catch (Exception exception)
-            {
-                DiagnosticMessageSink.OnMessage(new DiagnosticMessage($"The Roslyn warm-up failed, so the first tests pay Roslyn's JIT: {exception}"));
-            }
+            GeneratorTestHarness.Run<EntitiesToDTOGenerator>(source).GetRunResult();
+            GeneratedCodeCompilationHarness.EmitAndLoadWith([new EntitiesToDTOGenerator()], source);
         }
     }
 }
