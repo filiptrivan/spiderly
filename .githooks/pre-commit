@@ -178,11 +178,13 @@ if echo "$staged" | grep -qE "$lint_src|$lint_inputs"; then
 fi
 
 # --- ci-workflows checks: the Size cap and No task lists ---------------------------------------
-# ci_workflows_check <name> <script>: <script> of the ci-workflows clone beside this repo's main
-# checkout, run on what this commit stages; its header holds its rules. A contributor without the
+# ci_workflows_check <name> <script>: <script> of ci-workflows, run on what this commit stages; its
+# header holds its rules. The clone beside this tree comes first, since it has the same base as
+# these hooks. Else the clone beside the main checkout runs the script. A contributor without either
 # clone skips it, and CI judges their pull request.
 ci_workflows_check() {
-  checker="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../ci-workflows/$2"
+  checker="$(dirname "$(git rev-parse --show-toplevel)")/ci-workflows/$2"
+  [ -f "$checker" ] || checker="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../ci-workflows/$2"
   if [ ! -f "$checker" ]; then
     echo "pre-commit: $1 skipped: no $checker; CI judges the pull request." >&2
   elif ! out=$(node "$checker" --staged 2>&1); then

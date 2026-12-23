@@ -106,6 +106,38 @@ namespace Spiderly.Shared.Helpers
                 : $"{keyPrefix}/{objectId}/{BuildFileSegment(descriptiveName, options)}.{extension}";
         }
 
+        /// <summary>
+        /// The hex characters of the SHA-256 in a content key (<see cref="BuildContentKey"/>): 64 bits, so two
+        /// different files of one prefix and name share a key about once in 2^32 files.
+        /// </summary>
+        public const int ContentHashLength = 16;
+
+        /// <summary>
+        /// The key of the media store (<c>IMediaStore.PutAsync</c>): <c>{keyPrefix}/{slug}-{16 hex}.{extension}</c>,
+        /// or <c>{keyPrefix}/{16 hex}.{extension}</c> when <paramref name="name"/> gives no slug. The hex is the start of
+        /// <paramref name="sha256Hex"/>, the hash of the stored bytes, so the same bytes and name give the same key, and
+        /// new bytes a new key (the immutable cache stays right). It holds no row id and no <c>_tmp</c>. The slug is
+        /// <see cref="SlugifyDescriptiveName"/>'s, under <paramref name="options"/>.
+        /// </summary>
+        /// <param name="keyPrefix">The column's prefix.</param>
+        /// <param name="name">Text for a readable key, such as the row's display name, or null.</param>
+        /// <param name="sha256Hex">The lower-case hex SHA-256 of the stored bytes.</param>
+        /// <param name="extension">The stored format's extension, without its dot.</param>
+        /// <param name="options">The slug options; <see cref="BlobKeyOptions.Default"/> when null.</param>
+        public static string BuildContentKey(string keyPrefix, string? name, string sha256Hex, string extension, BlobKeyOptions? options = null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(keyPrefix);
+            ArgumentException.ThrowIfNullOrWhiteSpace(extension);
+            if (sha256Hex == null || sha256Hex.Length < ContentHashLength)
+                throw new ArgumentException($"The hash must hold at least {ContentHashLength} hex characters.", nameof(sha256Hex));
+
+            string hash = sha256Hex[..ContentHashLength];
+            string? slug = SlugifyDescriptiveName(name, options);
+            string fileSegment = slug == null ? hash : $"{slug}-{hash}";
+
+            return $"{keyPrefix.TrimEnd('/')}/{fileSegment}.{extension}";
+        }
+
         public static bool IsStagingObjectId(string objectId) =>
             string.IsNullOrEmpty(objectId) || objectId == "0";
 

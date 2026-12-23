@@ -33,22 +33,38 @@ namespace Spiderly.Shared.Services
             string? newFileName = null
         )
         {
-            if (newFileName == null)
-            {
-                newFileName = BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
-            }
+            newFileName ??= BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
 
-            var putRequest = new PutObjectRequest
+            return await PutAsync(newFileName, content);
+        }
+
+        /// <inheritdoc/>
+        public async Task<string> PutAsync(string key, Stream content)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+            await _s3Client.PutObjectAsync(new PutObjectRequest
             {
                 BucketName = _bucketName,
-                Key = newFileName,
+                Key = key,
                 InputStream = content,
                 DisablePayloadSigning = true,
-            };
+            });
 
-            await _s3Client.PutObjectAsync(putRequest);
+            return key;
+        }
 
-            return newFileName;
+        /// <inheritdoc/>
+        public string AddressOf(string key) => key;
+
+        /// <inheritdoc/>
+        public Task<bool> ExistsAsync(string key) => _s3Client.ObjectExistsAsync(_bucketName, key);
+
+        /// <inheritdoc/>
+        public async Task DeleteAsync(string address)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(address);
+            await _s3Client.DeleteObjectAsync(_bucketName, address);
         }
 
         /// <summary>

@@ -9,6 +9,30 @@ namespace Spiderly.Shared.Interfaces
     public interface IFileManager
     {
         /// <summary>
+        /// The plain put: writes <paramref name="content"/> at <paramref name="key"/>, the key the caller gives, and
+        /// answers its address (<see cref="AddressOf"/>). It runs no Upload rule and writes no Upload record, so
+        /// nothing ever deletes the file by itself: use it for a file that no row holds (an email's picture, a job's
+        /// output). A file a row holds goes through <c>IMediaStore.PutAsync</c>, which puts through this. A file
+        /// already at <paramref name="key"/> is replaced. The content type comes from the key's extension.
+        /// </summary>
+        Task<string> PutAsync(string key, Stream content);
+
+        /// <summary>
+        /// The address a row stores for <paramref name="key"/>: the public URL for a public bucket, the key itself
+        /// for a private bucket or the disk.
+        /// </summary>
+        string AddressOf(string key);
+
+        /// <summary>Whether a file is at <paramref name="key"/>: one HEAD, never a listing.</summary>
+        Task<bool> ExistsAsync(string key);
+
+        /// <summary>
+        /// Deletes the one file at <paramref name="address"/> (as <see cref="AddressOf"/> answers it). A missing file
+        /// is no error. It never lists the bucket.
+        /// </summary>
+        Task DeleteAsync(string address);
+
+        /// <summary>
         /// Uploads and returns the newly generated file name (key, or URL for public providers).
         /// <paramref name="descriptiveName"/> — when the owning entity can supply one — becomes
         /// the slugified, human/SEO-readable part of the key (see <c>BlobKeyConventions</c>).

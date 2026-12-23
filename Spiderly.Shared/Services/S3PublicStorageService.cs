@@ -38,32 +38,44 @@ namespace Spiderly.Shared.Services
             string? newFileName = null
         )
         {
-            if (newFileName == null)
-            {
-                newFileName = BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
-            }
+            newFileName ??= BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
 
-            FileExtensionContentTypeProvider provider = new FileExtensionContentTypeProvider();
-            if (!provider.TryGetContentType(fileName, out string? contentType))
-            {
+            return await PutAsync(newFileName, content);
+        }
+
+        /// <inheritdoc/>
+        public async Task<string> PutAsync(string key, Stream content)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+            FileExtensionContentTypeProvider provider = new();
+            if (!provider.TryGetContentType(key, out string? contentType))
                 contentType = "application/octet-stream";
-            }
 
-            PutObjectRequest putRequest = new PutObjectRequest
+            await _s3Client.PutObjectAsync(new PutObjectRequest
             {
                 BucketName = _bucketName,
-                Key = newFileName,
+                Key = key,
                 InputStream = content,
                 ContentType = contentType,
                 DisablePayloadSigning = true, // Essential fix for R2
-                Headers = {
-                    CacheControl = "public, max-age=31536000, immutable"
-                },
-            };
+                Headers = { CacheControl = "public, max-age=31536000, immutable" },
+            });
 
-            await _s3Client.PutObjectAsync(putRequest);
+            return BuildUrl(key);
+        }
 
-            return BuildUrl(newFileName);
+        /// <inheritdoc/>
+        public string AddressOf(string key) => BuildUrl(key);
+
+        /// <inheritdoc/>
+        public Task<bool> ExistsAsync(string key) => _s3Client.ObjectExistsAsync(_bucketName, key);
+
+        /// <inheritdoc/>
+        public async Task DeleteAsync(string address)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(address);
+            await _s3Client.DeleteObjectAsync(_bucketName, ExtractS3KeyFromUrl(address));
         }
 
         public async Task DeleteNonActiveBlobs(

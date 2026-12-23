@@ -8,7 +8,7 @@ namespace Spiderly.Shared.Images
     /// </summary>
     /// <remarks>
     /// The formats are the nine ImageSharp 3.1.12 knew, so a size or format read names each one as it did
-    /// when ImageSharp was the reader's library. Each detection agrees with ImageSharp's on
+    /// when ImageSharp was the reader's library, and AVIF. Each detection agrees with ImageSharp's on
     /// valid files. It also takes a short header, and BigTIFF, which ImageSharp refused.
     /// </remarks>
     internal static class ImageSignatures
@@ -29,6 +29,8 @@ namespace Spiderly.Shared.Images
                 return ImageFormat.Webp;
             if (bytes.StartsWith("II*\0"u8) || bytes.StartsWith("MM\0*"u8) || bytes.StartsWith("II+\0"u8) || bytes.StartsWith("MM\0+"u8))
                 return ImageFormat.Tiff;
+            if (IsAvif(bytes))
+                return ImageFormat.Avif;
             if (bytes.StartsWith("BM"u8))
                 return ImageFormat.Bmp;
             if (bytes.Length >= 14 && bytes.StartsWith("qoif"u8))
@@ -39,6 +41,35 @@ namespace Spiderly.Shared.Images
                 return ImageFormat.Tga;
             return null;
         }
+
+        /// <summary>
+        /// An AVIF: an ISO-BMFF <c>ftyp</c> box whose major brand is <c>avif</c> (a still image) or
+        /// <c>avis</c> (a sequence). Some encoders write the general HEIF brand <c>mif1</c>, <c>msf1</c>
+        /// or <c>miaf</c> as the major brand, with <c>avif</c> or <c>avis</c> among the compatible
+        /// brands. libheif reads both kinds. A HEIC major brand is never an AVIF.
+        /// </summary>
+        private static bool IsAvif(ReadOnlySpan<byte> bytes)
+        {
+            if (bytes.Length < 12 || !bytes[4..8].SequenceEqual("ftyp"u8))
+                return false;
+
+            ReadOnlySpan<byte> major = bytes[8..12];
+            if (IsAvifBrand(major))
+                return true;
+            if (!(major.SequenceEqual("mif1"u8) || major.SequenceEqual("msf1"u8) || major.SequenceEqual("miaf"u8)))
+                return false;
+
+            // The ftyp box: its size, "ftyp", the major brand, a minor version, then the compatible brands.
+            int boxEnd = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(bytes), (uint)bytes.Length);
+            for (int at = 16; at + 4 <= boxEnd; at += 4)
+            {
+                if (IsAvifBrand(bytes[at..(at + 4)]))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsAvifBrand(ReadOnlySpan<byte> brand) => brand.SequenceEqual("avif"u8) || brand.SequenceEqual("avis"u8);
 
         /// <summary>
         /// The size in the header of a BMP, QOI, PBM or TGA, or null when the header is cut off, is broken,

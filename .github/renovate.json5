@@ -1,5 +1,5 @@
 // Renovate keeps the .NET pins current. The shared preset holds the rules, and this file adds
-// Spiderly's managers. .github/workflows/renovate.yml runs it.
+// Spiderly's managers. A weekly self-hosted Renovate run, outside this repo, runs it.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["github>filiptrivan/ci-workflows//renovate/dotnet.json5"],

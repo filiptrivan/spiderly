@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
 using Spiderly.Shared.Exceptions;
@@ -16,31 +15,10 @@ namespace Spiderly.Shared.Tests
     /// </summary>
     public class UploadRefusalTextTests
     {
-        /// <summary>
-        /// A <see cref="JsonStringLocalizer"/> over one <c>sr-Latn-RS.json</c> file, read in that culture,
-        /// as an app's localizer reaches <see cref="StringLocalizerExtensions.TranslateOrFallback"/>.
-        /// </summary>
-        private static T WithTranslations<T>(string json, Func<JsonStringLocalizer, T> act)
-        {
-            string folder = Directory.CreateTempSubdirectory("spiderly-translations-").FullName;
-            CultureInfo culture = CultureInfo.CurrentCulture;
-            try
-            {
-                File.WriteAllText(Path.Combine(folder, "sr-Latn-RS.json"), json);
-                CultureInfo.CurrentCulture = new CultureInfo("sr-Latn-RS");
-                return act(new JsonStringLocalizer(folder));
-            }
-            finally
-            {
-                CultureInfo.CurrentCulture = culture;
-                Directory.Delete(folder, recursive: true);
-            }
-        }
-
         [Fact]
         public void A_key_the_app_has_not_translated_shows_the_English_fallback_never_the_key_name()
         {
-            BusinessException ex = WithTranslations("""{ "SomeOtherKey": "Nešto drugo" }""", localizer =>
+            BusinessException ex = TranslationsFolder.With("""{ "SomeOtherKey": "Nešto drugo" }""", localizer =>
                 Assert.Throws<BusinessException>(() =>
                     Helper.ValidateFileSize(fileSize: 3_000_000, maxFileSize: 2_000_000, localizer)));
 
@@ -50,7 +28,7 @@ namespace Spiderly.Shared.Tests
         [Fact]
         public async Task An_unreadable_image_the_app_has_not_translated_shows_the_English_fallback()
         {
-            BusinessException ex = await WithTranslations("{}", localizer =>
+            BusinessException ex = await TranslationsFolder.With("{}", localizer =>
                 Assert.ThrowsAsync<BusinessException>(() =>
                     Helper.ValidateImageDimensions(new MemoryStream(FileUploadValidationTests.CutOffPng()), width: 6, height: 4, localizer)));
 
@@ -60,7 +38,7 @@ namespace Spiderly.Shared.Tests
         [Fact]
         public void A_translated_key_shows_the_translation_with_its_arguments_filled_in()
         {
-            BusinessException ex = WithTranslations("""{ "FileSizeExceeded": "Fajl ne sme biti veći od {0} MB." }""", localizer =>
+            BusinessException ex = TranslationsFolder.With("""{ "FileSizeExceeded": "Fajl ne sme biti veći od {0} MB." }""", localizer =>
                 Assert.Throws<BusinessException>(() =>
                     Helper.ValidateFileSize(fileSize: 3_000_000, maxFileSize: 2_000_000, localizer)));
 
@@ -79,7 +57,7 @@ namespace Spiderly.Shared.Tests
         [Fact]
         public void A_translation_of_a_refusal_with_no_arguments_shows_as_written_even_with_a_brace()
         {
-            BusinessException ex = WithTranslations("""{ "FileIsEmpty": "Fajl je prazan {0 bajtova}." }""", localizer =>
+            BusinessException ex = TranslationsFolder.With("""{ "FileIsEmpty": "Fajl je prazan {0 bajtova}." }""", localizer =>
                 Assert.Throws<BusinessException>(() =>
                     Helper.ValidateFileSignature(new MemoryStream(), "image/png", ["image/png"], localizer).GetAwaiter().GetResult()));
 
