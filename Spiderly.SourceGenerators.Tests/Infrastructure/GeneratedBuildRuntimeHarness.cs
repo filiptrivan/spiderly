@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Spiderly.Shared.DTO;
+using Spiderly.SourceGenerators.Net;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -23,9 +24,9 @@ namespace Spiderly.SourceGenerators.Tests.Infrastructure;
 /// <para>
 /// The provider must be EF, not <c>EnumerableQuery</c>: <c>Build</c> ends in <c>CountAsync()</c>,
 /// which needs an async query provider. Compilation + emit happen once (<see cref="Lazy{T}"/>) via
-/// <see cref="GeneratedCodeCompilationHarness.CompileAllGenerators"/> with one purpose-built
-/// scalar-only entity appended — scalar-only so the EF model registers just it, with no navigation
-/// discovery cascading over the whole fixture graph.
+/// <see cref="GeneratedCodeCompilationHarness.EmitAndLoad(IIncrementalGenerator, string[])"/>: only
+/// <see cref="PaginatedResultGenerator"/>, which writes <c>Build</c>, over one purpose-built scalar-only
+/// entity alone, so the EF model registers just it.
 /// </para>
 /// </summary>
 internal static class GeneratedBuildRuntimeHarness
@@ -57,7 +58,7 @@ internal static class GeneratedBuildRuntimeHarness
         """;
 
     // FilterDTO, BusinessException and PaginatedResult<T> bind by identity: see EmitAndLoad.
-    private static readonly Lazy<Assembly> Emitted = new(() => GeneratedCodeCompilationHarness.EmitAndLoad(EntitySource));
+    private static readonly Lazy<Assembly> Emitted = new(() => GeneratedCodeCompilationHarness.EmitAndLoad(new PaginatedResultGenerator(), EntitySource));
 
     private static readonly Lazy<Type> EntityType = new(() =>
         Emitted.Value.GetType($"{GeneratedCodeCompilationHarness.AppName}.Business.Entities.{EntityName}")
