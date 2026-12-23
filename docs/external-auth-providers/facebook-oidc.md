@@ -1,4 +1,6 @@
-# Spiderly External Authentication Providers — Design: Research: Facebook on the web as standard OIDC
+# External authentication providers: Facebook on the web is OIDC
+
+The numbered decisions ("decision 3") are in [core-decisions.md](core-decisions.md) → "Core decisions (and the rationale)". The index: [../external-auth-providers.md](../external-auth-providers.md).
 
 ## Findings — Facebook on the web is standard OIDC (research 2026-06-04, for a consuming app's storefront)
 

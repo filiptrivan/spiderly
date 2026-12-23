@@ -1,4 +1,6 @@
-# Spiderly External Authentication Providers — Design: What the build deleted and its slices
+# External authentication providers: what the build deleted and its slices
+
+The numbered decisions ("decision 3") are in [core-decisions.md](core-decisions.md) → "Core decisions (and the rationale)". The index: [../external-auth-providers.md](../external-auth-providers.md).
 
 ## What gets deleted
 

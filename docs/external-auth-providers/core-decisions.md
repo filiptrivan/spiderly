@@ -1,4 +1,6 @@
-# Spiderly External Authentication Providers — Design: The design decisions and the sign-in flow they give
+# External authentication providers: core decisions and the sign-in flow
+
+The index: [../external-auth-providers.md](../external-auth-providers.md).
 
 ## Core decisions (and the rationale)
 

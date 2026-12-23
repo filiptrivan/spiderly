@@ -1,4 +1,6 @@
-# Spiderly External Authentication Providers — Design: Lessons from running it: the stale-binary incident and the security re-grill
+# External authentication providers: operational lessons
+
+The numbered decisions ("decision 3") are in [core-decisions.md](core-decisions.md) → "Core decisions (and the rationale)". The index: [../external-auth-providers.md](../external-auth-providers.md).
 
 ## Operational lessons (2026-06-10 — stale-binary incident + security re-grill)
 

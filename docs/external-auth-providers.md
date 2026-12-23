@@ -14,15 +14,15 @@
 
 Each section below moved word for word into a file in `external-auth-providers/`, named for its job.
 
-| Section | File | Its job |
+| Section | File | Its subsections |
 |---|---|---|
-| Considered and rejected: dropping external-auth handling (2026-06-07) | [why.md](external-auth-providers/why.md) | Why the design exists, the options rejected and the two front-doors it keeps |
-| Two acquisition front-doors, one core — *do not collapse to one* | [why.md](external-auth-providers/why.md) | Why the design exists, the options rejected and the two front-doors it keeps |
-| Findings — Facebook on the web is standard OIDC (research 2026-06-04, for a consuming app's storefront) | [facebook-oidc.md](external-auth-providers/facebook-oidc.md) | Research: Facebook on the web as standard OIDC |
-| Operational lessons (2026-06-10 — stale-binary incident + security re-grill) | [operational-lessons.md](external-auth-providers/operational-lessons.md) | Lessons from running it: the stale-binary incident and the security re-grill |
-| Problem | [why.md](external-auth-providers/why.md) | Why the design exists, the options rejected and the two front-doors it keeps |
-| Reference: what other frameworks do | [why.md](external-auth-providers/why.md) | Why the design exists, the options rejected and the two front-doors it keeps |
-| Core decisions (and the rationale) | [core-decisions.md](external-auth-providers/core-decisions.md) | The design decisions and the sign-in flow they give |
-| End-to-end flow | [core-decisions.md](external-auth-providers/core-decisions.md) | The design decisions and the sign-in flow they give |
-| What gets deleted | [implementation-history.md](external-auth-providers/implementation-history.md) | What the build deleted and its slices |
-| Implementation plan (reviewable slices) | [implementation-history.md](external-auth-providers/implementation-history.md) | What the build deleted and its slices |
+| Considered and rejected: dropping external-auth handling (2026-06-07) | [why.md](external-auth-providers/why.md) | — |
+| Two acquisition front-doors, one core — *do not collapse to one* | [why.md](external-auth-providers/why.md) | — |
+| Findings — Facebook on the web is standard OIDC (research 2026-06-04, for a consuming app's storefront) | [facebook-oidc.md](external-auth-providers/facebook-oidc.md) | — |
+| Operational lessons (2026-06-10 — stale-binary incident + security re-grill) | [operational-lessons.md](external-auth-providers/operational-lessons.md) | 1. The registry validated at FIRST RESOLUTION, not at boot — fail-at-boot fix implemented (2026-06-11); 2. `TrustEmailVerified: true` for Facebook is sound — "sign in as someone else's email" can't start |
+| Problem | [why.md](external-auth-providers/why.md) | — |
+| Reference: what other frameworks do | [why.md](external-auth-providers/why.md) | — |
+| Core decisions (and the rationale) | [core-decisions.md](external-auth-providers/core-decisions.md) | — |
+| End-to-end flow | [core-decisions.md](external-auth-providers/core-decisions.md) | Admin (Angular — server-side code flow, B2); Storefront (Next.js — GIS id-token path, for Google only) |
+| What gets deleted | [implementation-history.md](external-auth-providers/implementation-history.md) | — |
+| Implementation plan (reviewable slices) | [implementation-history.md](external-auth-providers/implementation-history.md) | — |
