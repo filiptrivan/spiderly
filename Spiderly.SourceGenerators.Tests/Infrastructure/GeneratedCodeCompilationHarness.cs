@@ -133,28 +133,21 @@ internal static class GeneratedCodeCompilationHarness
     }
 
     /// <summary>
-    /// The sources every compilation needs: the implicit usings and the hand-written scaffolding. Parsed once per
+    /// The invariant sources (implicit usings + fixture/template entities + scaffolding), parsed once per
     /// test run. Syntax trees are immutable and safely shared across compilations; the only per-call
-    /// variation, <c>NullableContextOptions</c>, lives on the compilation, not the tree.
-    /// </summary>
-    private static readonly Lazy<ImmutableArray<SyntaxTree>> ScaffoldingTrees = new(() =>
-        new[] { ImplicitUsings, HandWrittenScaffolding }
-            .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))
-            .ToImmutableArray());
-
-    /// <summary>
-    /// The fixture and template entities (<see cref="EntitySources"/>), parsed once per test run. Without this,
+    /// variation — <c>NullableContextOptions</c> — lives on the compilation, not the tree. Without this,
     /// every caller re-read the embedded resources and re-parsed ~18 sources (multiple callers per run).
     /// </summary>
-    private static readonly Lazy<ImmutableArray<SyntaxTree>> EntityTrees = new(() =>
-        EntitySources()
+    private static readonly Lazy<ImmutableArray<SyntaxTree>> BaseTrees = new(() =>
+        new[] { ImplicitUsings }
+            .Concat(EntitySources())
+            .Append(HandWrittenScaffolding)
             .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))
             .ToImmutableArray());
 
     /// <summary>
     /// Compiles all generator output plus the input sources in ONE compilation, the way a real build does
-    /// (no generator sees another's output; the final compilation contains all of it). The input sources are
-    /// the fixture and template entities, then <paramref name="extraSources"/>.
+    /// (no generator sees another's output; the final compilation contains all of it).
     /// </summary>
     /// <param name="generatorDiagnostics">Diagnostics the GENERATORS reported — SPIDERLY### ids and any
     /// generator fault. These do NOT appear in the returned compilation's own diagnostics, so discarding them
@@ -162,19 +155,10 @@ internal static class GeneratedCodeCompilationHarness
     internal static Compilation CompileAllGenerators(
         out ImmutableArray<Diagnostic> generatorDiagnostics,
         IEnumerable<string>? extraSources = null,
-        NullableContextOptions nullable = NullableContextOptions.Enable) =>
-        Compile(DotNetGenerators, EntityTrees.Value, extraSources ?? [], nullable, out generatorDiagnostics);
-
-    private static Compilation Compile(
-        IEnumerable<IIncrementalGenerator> generators,
-        IEnumerable<SyntaxTree> entityTrees,
-        IEnumerable<string> extraSources,
-        NullableContextOptions nullable,
-        out ImmutableArray<Diagnostic> generatorDiagnostics)
+        NullableContextOptions nullable = NullableContextOptions.Enable)
     {
-        IEnumerable<SyntaxTree> trees = ScaffoldingTrees.Value
-            .Concat(entityTrees)
-            .Concat(extraSources.Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions)));
+        IEnumerable<SyntaxTree> trees = BaseTrees.Value
+            .Concat((extraSources ?? []).Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions)));
 
         CSharpCompilation compilation = CSharpCompilation.Create(
             assemblyName: $"{AppName}.Business",
@@ -185,38 +169,22 @@ internal static class GeneratedCodeCompilationHarness
         // parseOptions must be passed explicitly: the driver parses GENERATED trees with its own options,
         // and mixing them with the inputs' language version throws "Inconsistent language versions".
         CSharpGeneratorDriver
-            .Create(generators.Select(g => g.AsSourceGenerator()), parseOptions: ParseOptions)
+            .Create(DotNetGenerators.Select(g => g.AsSourceGenerator()), parseOptions: ParseOptions)
             .RunGeneratorsAndUpdateCompilation(compilation, out Compilation withGenerated, out generatorDiagnostics);
 
         return withGenerated;
     }
 
     /// <summary>
-    /// Compiles all generators over <paramref name="extraSources"/>, emits the result and loads it, for a test
-    /// that RUNS generated code. The fixture and template entities stay out: <c>GeneratedCodeCompilationTests</c>
-    /// proves the whole graph compiles, and a runtime test needs only its own entity. Measured 2026-12-23, the
-    /// class run alone: with the whole graph, <c>PaginatedBuildRuntimeBehaviorTests</c>' first test took 34 to 39 s;
-    /// without it, and with only its one generator, 10 to 16 s. A generator diagnostic of Warning or worse
-    /// fails it, as <c>AssertCompilesClean</c> does, so a SPIDERLY### warning cannot pass a runtime test and
-    /// fail the compilation one. The compilation references the same Spiderly.Shared, EF Core and
-    /// FluentValidation files this test process has loaded, so the emitted assembly binds to them by identity,
-    /// and their types are shared.
+    /// Compiles all generators with <paramref name="extraSources"/>, emits the result and loads it, for a test
+    /// that RUNS generated code. A generator diagnostic of Warning or worse fails it, as
+    /// <c>AssertCompilesClean</c> does, so a SPIDERLY### warning cannot pass a runtime test and fail the
+    /// compilation one. The compilation references the same Spiderly.Shared, EF Core and FluentValidation files this test
+    /// process has loaded, so the emitted assembly binds to them by identity, and their types are shared.
     /// </summary>
-    internal static Assembly EmitAndLoad(params string[] extraSources) =>
-        EmitAndLoad(DotNetGenerators, extraSources);
-
-    /// <summary>
-    /// <see cref="EmitAndLoad(string[])"/> with only <typeparamref name="TGenerator"/>, for a runtime test of one
-    /// generator's output. That output is the same as in a build of every generator (see
-    /// <see cref="CompileAllGenerators"/>), so the other generators would only add code to compile and emit.
-    /// </summary>
-    internal static Assembly EmitAndLoad<TGenerator>(params string[] extraSources)
-        where TGenerator : IIncrementalGenerator, new() =>
-        EmitAndLoad([new TGenerator()], extraSources);
-
-    private static Assembly EmitAndLoad(IEnumerable<IIncrementalGenerator> generators, string[] extraSources)
+    internal static Assembly EmitAndLoad(params string[] extraSources)
     {
-        Compilation compilation = Compile(generators, [], extraSources, NullableContextOptions.Enable, out ImmutableArray<Diagnostic> generatorDiagnostics);
+        Compilation compilation = CompileAllGenerators(out ImmutableArray<Diagnostic> generatorDiagnostics, extraSources);
         ThrowOnGeneratorDiagnostics(generatorDiagnostics);
         return Assembly.Load(EmitOrThrow(compilation));
     }
