@@ -19,12 +19,12 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// situation being fixed, where a green local suite meant nothing.
 /// </para>
 /// <para>
-/// No test compiles the entity graph alone. Each test adds its shape to the whole graph, and
-/// <c>AssertCompilesClean</c> checks all of the generated code. So each green test also proves that the
-/// graph compiles. A full compile takes seconds, and a test of the graph alone repeats one.
-/// <see cref="ComplexManyToManyListCompilationTests"/> compiles in both nullable contexts. The generators
-/// emit differently for each: an NRT-off consumer gets <c>#nullable disable</c> headers and DTO properties
-/// with no annotations.
+/// No test compiles the entity graph alone. Each test that calls <c>AssertCompilesClean</c> adds its shape
+/// to the whole graph, and that assert checks all of the generated code. So each such green test also
+/// proves that the graph compiles. A test of the graph alone repeats that compile, about 5 to 15 s each
+/// (measured 2026-12-23, a Release run of this class alone). The tests in this class compile with
+/// nullable reference types on. <see cref="ComplexManyToManyListCompilationTests"/> also compiles with
+/// them off.
 /// </para>
 /// </summary>
 public class GeneratedCodeCompilationTests

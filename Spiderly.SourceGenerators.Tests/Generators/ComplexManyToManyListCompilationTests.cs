@@ -9,6 +9,12 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// many-to-many list is the one collection control whose generated update reads the junction's payload columns,
 /// so each shape here is one way that read can fail to compile. <see cref="GeneratedCodeCompilationTests"/> says
 /// why no warning in generated code is allowed.
+/// <para>
+/// Each shape compiles with nullable reference types off and on, because the generators emit differently for
+/// each. With them off, a consumer gets <c>#nullable disable</c> headers and DTO properties with no
+/// annotations. The <c>Disable</c> rows here are the only tests that compile the whole entity graph with them
+/// off. Keep at least one, or the off context loses its proof.
+/// </para>
 /// </summary>
 public class ComplexManyToManyListCompilationTests
 {
