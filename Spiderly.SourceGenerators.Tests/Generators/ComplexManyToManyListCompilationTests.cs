@@ -9,6 +9,10 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// many-to-many list is the one collection control whose generated update reads the junction's payload columns,
 /// so each shape here is one way that read can fail to compile. <see cref="GeneratedCodeCompilationTests"/> says
 /// why no warning in generated code is allowed.
+/// <para>
+/// Each shape is self-contained, so it compiles without the entity SSOT: the SSOT's own compile is
+/// <see cref="GeneratedCodeCompilationTests"/>, and binding its generated code again here only cost time.
+/// </para>
 /// </summary>
 public class ComplexManyToManyListCompilationTests
 {
@@ -79,9 +83,9 @@ public class ComplexManyToManyListCompilationTests
             """;
 
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics, [KeylessJunctionWithPayload], nullable);
+            out ImmutableArray<Diagnostic> generatorDiagnostics, [KeylessJunctionWithPayload], nullable, withEntitySsot: false);
 
-        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
+        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics, entityWithService: "Depot");
     }
 
     /// <summary>
@@ -146,8 +150,8 @@ public class ComplexManyToManyListCompilationTests
             """;
 
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics, [JunctionWithTwoPayloadColumns], nullable);
+            out ImmutableArray<Diagnostic> generatorDiagnostics, [JunctionWithTwoPayloadColumns], nullable, withEntitySsot: false);
 
-        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
+        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics, entityWithService: "Shelf");
     }
 }

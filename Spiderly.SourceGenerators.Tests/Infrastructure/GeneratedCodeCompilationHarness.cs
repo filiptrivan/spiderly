@@ -146,18 +146,30 @@ internal static class GeneratedCodeCompilationHarness
             .ToImmutableArray());
 
     /// <summary>
+    /// The implicit usings and the scaffolding, with no entity. A test of one entity shape compiles over these,
+    /// since binding the generated code of the whole entity SSOT is most of a compile's time.
+    /// </summary>
+    private static readonly Lazy<ImmutableArray<SyntaxTree>> ScaffoldingTrees = new(() =>
+        new[] { ImplicitUsings, HandWrittenScaffolding }
+            .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))
+            .ToImmutableArray());
+
+    /// <summary>
     /// Compiles all generator output plus the input sources in ONE compilation, the way a real build does
     /// (no generator sees another's output; the final compilation contains all of it).
     /// </summary>
     /// <param name="generatorDiagnostics">Diagnostics the GENERATORS reported — SPIDERLY### ids and any
     /// generator fault. These do NOT appear in the returned compilation's own diagnostics, so discarding them
     /// let a SPIDERLY028 on the type-zoo fixture pass this harness and fail CI's real build instead.</param>
+    /// <param name="withEntitySsot">False compiles <paramref name="extraSources"/> with no other entity: a test
+    /// of one self-contained entity shape, which then runs in a fraction of the time.</param>
     internal static Compilation CompileAllGenerators(
         out ImmutableArray<Diagnostic> generatorDiagnostics,
         IEnumerable<string>? extraSources = null,
-        NullableContextOptions nullable = NullableContextOptions.Enable)
+        NullableContextOptions nullable = NullableContextOptions.Enable,
+        bool withEntitySsot = true)
     {
-        IEnumerable<SyntaxTree> trees = BaseTrees.Value
+        IEnumerable<SyntaxTree> trees = (withEntitySsot ? BaseTrees : ScaffoldingTrees).Value
             .Concat((extraSources ?? []).Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions)));
 
         CSharpCompilation compilation = CSharpCompilation.Create(
@@ -242,7 +254,12 @@ internal static class GeneratedCodeCompilationHarness
     /// Asserts that the generators reported nothing, that each generator this compilation can reach wrote its
     /// file, and that the generated code compiles with no error and no warning of its own.
     /// </summary>
-    internal static void AssertCompilesClean(Compilation withGenerated, ImmutableArray<Diagnostic> generatorDiagnostics)
+    /// <param name="entityWithService">An entity of the compilation whose generated service must exist: the
+    /// SSOT's <c>TaskComment</c> by default, the shape's own entity for a compile without the SSOT.</param>
+    internal static void AssertCompilesClean(
+        Compilation withGenerated,
+        ImmutableArray<Diagnostic> generatorDiagnostics,
+        string entityWithService = "TaskComment")
     {
         // The GENERATORS' own diagnostics (SPIDERLY### and generator faults) are reported by the driver and
         // never reach the compilation, so they must be asserted separately. Omitting them is how a
@@ -266,7 +283,7 @@ internal static class GeneratedCodeCompilationHarness
 
         Assert.NotEmpty(generatedTrees);
 
-        foreach (string expected in ExpectedGeneratedFiles)
+        foreach (string expected in ExpectedGeneratedFiles.Append($"{entityWithService}Service.generated.cs"))
         {
             Assert.Contains(generatedTrees, t => t.FilePath.EndsWith(expected));
         }
@@ -314,7 +331,6 @@ internal static class GeneratedCodeCompilationHarness
         "Mapper.generated.cs",
         "EntityServiceDependencies.generated.cs",
         "EntityServiceRegistration.generated.cs",
-        "TaskCommentService.generated.cs",
         "ValidationRules.generated.cs",
         "PermissionCodes.generated.cs",
         "PaginatedResultGenerator.generated.cs",
