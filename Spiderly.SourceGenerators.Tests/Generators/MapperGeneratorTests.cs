@@ -67,6 +67,8 @@ public class MapperGeneratorTests
         }
     }
 
+    // A pure M2O source, with no [WithOne] on any entity. Its snapshot also pins the M2O mapper
+    // output, so that the 1-1 carve-out and later edits to the shared M2O branches cannot change it.
     [Fact]
     public Task EntityWithM2OAndDataMapper_EmitsMapperConfigs()
     {
