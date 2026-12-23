@@ -11,15 +11,15 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// from <c>Name</c> under <c>[DerivedFrom(nameof(Name))]</c>, which no Validate rule covers.
 /// </summary>
 [Collection(GeneratedSaveProbeCollection.Collection)]
-public class UniqueViolationRuntimeTests(GeneratedSaveRuntimeHarness probe)
+public class UniqueViolationRuntimeTests
 {
     private const string ItemCodePointer = "/orderedItemsSaveBodyDTO/0/shelfItemDTO/code";
 
     [Fact]
     public async Task A_holder_committed_between_Validate_and_the_write_gets_the_same_422_as_a_plain_clash()
     {
-        GeneratedSaveRuntimeHarness.Outcome plain = await probe.RunAsync("Oak", ["A1"], dryRun: false, storedItemCodes: ["A1"]);
-        GeneratedSaveRuntimeHarness.Outcome race = await probe.RunAsync("Oak", ["A1"], dryRun: false, raceItemCode: "A1");
+        GeneratedSaveRuntimeHarness.Outcome plain = await GeneratedSaveRuntimeHarness.RunAsync("Oak", ["A1"], dryRun: false, storedItemCodes: ["A1"]);
+        GeneratedSaveRuntimeHarness.Outcome race = await GeneratedSaveRuntimeHarness.RunAsync("Oak", ["A1"], dryRun: false, raceItemCode: "A1");
 
         (int plainStatus, JsonDocument plainBody) = await ExceptionAnswer.HandleAsync(plain.Thrown!);
         (int raceStatus, JsonDocument raceBody) = await ExceptionAnswer.HandleAsync(race.Thrown!);
@@ -36,35 +36,26 @@ public class UniqueViolationRuntimeTests(GeneratedSaveRuntimeHarness probe)
     }
 
     [Fact]
-    public async Task An_index_no_Validate_rule_covers_answers_UniqueValueTaken_under_its_field_with_no_query_after_the_violation()
+    public async Task An_index_no_Validate_rule_covers_answers_UniqueValueTaken_under_its_DerivedFrom_source_field_with_no_query_after_the_violation()
     {
         // "OAK" passes every validator; its NameKey "oak" clashes with the stored "Oak".
-        GeneratedSaveRuntimeHarness.Outcome outcome = await probe.RunAsync("OAK", [], dryRun: false, storedShelfNames: ["Oak"]);
+        GeneratedSaveRuntimeHarness.Outcome outcome = await GeneratedSaveRuntimeHarness.RunAsync("OAK", [], dryRun: false, storedShelfNames: ["Oak"]);
 
         (int status, JsonDocument body) = await ExceptionAnswer.HandleAsync(outcome.Thrown!);
 
         Assert.Equal(StatusCodes.Status422UnprocessableEntity, status);
         Assert.Equal("validation_failed", body.RootElement.GetProperty("errorCode").GetString());
         Assert.Equal("UniqueValueTaken", body.RootElement.GetProperty("fieldErrors").GetProperty("/shelfDTO/name")[0].GetString());
-        Assert.Equal(0, outcome.CommandsAfterFailure);
-    }
-
-    [Fact]
-    public async Task DerivedFrom_moves_the_error_key_from_the_derived_column_to_its_source_field()
-    {
-        GeneratedSaveRuntimeHarness.Outcome outcome = await probe.RunAsync("OAK", [], dryRun: false, storedShelfNames: ["Oak"]);
-
-        (_, JsonDocument body) = await ExceptionAnswer.HandleAsync(outcome.Thrown!);
-
-        // NameKey is the violated column; without [DerivedFrom] the key would be /shelfDTO/nameKey.
+        // NameKey is the violated column; [DerivedFrom] moves its key to Name, else it would be /shelfDTO/nameKey.
         Assert.Equal(["/shelfDTO/name"], ExceptionAnswer.FieldErrorKeys(body));
+        Assert.Equal(0, outcome.CommandsAfterFailure);
     }
 
     [Fact]
     public async Task A_clash_inside_the_body_s_ordered_list_points_at_the_item_s_index()
     {
         // No stored item holds A1, so Validate passes both times; the third item clashes with the first.
-        GeneratedSaveRuntimeHarness.Outcome outcome = await probe.RunAsync("Oak", ["A1", "B2", "A1"], dryRun: false);
+        GeneratedSaveRuntimeHarness.Outcome outcome = await GeneratedSaveRuntimeHarness.RunAsync("Oak", ["A1", "B2", "A1"], dryRun: false);
 
         (int status, JsonDocument body) = await ExceptionAnswer.HandleAsync(outcome.Thrown!);
 
@@ -77,7 +68,7 @@ public class UniqueViolationRuntimeTests(GeneratedSaveRuntimeHarness probe)
     [Fact]
     public async Task A_failed_save_is_not_retried()
     {
-        GeneratedSaveRuntimeHarness.Outcome outcome = await probe.RunAsync("Oak", ["A1"], dryRun: false, raceItemCode: "A1");
+        GeneratedSaveRuntimeHarness.Outcome outcome = await GeneratedSaveRuntimeHarness.RunAsync("Oak", ["A1"], dryRun: false, raceItemCode: "A1");
 
         Assert.NotNull(outcome.Thrown);
         Assert.Single(outcome.Log, x => x == "OnBeforeShelfInsert");

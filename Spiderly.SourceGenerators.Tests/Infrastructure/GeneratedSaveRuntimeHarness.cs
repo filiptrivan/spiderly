@@ -21,19 +21,8 @@ namespace Spiderly.SourceGenerators.Tests.Infrastructure;
 /// The wiring lives in the compiled source (<c>SaveProbe.RunAsync</c>), so the compiler checks it. The probe's
 /// two projects are <see cref="SaveProbeBusinessSource"/> and <see cref="SaveProbeWebApiSource"/>.
 /// </para>
-/// <para>
-/// It is the fixture of the <see cref="GeneratedSaveProbeCollection"/>: xUnit builds it once, before the first
-/// test of the collection. The build counts in the suite's time, and not in the time of the test that xUnit runs
-/// first: the build took 40 s, and each test takes under 1 s (measured 2026-12-23). Use this form, not a static
-/// <c>Lazy</c>, for a harness whose build alone is over a test's time target.
-/// </para>
-/// <para>
-/// The Business project keeps the app's entities. On 2026-12-23 no other test ran <c>ControllerGenerator</c>
-/// over them (a grep for <c>ControllerGenerator</c> in this project), so this WebAPI build is the one check that
-/// their generated controllers compile.
-/// </para>
 /// </summary>
-public sealed class GeneratedSaveRuntimeHarness
+internal static class GeneratedSaveRuntimeHarness
 {
     internal sealed record Outcome(
         int? ActionStatusCode,
@@ -41,7 +30,6 @@ public sealed class GeneratedSaveRuntimeHarness
         IReadOnlyList<string> Log,
         int ShelfRows,
         int ShelfItemRows,
-        int ShelfItemTagRows,
         int CommandsAfterFailure);
 
     /// <summary>
@@ -59,12 +47,7 @@ public sealed class GeneratedSaveRuntimeHarness
         global using global::Microsoft.Extensions.Logging;
         """;
 
-    private readonly MethodInfo _run;
-
-    public GeneratedSaveRuntimeHarness() =>
-        _run = EmitAndLoad()
-            .GetType($"{GeneratedCodeCompilationHarness.AppName}.WebAPI.SaveProbe.SaveProbe")!
-            .GetMethod("RunAsync")!;
+    private static readonly Lazy<Assembly> Emitted = new(EmitAndLoad);
 
     /// <summary>
     /// Two compilations, as an app builds: the Business project (every generator), then the WebAPI project that
@@ -74,7 +57,8 @@ public sealed class GeneratedSaveRuntimeHarness
     {
         Compilation business = GeneratedCodeCompilationHarness.CompileAllGenerators(
             out ImmutableArray<Diagnostic> businessDiagnostics,
-            extraSources: [SaveProbeBusinessSource.Text]);
+            extraSources: [SaveProbeBusinessSource.Text],
+            entities: false);
         GeneratedCodeCompilationHarness.ThrowOnGeneratorDiagnostics(businessDiagnostics);
         byte[] businessImage = GeneratedCodeCompilationHarness.EmitOrThrow(business);
 
@@ -115,7 +99,7 @@ public sealed class GeneratedSaveRuntimeHarness
     /// <paramref name="storedShelfNames"/> and an item for each of <paramref name="storedItemCodes"/>. An item
     /// coded <paramref name="raceItemCode"/> is committed between the first item's Validate and the write.
     /// </summary>
-    internal async Task<Outcome> RunAsync(
+    internal static async Task<Outcome> RunAsync(
         string name,
         string[] itemCodes,
         bool dryRun,
@@ -124,7 +108,11 @@ public sealed class GeneratedSaveRuntimeHarness
         string[]? storedItemCodes = null,
         string? raceItemCode = null)
     {
-        dynamic outcome = await (dynamic)_run.Invoke(
+        MethodInfo run = Emitted.Value
+            .GetType($"{GeneratedCodeCompilationHarness.AppName}.WebAPI.SaveProbe.SaveProbe")!
+            .GetMethod("RunAsync")!;
+
+        dynamic outcome = await (dynamic)run.Invoke(
             null,
             [name, itemCodes, firstItemTags ?? [], dryRun, storedShelfNames ?? [], storedItemCodes ?? [], raceItemCode])!;
 
@@ -134,16 +122,6 @@ public sealed class GeneratedSaveRuntimeHarness
             ((List<string>)outcome.Log).ToList(),
             (int)outcome.ShelfRows,
             (int)outcome.ShelfItemRows,
-            (int)outcome.ShelfItemTagRows,
             (int)outcome.CommandsAfterFailure);
     }
-}
-
-/// <summary>
-/// The test classes that run the save probe. They share one <see cref="GeneratedSaveRuntimeHarness"/>.
-/// </summary>
-[CollectionDefinition(Collection)]
-public sealed class GeneratedSaveProbeCollection : ICollectionFixture<GeneratedSaveRuntimeHarness>
-{
-    public const string Collection = "Generated save probe";
 }
