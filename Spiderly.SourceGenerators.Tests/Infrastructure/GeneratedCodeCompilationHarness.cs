@@ -17,7 +17,8 @@ namespace Spiderly.SourceGenerators.Tests.Infrastructure;
 
 /// <summary>
 /// Runs every .NET generator over one entity graph and COMPILES the combined output against the real
-/// Spiderly assemblies. Separate from <see cref="GeneratorTestHarness"/> because that one only ever calls
+/// Spiderly assemblies (<see cref="CompileAllGenerators"/>), or runs a few generators over a runtime test's own
+/// probe entity (<see cref="EmitAndLoadWith"/>). Separate from <see cref="GeneratorTestHarness"/> because that one only ever calls
 /// <c>RunGenerators</c> — it inspects the generator's DIAGNOSTICS and its emitted TEXT, and never compiles the
 /// result, so a type error in generated code is invisible to it. It also runs a single generator over an inline
 /// source, where the cross-generator references generated code makes (a DTO type, a base service) cannot resolve.
@@ -55,7 +56,8 @@ internal static class GeneratedCodeCompilationHarness
     /// <summary>
     /// Every generator that emits C#. The Angular generators emit TypeScript and cannot join a C#
     /// compilation, so they are out of scope here (and are covered by their own snapshot tests).
-    /// Deliberately no exclusions: an excluded generator is an allowlist with extra steps.
+    /// Deliberately no exclusions: an excluded generator is an allowlist with extra steps. The rule is for the
+    /// compile coverage; a runtime probe picks its generators (<see cref="EmitAndLoadWith"/>).
     /// </summary>
     private static readonly IReadOnlyList<IIncrementalGenerator> DotNetGenerators =
     [
@@ -134,24 +136,22 @@ internal static class GeneratedCodeCompilationHarness
     }
 
     /// <summary>
-    /// The implicit usings and the scaffolding, with no entity: what a test of one self-contained entity shape
-    /// compiles over. Binding the generated code of the whole entity SSOT is most of a compile's time:
-    /// measured 2026-12-23 on the Factory box, GetDiagnostics took 9-20 s of a 10-29 s SSOT compile, and a
-    /// shape-only compile took 2.5 s warm. The SSOT's own compile is <see cref="GeneratedCodeCompilationTests"/>.
+    /// The sources every compilation holds (implicit usings + scaffolding), parsed once per test run. Syntax
+    /// trees are immutable and safely shared across compilations; the only per-call variation —
+    /// <c>NullableContextOptions</c> — lives on the compilation, not the tree.
     /// </summary>
-    private static readonly Lazy<ImmutableArray<SyntaxTree>> ScaffoldingTrees = new(() =>
-        [Parse(ImplicitUsings), Parse(HandWrittenScaffolding)]);
+    private static readonly Lazy<ImmutableArray<SyntaxTree>> ScaffoldTrees = new(() =>
+        Parse([ImplicitUsings, HandWrittenScaffolding]).ToImmutableArray());
 
     /// <summary>
-    /// The invariant sources (implicit usings + fixture/template entities + scaffolding), parsed once per
-    /// test run. Syntax trees are immutable and safely shared across compilations; the only per-call
-    /// variation — <c>NullableContextOptions</c> — lives on the compilation, not the tree. Without this,
-    /// every caller re-read the embedded resources and re-parsed ~18 sources (multiple callers per run).
+    /// The fixture and template entities, parsed once per test run. Without this, every caller re-read the
+    /// embedded resources and re-parsed ~18 sources (multiple callers per run).
     /// </summary>
-    private static readonly Lazy<ImmutableArray<SyntaxTree>> BaseTrees = new(() =>
-        ScaffoldingTrees.Value.AddRange(EntitySources().Select(Parse)));
+    private static readonly Lazy<ImmutableArray<SyntaxTree>> EntityTrees = new(() =>
+        Parse(EntitySources()).ToImmutableArray());
 
-    private static SyntaxTree Parse(string source) => CSharpSyntaxTree.ParseText(source, ParseOptions);
+    private static IEnumerable<SyntaxTree> Parse(IEnumerable<string> sources) =>
+        sources.Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions));
 
     /// <summary>
     /// Compiles all generator output plus the input sources in ONE compilation, the way a real build does
@@ -160,17 +160,31 @@ internal static class GeneratedCodeCompilationHarness
     /// <param name="generatorDiagnostics">Diagnostics the GENERATORS reported — SPIDERLY### ids and any
     /// generator fault. These do NOT appear in the returned compilation's own diagnostics, so discarding them
     /// let a SPIDERLY028 on the type-zoo fixture pass this harness and fail CI's real build instead.</param>
-    /// <param name="withEntitySsot">False compiles <paramref name="extraSources"/> over
-    /// <see cref="ScaffoldingTrees"/> only, with no other entity.</param>
+    /// <param name="entities">False leaves out <see cref="EntitySources"/>, for a probe that brings its own
+    /// entities. Measured 2026-12-23, two runs each of UniqueViolationRuntimeTests alone: leaving them out of
+    /// the save probe took the run from 43 s and 30 s to 26 s and 20 s. A test of one entity shape may pass
+    /// false too: the entity SSOTs add no proof of its shape, <c>GeneratedCodeCompilationTests</c> compiles
+    /// them, and they make one warm compilation about five times slower (about 10 s against 2 s, measured
+    /// 2026-12-23).</param>
     internal static Compilation CompileAllGenerators(
         out ImmutableArray<Diagnostic> generatorDiagnostics,
         IEnumerable<string>? extraSources = null,
         NullableContextOptions nullable = NullableContextOptions.Enable,
-        bool withEntitySsot = true)
+        bool entities = true)
     {
-        IEnumerable<SyntaxTree> trees = (withEntitySsot ? BaseTrees : ScaffoldingTrees).Value
-            .Concat((extraSources ?? []).Select(Parse));
+        IEnumerable<SyntaxTree> trees = ScaffoldTrees.Value
+            .Concat(entities ? EntityTrees.Value : [])
+            .Concat(Parse(extraSources ?? []));
 
+        return RunGenerators(DotNetGenerators, trees, nullable, out generatorDiagnostics);
+    }
+
+    private static Compilation RunGenerators(
+        IEnumerable<IIncrementalGenerator> generators,
+        IEnumerable<SyntaxTree> trees,
+        NullableContextOptions nullable,
+        out ImmutableArray<Diagnostic> generatorDiagnostics)
+    {
         CSharpCompilation compilation = CSharpCompilation.Create(
             assemblyName: $"{AppName}.Business",
             syntaxTrees: trees,
@@ -180,7 +194,7 @@ internal static class GeneratedCodeCompilationHarness
         // parseOptions must be passed explicitly: the driver parses GENERATED trees with its own options,
         // and mixing them with the inputs' language version throws "Inconsistent language versions".
         CSharpGeneratorDriver
-            .Create(DotNetGenerators.Select(g => g.AsSourceGenerator()), parseOptions: ParseOptions)
+            .Create(generators.Select(g => g.AsSourceGenerator()), parseOptions: ParseOptions)
             .RunGeneratorsAndUpdateCompilation(compilation, out Compilation withGenerated, out generatorDiagnostics);
 
         return withGenerated;
@@ -192,10 +206,27 @@ internal static class GeneratedCodeCompilationHarness
     /// <c>AssertCompilesClean</c> does, so a SPIDERLY### warning cannot pass a runtime test and fail the
     /// compilation one. The compilation references the same Spiderly.Shared, EF Core and FluentValidation files this test
     /// process has loaded, so the emitted assembly binds to them by identity, and their types are shared.
+    /// A runtime probe brings its own entities, so the compilation leaves out <see cref="EntitySources"/>.
     /// </summary>
     internal static Assembly EmitAndLoad(params string[] extraSources)
     {
-        Compilation compilation = CompileAllGenerators(out ImmutableArray<Diagnostic> generatorDiagnostics, extraSources);
+        Compilation compilation = CompileAllGenerators(out ImmutableArray<Diagnostic> generatorDiagnostics, extraSources, entities: false);
+        ThrowOnGeneratorDiagnostics(generatorDiagnostics);
+        return Assembly.Load(EmitOrThrow(compilation));
+    }
+
+    /// <summary>
+    /// <see cref="EmitAndLoad"/> for a runtime test whose generated code needs only <paramref name="generators"/>.
+    /// It skips the fixture graph, so it is cheaper: 7 s against 22 s for the email rule's test, run alone
+    /// (measured 2026-12-23 on the Factory box, mostly Roslyn's cold start). The compile coverage of every
+    /// generator over the full graph stays with <see cref="CompileAllGenerators"/>.
+    /// </summary>
+    internal static Assembly EmitAndLoadWith(IReadOnlyList<IIncrementalGenerator> generators, params string[] sources)
+    {
+        IEnumerable<SyntaxTree> trees = new[] { ImplicitUsings, HandWrittenScaffolding }.Concat(sources)
+            .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions));
+
+        Compilation compilation = RunGenerators(generators, trees, NullableContextOptions.Enable, out ImmutableArray<Diagnostic> generatorDiagnostics);
         ThrowOnGeneratorDiagnostics(generatorDiagnostics);
         return Assembly.Load(EmitOrThrow(compilation));
     }
@@ -277,11 +308,15 @@ internal static class GeneratedCodeCompilationHarness
 
         Assert.NotEmpty(generatedTrees);
 
-        HashSet<string> generatedFileNames = generatedTrees.Select(t => Path.GetFileName(t.FilePath)).ToHashSet();
-
-        foreach (string expected in ExpectedGeneratedFiles.Concat(EntityServiceFiles(withGenerated)))
+        foreach (string expected in ExpectedGeneratedFiles)
         {
-            Assert.Contains(expected, generatedFileNames);
+            Assert.Contains(generatedTrees, t => t.FilePath.EndsWith(expected));
+        }
+
+        // ServicesGenerator writes one service per entity, so each input entity names a file it must write.
+        foreach (string entity in InputEntityNames(withGenerated))
+        {
+            Assert.Contains(generatedTrees, t => Path.GetFileName(t.FilePath) == $"{entity}Service.generated.cs");
         }
 
         List<Diagnostic> diagnostics = withGenerated.GetDiagnostics()
@@ -309,15 +344,15 @@ internal static class GeneratedCodeCompilationHarness
     }
 
     /// <summary>
-    /// One generated service file for each <c>[SpiderlyEntity]</c> class of the input sources, so the check
-    /// follows whatever entities a compilation holds.
+    /// The class names that carry <c>[SpiderlyEntity]</c> in the input trees (those with no file path).
     /// </summary>
-    private static IEnumerable<string> EntityServiceFiles(Compilation withGenerated) =>
+    private static IEnumerable<string> InputEntityNames(Compilation withGenerated) =>
         withGenerated.SyntaxTrees
             .Where(t => string.IsNullOrEmpty(t.FilePath))
             .SelectMany(t => t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>())
-            .Where(c => c.AttributeLists.SelectMany(l => l.Attributes).Any(a => a.Name.ToString() is "SpiderlyEntity" or "SpiderlyEntityAttribute"))
-            .Select(c => $"{c.Identifier.Text}Service.generated.cs");
+            .Where(c => c.AttributeLists.SelectMany(l => l.Attributes).Any(a =>
+                a.Name.ToString() is "SpiderlyEntity" || a.Name.ToString().EndsWith(".SpiderlyEntity")))
+            .Select(c => c.Identifier.Text);
 
     /// <summary>
     /// One artifact per generator this compilation can reach, so a generator silently contributing nothing is
