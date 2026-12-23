@@ -42,5 +42,12 @@ export function playwrightItems(report) {
 /** Whether a path of `changed` matches one of `reaches`, regular expressions as `.pre-push-checks.json` writes them. */
 export const reachedBy = (reaches, changed) => !reaches || changed.some((path) => reaches.some((pattern) => new RegExp(pattern).test(path)));
 
-/** The last `count` lines of `text`. */
-export const tailOf = (text, count = 30) => text.trimEnd().split("\n").slice(-count).join("\n");
+/**
+ * What a failed step's output says, in at most `count` lines: its error lines, each once, else its
+ * last lines. A .NET build prints hundreds of warnings, which would push its errors out of a tail.
+ */
+export function tailOf(text, count = 30) {
+  const lines = text.trimEnd().split("\n");
+  const errors = [...new Set(lines.filter((line) => /\berror\b/i.test(line) && !/\bwarning\b/i.test(line)))];
+  return (errors.length ? errors : lines).slice(-count).join("\n");
+}

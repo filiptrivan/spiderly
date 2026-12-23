@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { itemLine, playwrightItems, reachedBy, stepItem } from "./items.mjs";
+import { itemLine, playwrightItems, reachedBy, stepItem, tailOf } from "./items.mjs";
 
 /** A Playwright JSON report, cut to the fields items.mjs reads: one file with a passed, a failed and a flaky spec. */
 const REPORT = {
@@ -51,4 +51,10 @@ test("a change reaches the check when one of its paths matches one of the check'
   assert.equal(reachedBy(reaches, ["docs/x.md", "Spiderly.CLI/Commands/InitCommand.cs"]), true);
   assert.equal(reachedBy(reaches, ["docs/x.md"]), false);
   assert.equal(reachedBy(undefined, ["docs/x.md"]), true);
+});
+
+test("a failed step's message keeps its error lines, which a build's warnings would push out of a tail", () => {
+  const output = ["a.cs(1,1): error NU5026: a file to pack was not found", ...Array.from({ length: 40 }, (_, at) => `b.cs(${at + 1},1): warning RS2008: release tracking`), "Build FAILED."].join("\n");
+  assert.equal(tailOf(output), "a.cs(1,1): error NU5026: a file to pack was not found");
+  assert.equal(tailOf("one\ntwo\nthree", 2), "two\nthree");
 });

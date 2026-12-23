@@ -160,8 +160,10 @@ function prepareSteps(dir, ports) {
         `(${waitFor(`curl -sf http://127.0.0.1:${ports.verdaccio}/-/ping >/dev/null`, "Verdaccio")})`,
       ].join("\n"),
     },
-    // --no-build breaks the SourceGenerators package: its analyzer DLLs go in only during a build.
-    { name: "pack the NuGet packages", script: `dotnet pack -c Release -o '${join(dir, "nupkg")}'`, env: { MinVerVersionOverride: VERSION } },
+    // The build first: a pack alone builds the projects at once and fails NU5026, a file to pack not
+    // found (measured 2026-12-22). --no-build breaks the SourceGenerators package: its analyzer DLLs
+    // go in only during a build.
+    { name: "pack the NuGet packages", script: `dotnet build -c Release\ndotnet pack -c Release -o '${join(dir, "nupkg")}'`, env: { MinVerVersionOverride: VERSION } },
     { name: "install the Spiderly CLI", script: `dotnet tool install Spiderly.CLI --tool-path '${join(dir, "tools")}' --add-source '${join(dir, "nupkg")}' --version ${VERSION}` },
     { name: "build the Angular library", cwd: join(ROOT, "Angular"), script: "if [ ! -x node_modules/.bin/ng ]; then npm ci; fi\nnpm run build -- spiderly --configuration production" },
     {
@@ -173,7 +175,9 @@ function prepareSteps(dir, ports) {
     {
       name: "spiderly init",
       cwd: apps,
-      script: `'${join(dir, "tools/spiderly")}' init --name ${APP_NAME} --db postgresql --db-connection-string '${connectionString(ports.postgres)}'`,
+      // Each build of this tree has the one version VERSION, so NuGet's folder may hold an older
+      // tree's build under it, which a restore would take: it goes first.
+      script: `packages="$(dotnet nuget locals global-packages --list | sed 's/^global-packages: //')"\nrm -rf "$packages"/spiderly.*/${VERSION}\n'${join(dir, "tools/spiderly")}' init --name ${APP_NAME} --db postgresql --db-connection-string '${connectionString(ports.postgres)}'`,
       env: toVerdaccio,
     },
     // Playwright's own system libraries are the machine's: the Session sandbox image installs them.
@@ -196,6 +200,8 @@ async function prepare({ always = false } = {}) {
   mkdirSync(join(dir, "apps"), { recursive: true });
   const ports = { postgres: await freePort(), verdaccio: await freePort() };
   writeFileSync(join(dir, "verdaccio.yaml"), VERDACCIO_CONFIG, { mode: 0o644 });
+  // The new app's restore finds this tree's NuGet packages here: NuGet reads the NuGet.config of each folder above the app.
+  writeFileSync(join(dir, "apps/NuGet.config"), `<?xml version="1.0" encoding="utf-8"?>\n<configuration>\n  <packageSources>\n    <add key="local-spiderly" value="${join(dir, "nupkg")}" />\n  </packageSources>\n</configuration>\n`);
   writeFileSync(join(dir, "npmrc"), `registry=http://127.0.0.1:${ports.verdaccio}/\n//127.0.0.1:${ports.verdaccio}/:_authToken=fake-token\n`);
 
   let failed = null;
