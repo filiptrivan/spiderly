@@ -24,12 +24,11 @@ public class GeneratedCodeCompilationTests
 {
     /// <summary>
     /// An oblivious consumer gets <c>#nullable disable</c> headers and un-annotated DTO properties, so its
-    /// generated code differs. This test compiles the fixture graph for it. Three tests below compile the same
+    /// generated code differs. This test compiles the fixture graph for it. Two tests below compile the same
     /// graph with <c>NullableContextOptions.Enable</c>, plus one source each, and call <c>AssertCompilesClean</c>:
-    /// <see cref="EveryDotNetGenerator_RegistersAServiceOutsideTheServicesNamespace"/>,
     /// <see cref="EveryDotNetGenerator_PassesANullableEditorPropertyToItsImageCleanup"/> and
     /// <see cref="EveryDotNetGenerator_IgnoresANullableReadOnlyPropertyOnSave"/>. So no test of its own compiles
-    /// the graph with <c>Enable</c>. Those three tests pass <c>Enable</c> explicitly, so a change of the
+    /// the graph with <c>Enable</c>. Those two tests pass <c>Enable</c> explicitly, so a change of the
     /// harness default does not remove that proof.
     /// </summary>
     [Fact]
@@ -43,13 +42,30 @@ public class GeneratedCodeCompilationTests
 
     /// <summary>
     /// A <c>[SpiderlyService]</c> class in the namespace of a folder below <c>Services</c>. Why the
-    /// registration names it in full: <c>ServicesGenerator.AppendServiceRegistration</c>.
+    /// registration names it in full: <c>ServicesGenerator.AppendServiceRegistration</c>. The rule needs one
+    /// entity, not the fixture graph, so the test brings its own (<c>CompileAllGenerators</c> → <c>entities</c>
+    /// says why).
     /// </summary>
     [Fact]
     public void EveryDotNetGenerator_RegistersAServiceOutsideTheServicesNamespace()
     {
         const string ServiceInAFolder = $$"""
+            using System.ComponentModel.DataAnnotations;
             using Spiderly.Shared.Attributes;
+            using Spiderly.Shared.Attributes.Entity;
+            using Spiderly.Shared.BaseEntities;
+
+            namespace {{GeneratedCodeCompilationHarness.AppName}}.Business.Entities
+            {
+                [SpiderlyEntity]
+                public class TaskComment : BusinessObject<long>
+                {
+                    [DisplayName]
+                    [Required]
+                    [StringLength(2000, MinimumLength = 1)]
+                    public string Content { get; set; } = null!;
+                }
+            }
 
             namespace {{GeneratedCodeCompilationHarness.AppName}}.Business.Services.EntityServices
             {
@@ -62,7 +78,7 @@ public class GeneratedCodeCompilationTests
             """;
 
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics, [ServiceInAFolder], NullableContextOptions.Enable);
+            out ImmutableArray<Diagnostic> generatorDiagnostics, [ServiceInAFolder], NullableContextOptions.Enable, entities: false);
 
         GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }
