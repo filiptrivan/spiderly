@@ -23,9 +23,8 @@ namespace Spiderly.SourceGenerators.Tests.Infrastructure;
 /// <para>
 /// The provider must be EF, not <c>EnumerableQuery</c>: <c>Build</c> ends in <c>CountAsync()</c>,
 /// which needs an async query provider. Compilation + emit happen once (<see cref="Lazy{T}"/>) via
-/// <see cref="GeneratedCodeCompilationHarness.CompileAllGenerators"/> with one purpose-built
-/// scalar-only entity appended — scalar-only so the EF model registers just it, with no navigation
-/// discovery cascading over the whole fixture graph.
+/// <see cref="GeneratedCodeCompilationHarness.EmitAndLoad"/> over one purpose-built scalar-only entity
+/// alone, so the EF model registers just it.
 /// </para>
 /// </summary>
 internal static class GeneratedBuildRuntimeHarness
