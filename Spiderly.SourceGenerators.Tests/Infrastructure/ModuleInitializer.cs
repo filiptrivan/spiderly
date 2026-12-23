@@ -25,7 +25,7 @@ public static class ModuleInitializer
     public static void Initialize()
     {
         VerifySourceGenerators.Initialize();
-        WarmUpRoslyn();
+        WarmUpGeneratorRun();
     }
 
     /// <summary>
@@ -37,9 +37,10 @@ public static class ModuleInitializer
     /// so about 20 of them showed a first test of 4 to 7 s, and their other tests under 1 s.
     /// </para>
     /// <para>
-    /// A module initializer runs once, before the tests, and xUnit charges its time to no test. The suite pays the
-    /// cost once, as before.
+    /// xUnit charges a module initializer's time to no test. The full suite pays the cost once, as before. A filtered
+    /// run that uses no generator now pays it too. <see cref="GeneratedSaveProbeCollection"/> warms the save probe in
+    /// a collection fixture in its place: the probe is async, and only two classes use it.
     /// </para>
     /// </summary>
-    private static void WarmUpRoslyn() => GeneratorTestHarness.Run<ServicesGenerator>(WarmUpSource);
+    private static void WarmUpGeneratorRun() => GeneratorTestHarness.Run<ServicesGenerator>(WarmUpSource);
 }
