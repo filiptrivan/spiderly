@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,17 +10,13 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 
 /// <summary>
 /// The generated <c>Build</c> in the shapes that <see cref="PaginatedBuildRuntimeBehaviorTests"/> does not
-/// run: the keyless M2M junction, and a project that faults the generator. Build's Id DESC fallback and
+/// run: the keyless M2M junction, and project shapes that once faulted the generator. Build's Id DESC fallback and
 /// tie-breaker run there (<c>NoClientSort_OrdersByIdDescending</c>, <c>ClientSort_AppliesWithIdDescTieBreaker</c>).
 /// A keyless junction gets no Id fallback: <c>ComplexManyToManyListCompilationTests</c> compiles this generator's
 /// output for one, and an <c>x.Id</c> sort there fails with CS1061.
 /// </summary>
-public class PaginatedResultGeneratorTests : IClassFixture<PaginatedResultGeneratorTests.GeneratedBuild>
+public class PaginatedResultGeneratorTests
 {
-    private readonly GeneratedBuild _generated;
-
-    public PaginatedResultGeneratorTests(GeneratedBuild generated) => _generated = generated;
-
     private const string Source = """
         using System.Collections.Generic;
 
@@ -177,26 +174,17 @@ public class PaginatedResultGeneratorTests : IClassFixture<PaginatedResultGenera
         Assert.Null(result.Exception);
     }
 
-    /// <summary>
-    /// The generator's run over <see cref="Source"/>, made once before the class's first test. The first
-    /// Roslyn run of a test process JITs the compiler and reads the metadata references: 2 s of the class's
-    /// 3.8 s run alone (measured 2026-12-23). xUnit charged it to whichever test ran first, so the fixture
-    /// pays it, and each test's time is then its own work.
-    /// </summary>
-    public sealed class GeneratedBuild
-    {
-        public SyntaxTree Tree { get; } =
-            GeneratorTestHarness.Run<PaginatedResultGenerator>(Source).GetRunResult().GeneratedTrees
-                .Single(t => t.FilePath.EndsWith("PaginatedResultGenerator.generated.cs"));
-    }
+    private static readonly Lazy<SyntaxTree> GeneratedTree = new(() =>
+        GeneratorTestHarness.Run<PaginatedResultGenerator>(Source).GetRunResult().GeneratedTrees
+            .Single(t => t.FilePath.EndsWith("PaginatedResultGenerator.generated.cs")));
 
     /// <summary>
     /// One entity's Build overload, selected structurally by its parameter type so
     /// assertions can't accidentally match another entity's Build.
     /// </summary>
-    private string BuildMethodOf(string entityName)
+    private static string BuildMethodOf(string entityName)
     {
-        return _generated.Tree.GetRoot().DescendantNodes()
+        return GeneratedTree.Value.GetRoot().DescendantNodes()
             .OfType<MethodDeclarationSyntax>()
             .Single(m => m.Identifier.Text == "Build"
                 && m.ParameterList.Parameters[0].Type?.ToString() == $"IQueryable<{entityName}>")
