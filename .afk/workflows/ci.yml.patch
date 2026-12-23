@@ -12,8 +12,8 @@ index 08c1c2c6..afd2e858 100644
 +  # steps and jobs that repeat the queue's Pre-push checks (".NET tests", "Angular tests", "workflow
 +  # policy", "Test CLI Generated Application"). An outside author's pull request runs them (umbrella
 +  # ADR 0320 decision 7). size-cap.yml tests the same authors. The other steps and jobs check what no
-+  # Pre-push check does, so they always run. A job's `if` reads no `env`, so the two jobs repeat the
-+  # test as OUTSIDE_PULL_REQUEST.
++  # Pre-push check does, so they always run. A job's `if` reads no `env`, so the two jobs repeat its
++  # negation (NOT_QUEUE_CHECKED).
    QUEUE_CHECKED: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)) }}
    TEST_APP_NAME: "TestApp"
    SPIDERLY_CI_VERSION: "0.0.0-ci"
@@ -32,8 +32,8 @@ index 08c1c2c6..afd2e858 100644
  
    workflow-policy:
      name: Workflow Policy
-+    # OUTSIDE_PULL_REQUEST: an outside author's pull request, the only run the Merge queue does not check.
-+    if: github.event_name == 'pull_request' && !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
++    # NOT_QUEUE_CHECKED: QUEUE_CHECKED's negation, so a start by hand still runs it (umbrella ADR 0341 decision 1).
++    if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association))) }}
      runs-on: ubuntu-24.04
      timeout-minutes: 5
  
@@ -41,8 +41,8 @@ index 08c1c2c6..afd2e858 100644
    integration-test:
      name: Test CLI Generated Application
      needs: unit-test
-+    # OUTSIDE_PULL_REQUEST, as the job above.
-+    if: github.event_name == 'pull_request' && !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
++    # NOT_QUEUE_CHECKED, as the job above.
++    if: ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association))) }}
      # The generated Frontend's pinned Playwright has no chromium build for ubuntu-latest's 26.04 image.
      runs-on: ubuntu-24.04
      timeout-minutes: 20

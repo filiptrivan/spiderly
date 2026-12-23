@@ -1,32 +1,26 @@
 #!/usr/bin/env node
-// The Pre-push check "Test CLI Generated Application": `spiderly init` makes an app from this tree's
-// packages, the CLI adds entities to it, and Playwright tests the built app against Postgres. Until
-// 2026-12 it ran only in a hosted job after the push. It now runs in the Merge queue,
-// whose Check runner cuts the network before its checks run (umbrella ADR 0320 decision 3). So the
-// test has two parts:
+// The Pre-push check "Test CLI Generated Application": a new app from this tree's packages, tested
+// with Playwright. The Merge queue runs it, and its Check runner cuts the network before the checks
+// (umbrella ADR 0320 decision 3). So the test has two parts:
 //
-//   node tools/cli-test/cli-test.mjs prepare   every step that downloads, as `.pre-push-checks.json`'s
-//                                              `installs` runs it, with the network
-//   node tools/cli-test/cli-test.mjs run       the check: the steps that need no network
+//   node tools/cli-test/cli-test.mjs prepare   each step that downloads, run by `installs`
+//   node tools/cli-test/cli-test.mjs run       the check, with no network
 //
-// `prepare` starts Postgres and Verdaccio in containers (the images of tests/test-images.json),
-// packs the NuGet packages and the CLI, builds the Angular library and publishes it to Verdaccio, and
-// runs `spiderly init`, which restores the app's NuGet and npm packages. Then it fetches Playwright's
-// Chromium and `serve`, and keeps a copy of the new app. A step of it that fails is no fault of the
-// network: `prepare` records it and exits 0, and `run` reports it as a Failing item. So a change that
-// breaks `spiderly init` is the change's red, not an Environment fault that holds the whole queue.
+// `prepare` runs `spiderly init`, since init restores the app's packages. A failed build step, init
+// among them, is recorded, and `prepare` exits 0. Then `run` prints that step as a Failing item. So
+// a change that breaks init is that change's red, and no Environment fault holds the whole queue.
+// A failed download step is an Environment fault, as the Check runner's pre-run counts it (umbrella
+// ADR 0320 decision 3): `prepare` exits 1 and keeps no state.
 //
-// `run` starts from that copy each time, so a second run of one tree (a red check's rerun) starts
-// clean. It adds the entities and the fixtures (tests/e2e-fixtures/setup.sh), builds the backend,
-// migrates the database, builds the frontend and runs Playwright. Where no `prepare` of this tree
-// ran, `run` runs it first, so a run outside the queue needs nothing else.
+// `run` starts from a kept copy of the new app, so the rerun of a red starts clean. Where this tree
+// has no `prepare`, `run` runs it first, so a run outside the queue needs nothing else.
 //
-// `prepare` skips its work when the change reaches none of the check's paths (its `reaches` in
-// `.pre-push-checks.json`), since the queue then does not run the check. The change is what HEAD
-// holds past origin/main. A tree equal to origin/main, as the nightly run of the tip, always prepares.
+// `prepare` does nothing when the change reaches none of the check's `reaches`: the queue then does
+// not run the check. The change is what HEAD holds past origin/main. The nightly run of the tip
+// equals origin/main, so it always prepares.
 //
-// Its state is in `$SPIDERLY_CLI_TEST_DIR` (by default spiderly-cli-test in the temp folder), in one
-// folder for each tree. Its containers are named `spiderly-cli-test-*`, so one machine runs one at a time.
+// The state is in `$SPIDERLY_CLI_TEST_DIR`, one folder for each tree. The containers have fixed
+// names, so one machine runs one CLI test at a time.
 
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -142,7 +136,8 @@ log: { type: stdout, format: pretty, level: warn }
 
 /**
  * The steps of `prepare`, in order, for the state folder `dir` and the ports `ports`: each `{ name,
- * script, cwd?, env? }`. `npmrc` sends npm to Verdaccio.
+ * script, cwd?, env?, download? }`. A `download` step only fetches, so its failure is the
+ * environment's. `npmrc` sends npm to Verdaccio.
  */
 function prepareSteps(dir, ports) {
   const npmrc = join(dir, "npmrc");
@@ -152,6 +147,7 @@ function prepareSteps(dir, ports) {
   return [
     {
       name: "start Postgres and Verdaccio",
+      download: true,
       script: [
         `docker rm -f ${POSTGRES} ${VERDACCIO} >/dev/null 2>&1 || true`,
         `docker run -d --name ${POSTGRES} -p 127.0.0.1:${ports.postgres}:5432 -e POSTGRES_PASSWORD=postgres '${imageOf("postgres")}' >/dev/null`,
@@ -181,19 +177,25 @@ function prepareSteps(dir, ports) {
       env: toVerdaccio,
     },
     // Playwright's own system libraries are the machine's: the Session sandbox image installs them.
-    { name: "install Playwright's Chromium", cwd: frontend, script: "npx playwright install chromium" },
+    { name: "install Playwright's Chromium", cwd: frontend, script: "npx playwright install chromium", download: true },
     // From npm itself, as the run's web server fetches it.
-    { name: `fetch ${SERVE}`, cwd: frontend, script: `npx -y ${SERVE} --version` },
+    { name: `fetch ${SERVE}`, cwd: frontend, script: `npx -y ${SERVE} --version`, download: true },
   ];
 }
 
-/** `prepare`: the steps that download, for this tree, unless its state is there already. Exits 0 unless its own work breaks. */
+/** `prepare`: the steps that download, for this tree, unless its state is there already. Its exit code: 1 when a download step failed, else 0. */
 async function prepare({ always = false } = {}) {
   const key = treeKey();
   const dir = stateDirOf(key);
-  if (key && existsSync(join(dir, "prepare.json"))) return console.log(`cli-test: this tree is prepared already, in ${dir}`);
+  if (key && existsSync(join(dir, "prepare.json"))) {
+    console.log(`cli-test: this tree is prepared already, in ${dir}`);
+    return 0;
+  }
   const changed = always ? null : changedPaths();
-  if (changed && !reachedBy(reaches(), changed)) return console.log(`cli-test: no path this change holds reaches "${CHECK}", so nothing is prepared`);
+  if (changed && !reachedBy(reaches(), changed)) {
+    console.log(`cli-test: no path this change holds reaches "${CHECK}", so nothing is prepared`);
+    return 0;
+  }
 
   // One tree's state at a time, since its containers are one machine's.
   rmSync(dirname(dir), { recursive: true, force: true });
@@ -205,9 +207,15 @@ async function prepare({ always = false } = {}) {
   writeFileSync(join(dir, "npmrc"), `registry=http://127.0.0.1:${ports.verdaccio}/\n//127.0.0.1:${ports.verdaccio}/:_authToken=fake-token\n`);
 
   let failed = null;
-  for (const { name, script, cwd, env } of prepareSteps(dir, ports)) {
+  for (const { name, script, cwd, env, download } of prepareSteps(dir, ports)) {
     console.log(`cli-test: ${name}`);
     const ran = await bash(script, { cwd, env });
+    if (!ran.ok && download) {
+      await bash(`docker rm -f ${POSTGRES} ${VERDACCIO} >/dev/null 2>&1 || true`);
+      rmSync(dir, { recursive: true, force: true });
+      console.log(`cli-test: the download "${name}" failed, so nothing is prepared`);
+      return 1;
+    }
     if (!ran.ok) {
       failed = { step: name, tail: tailOf(ran.output) };
       break;
@@ -217,6 +225,7 @@ async function prepare({ always = false } = {}) {
   await bash(`docker rm -f ${VERDACCIO} >/dev/null 2>&1 || true`);
   writeFileSync(join(dir, "prepare.json"), `${JSON.stringify({ ports, failed }, null, 2)}\n`);
   console.log(failed ? `cli-test: prepare stopped at "${failed.step}"; the check reports it` : `cli-test: prepared in ${dir}`);
+  return 0;
 }
 
 /**
@@ -298,16 +307,15 @@ function runSteps(dir, ports) {
 
 /** `run`: the check. Exits 0 when green, else 1 after one Failing item line for each item. */
 async function run() {
-  let dir = stateDirOf(treeKey());
-  if (!treeKey() || !existsSync(join(dir, "prepare.json"))) {
-    await prepare({ always: true });
-    dir = stateDirOf(treeKey());
-  }
-  const { ports, failed } = JSON.parse(readFileSync(join(dir, "prepare.json"), "utf8"));
   const red = (items) => {
     for (const item of items) console.log(itemLine(item));
     return 1;
   };
+  // A working tree that differs from its commit is prepared each time: its kept state may be older.
+  const key = treeKey();
+  const dir = stateDirOf(key);
+  if ((!key || !existsSync(join(dir, "prepare.json"))) && (await prepare({ always: true })) !== 0) return red([stepItem("prepare", "a download failed")]);
+  const { ports, failed } = JSON.parse(readFileSync(join(dir, "prepare.json"), "utf8"));
   if (failed) {
     console.log(`cli-test: "${failed.step}" failed when this tree was prepared:\n${failed.tail}`);
     return red([stepItem(failed.step, failed.tail)]);
@@ -336,5 +344,5 @@ const [command, ...rest] = process.argv.slice(2);
 if (rest.length || !["prepare", "run"].includes(command)) {
   console.error(USAGE);
   process.exitCode = 2;
-} else if (command === "prepare") await prepare();
+} else if (command === "prepare") process.exitCode = await prepare();
 else process.exitCode = await run();
