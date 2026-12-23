@@ -133,28 +133,25 @@ internal static class GeneratedCodeCompilationHarness
     }
 
     /// <summary>
-    /// The invariant sources (implicit usings + fixture/template entities + scaffolding), parsed once per
-    /// test run. Syntax trees are immutable and safely shared across compilations; the only per-call
-    /// variation — <c>NullableContextOptions</c> — lives on the compilation, not the tree. Without this,
-    /// every caller re-read the embedded resources and re-parsed ~18 sources (multiple callers per run).
-    /// </summary>
-    private static readonly Lazy<ImmutableArray<SyntaxTree>> BaseTrees = new(() =>
-        new[] { ImplicitUsings }
-            .Concat(EntitySources())
-            .Append(HandWrittenScaffolding)
-            .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))
-            .ToImmutableArray());
-
-    /// <summary>
-    /// Only the implicit usings and the scaffolding, parsed once: the base of a test that RUNS generated code
-    /// (<see cref="EmitAndLoad"/>). Such a test needs only its own entities, and the fixture and template
-    /// entities made each emit about 30 s. Their compile coverage stays in
-    /// <see cref="CompileAllGenerators"/>.
+    /// The implicit usings and the scaffolding, parsed once per test run: the whole base of
+    /// <see cref="EmitAndLoad"/>, with no fixture or template entity. A test that runs generated code reads
+    /// only its own entities. The entities cost each emit most of its time (measured 2026-12-23 with a
+    /// Stopwatch around each phase: 28 s with them, 1.7 s warm with one entity of the test's own).
     /// </summary>
     private static readonly Lazy<ImmutableArray<SyntaxTree>> ScaffoldingTrees = new(() =>
-        new[] { ImplicitUsings, HandWrittenScaffolding }
-            .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))
-            .ToImmutableArray());
+        Parse([ImplicitUsings, HandWrittenScaffolding]));
+
+    /// <summary>
+    /// <see cref="ScaffoldingTrees"/> and the fixture/template entities, parsed once per test run. Syntax
+    /// trees are immutable and safely shared across compilations; the only per-call variation —
+    /// <c>NullableContextOptions</c> — lives on the compilation, not the tree. Without this, every caller
+    /// re-read the embedded resources and re-parsed ~18 sources (multiple callers per run).
+    /// </summary>
+    private static readonly Lazy<ImmutableArray<SyntaxTree>> BaseTrees = new(() =>
+        ScaffoldingTrees.Value.AddRange(Parse(EntitySources())));
+
+    private static ImmutableArray<SyntaxTree> Parse(IEnumerable<string> sources) =>
+        sources.Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions)).ToImmutableArray();
 
     /// <summary>
     /// Compiles all generator output plus the input sources in ONE compilation, the way a real build does
@@ -163,16 +160,19 @@ internal static class GeneratedCodeCompilationHarness
     /// <param name="generatorDiagnostics">Diagnostics the GENERATORS reported — SPIDERLY### ids and any
     /// generator fault. These do NOT appear in the returned compilation's own diagnostics, so discarding them
     /// let a SPIDERLY028 on the type-zoo fixture pass this harness and fail CI's real build instead.</param>
-    /// <param name="withFixtureEntities">False compiles only <paramref name="extraSources"/> on the implicit
-    /// usings and the scaffolding, with no fixture or template entity.</param>
     internal static Compilation CompileAllGenerators(
         out ImmutableArray<Diagnostic> generatorDiagnostics,
         IEnumerable<string>? extraSources = null,
-        NullableContextOptions nullable = NullableContextOptions.Enable,
-        bool withFixtureEntities = true)
+        NullableContextOptions nullable = NullableContextOptions.Enable) =>
+        Compile(BaseTrees.Value, extraSources, nullable, out generatorDiagnostics);
+
+    private static Compilation Compile(
+        ImmutableArray<SyntaxTree> baseTrees,
+        IEnumerable<string>? extraSources,
+        NullableContextOptions nullable,
+        out ImmutableArray<Diagnostic> generatorDiagnostics)
     {
-        IEnumerable<SyntaxTree> trees = (withFixtureEntities ? BaseTrees : ScaffoldingTrees).Value
-            .Concat((extraSources ?? []).Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions)));
+        IEnumerable<SyntaxTree> trees = baseTrees.Concat(Parse(extraSources ?? []));
 
         CSharpCompilation compilation = CSharpCompilation.Create(
             assemblyName: $"{AppName}.Business",
@@ -190,15 +190,15 @@ internal static class GeneratedCodeCompilationHarness
     }
 
     /// <summary>
-    /// Compiles all generators over <paramref name="extraSources"/> alone, with no fixture or template entity,
-    /// emits the result and loads it, for a test that RUNS generated code. A generator diagnostic of Warning or worse fails it, as
+    /// Compiles all generators over <see cref="ScaffoldingTrees"/> and <paramref name="extraSources"/>, emits
+    /// the result and loads it, for a test that RUNS generated code. A generator diagnostic of Warning or worse fails it, as
     /// <c>AssertCompilesClean</c> does, so a SPIDERLY### warning cannot pass a runtime test and fail the
     /// compilation one. The compilation references the same Spiderly.Shared, EF Core and FluentValidation files this test
     /// process has loaded, so the emitted assembly binds to them by identity, and their types are shared.
     /// </summary>
     internal static Assembly EmitAndLoad(params string[] extraSources)
     {
-        Compilation compilation = CompileAllGenerators(out ImmutableArray<Diagnostic> generatorDiagnostics, extraSources, withFixtureEntities: false);
+        Compilation compilation = Compile(ScaffoldingTrees.Value, extraSources, NullableContextOptions.Enable, out ImmutableArray<Diagnostic> generatorDiagnostics);
         ThrowOnGeneratorDiagnostics(generatorDiagnostics);
         return Assembly.Load(EmitOrThrow(compilation));
     }
