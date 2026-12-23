@@ -8,10 +8,8 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// The junction shapes of a <c>[ComplexManyToManyList]</c>, each compiled with every .NET generator. A complex
 /// many-to-many list is the one collection control whose generated update reads the junction's payload columns,
 /// so each shape here is one way that read can fail to compile. <see cref="GeneratedCodeCompilationTests"/> says
-/// why no warning in generated code is allowed. Each fault here comes from the shape alone, so each shape compiles
-/// without the entity SSOT (<see cref="GeneratedCodeCompilationHarness.CompileAllGenerators"/>,
-/// <c>withEntitySsot</c>). Hence no test here compiles a keyless junction beside the SSOT's keyed one
-/// (<c>ProjectMember</c>).
+/// why no warning in generated code is allowed. Each shape compiles without the entity SSOTs
+/// (<c>CompileAllGenerators</c> → <c>entities</c> says why).
 /// </summary>
 public class ComplexManyToManyListCompilationTests
 {
@@ -82,7 +80,7 @@ public class ComplexManyToManyListCompilationTests
             """;
 
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics, [KeylessJunctionWithPayload], nullable, withEntitySsot: false);
+            out ImmutableArray<Diagnostic> generatorDiagnostics, [KeylessJunctionWithPayload], nullable, entities: false);
 
         GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }
@@ -149,7 +147,7 @@ public class ComplexManyToManyListCompilationTests
             """;
 
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics, [JunctionWithTwoPayloadColumns], nullable, withEntitySsot: false);
+            out ImmutableArray<Diagnostic> generatorDiagnostics, [JunctionWithTwoPayloadColumns], nullable, entities: false);
 
         GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }
