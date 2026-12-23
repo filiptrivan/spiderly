@@ -42,7 +42,8 @@ public class EmailAttributeValidationTests
         }
         """;
 
-    private static readonly Lazy<Assembly> Emitted = new(() => GeneratedCodeCompilationHarness.EmitAndLoad(Source));
+    private static readonly Lazy<Assembly> Emitted = new(() =>
+        GeneratedCodeCompilationHarness.EmitAndLoadWith([new EntitiesToDTOGenerator(), new FluentValidationGenerator()], Source));
 
     [Fact]
     public Task EmailProperty_EmitsNoConsecutiveDotsAfterEmailAddress()
