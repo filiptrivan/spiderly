@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,18 +8,17 @@ using Xunit;
 namespace Spiderly.SourceGenerators.Tests.Generators;
 
 /// <summary>
-/// Generated pagination must always produce a totally-ordered query. PostgreSQL returns
-/// Skip/Take pages of an unordered query in arbitrary heap/plan order, so an admin table
-/// with no active sort shows arbitrary rows first, and rows can repeat or vanish across
-/// pages. Build must fall back to Id DESC when MultiSortMeta is empty, and append Id DESC
-/// as a tie-breaker after user sorts (sorting by a non-unique column has the same
-/// page-shuffling problem). M2M junctions have no Id, so they get no fallback.
-/// (Regression: an unsorted admin category table surfaced arbitrary high-Id rows first.)
+/// The generated <c>Build</c> in the shapes that <see cref="PaginatedBuildRuntimeBehaviorTests"/> does not
+/// run: the keyless M2M junction, and a project that faults the generator. Build's Id DESC fallback and
+/// tie-breaker run there (<c>NoClientSort_OrdersByIdDescending</c>, <c>ClientSort_AppliesWithIdDescTieBreaker</c>).
+/// A keyless junction gets no Id fallback: <c>ComplexManyToManyListCompilationTests</c> compiles this generator's
+/// output for one, and an <c>x.Id</c> sort there fails with CS1061.
 /// </summary>
-public class PaginatedResultGeneratorTests
+public class PaginatedResultGeneratorTests : IClassFixture<PaginatedResultGeneratorTests.GeneratedBuild>
 {
-    private const string FallbackSort =
-        "query = query.ApplySort(x => x.Id, ascending: false, isFirst: filterDTO.MultiSortMeta == null || filterDTO.MultiSortMeta.Count == 0);";
+    private readonly GeneratedBuild _generated;
+
+    public PaginatedResultGeneratorTests(GeneratedBuild generated) => _generated = generated;
 
     private const string Source = """
         using System.Collections.Generic;
@@ -62,19 +60,6 @@ public class PaginatedResultGeneratorTests
             }
         }
         """;
-
-    [Fact]
-    public void Build_AlwaysAppliesIdFallbackOrdering_ForBusinessObjectEntities()
-    {
-        Assert.Contains(FallbackSort, BuildMethodOf("Item"));
-        Assert.Contains(FallbackSort, BuildMethodOf("Warehouse"));
-    }
-
-    [Fact]
-    public void Build_OmitsIdFallback_ForM2MJunctionWithoutId()
-    {
-        Assert.DoesNotContain("ApplySort(x => x.Id", BuildMethodOf("ItemWarehouse"));
-    }
 
     /// <summary>
     /// Unknown filter/sort fields throw a 400 via <c>PaginationErrors</c> instead of silently no-opping
@@ -192,17 +177,26 @@ public class PaginatedResultGeneratorTests
         Assert.Null(result.Exception);
     }
 
-    private static readonly Lazy<SyntaxTree> GeneratedTree = new(() =>
-        GeneratorTestHarness.Run<PaginatedResultGenerator>(Source).GetRunResult().GeneratedTrees
-            .Single(t => t.FilePath.EndsWith("PaginatedResultGenerator.generated.cs")));
+    /// <summary>
+    /// The generator's run over <see cref="Source"/>, made once before the class's first test. The first
+    /// Roslyn run of a test process JITs the compiler and reads the metadata references: 2 s of the class's
+    /// 3.8 s run alone (measured 2026-12-23). xUnit charged it to whichever test ran first, so the fixture
+    /// pays it, and each test's time is then its own work.
+    /// </summary>
+    public sealed class GeneratedBuild
+    {
+        public SyntaxTree Tree { get; } =
+            GeneratorTestHarness.Run<PaginatedResultGenerator>(Source).GetRunResult().GeneratedTrees
+                .Single(t => t.FilePath.EndsWith("PaginatedResultGenerator.generated.cs"));
+    }
 
     /// <summary>
     /// One entity's Build overload, selected structurally by its parameter type so
     /// assertions can't accidentally match another entity's Build.
     /// </summary>
-    private static string BuildMethodOf(string entityName)
+    private string BuildMethodOf(string entityName)
     {
-        return GeneratedTree.Value.GetRoot().DescendantNodes()
+        return _generated.Tree.GetRoot().DescendantNodes()
             .OfType<MethodDeclarationSyntax>()
             .Single(m => m.Identifier.Text == "Build"
                 && m.ParameterList.Parameters[0].Type?.ToString() == $"IQueryable<{entityName}>")
