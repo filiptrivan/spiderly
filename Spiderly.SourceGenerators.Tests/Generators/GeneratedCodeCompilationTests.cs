@@ -23,13 +23,17 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 public class GeneratedCodeCompilationTests
 {
     /// <summary>
-    /// The fixture graph in an NRT-off consumer, which gets <c>#nullable disable</c> headers and un-annotated
-    /// DTO properties. The NRT-on context has no test of its own here. Each test below with
-    /// <c>AssertCompilesClean</c> compiles the same graph in it, plus one source, and asserts the same. Each names
-    /// <c>Enable</c>, so a change of the harness default cannot remove it.
+    /// An oblivious consumer gets <c>#nullable disable</c> headers and un-annotated DTO properties, so its
+    /// generated code differs. This test compiles the fixture graph for it. Three tests below compile the same
+    /// graph with <c>NullableContextOptions.Enable</c>, plus one source each, and call <c>AssertCompilesClean</c>:
+    /// <see cref="EveryDotNetGenerator_RegistersAServiceOutsideTheServicesNamespace"/>,
+    /// <see cref="EveryDotNetGenerator_PassesANullableEditorPropertyToItsImageCleanup"/> and
+    /// <see cref="EveryDotNetGenerator_IgnoresANullableReadOnlyPropertyOnSave"/>. So no test of its own compiles
+    /// the graph with <c>Enable</c>. Those three tests pass <c>Enable</c> explicitly, so a change of the
+    /// harness default does not remove that proof.
     /// </summary>
     [Fact]
-    public void EveryDotNetGenerator_EmitsCodeThatCompilesWithNullableDisabled()
+    public void EveryDotNetGenerator_EmitsCodeThatCompiles_ForAnObliviousConsumer()
     {
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
             out ImmutableArray<Diagnostic> generatorDiagnostics, nullable: NullableContextOptions.Disable);
