@@ -68,6 +68,11 @@ public class RequiredAttributeValidationTests
         }
         """;
 
+    // The server rules of Source, which the server tests read. The generator runs on Source once for the
+    // class, not once for each test: each run took 0.1 to 1 s (measured 2026-12-23).
+    private static readonly Lazy<string> SourceServerRules =
+        new(() => GeneratedFile<FluentValidationGenerator>(Source, "ValidationRules.generated.cs"));
+
     // A [Required] ordered list, which the admin saves through its parent.
     private const string RequiredOrderedListSource = """
         using System.Collections.Generic;
@@ -126,11 +131,6 @@ public class RequiredAttributeValidationTests
             .Single(t => t.FilePath.EndsWith(fileNameEnding))
             .ToString();
     }
-
-    // The server rules of Source, which 7 tests read. The generator runs on Source once for the class,
-    // not once for each test: each run took 0.1 to 1 s (Stored readings of 2026-12-23).
-    private static readonly Lazy<string> SourceServerRules =
-        new(() => GeneratedFile<FluentValidationGenerator>(Source, "ValidationRules.generated.cs"));
 
     private static SpiderlyAttribute Attribute(string name, string? value = null) => new() { Name = name, Value = value };
 
