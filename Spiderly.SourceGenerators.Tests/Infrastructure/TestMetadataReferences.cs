@@ -22,6 +22,15 @@ internal static class TestMetadataReferences
 {
     internal static readonly IReadOnlyList<MetadataReference> All = Build();
 
+    /// <summary>
+    /// Only the core library. A generator that reads its entities from syntax and emits no code that must
+    /// compile (<c>EntityValidationGenerator</c>) needs no more. With <see cref="All"/>, it walks every type of
+    /// ~170 referenced assemblies on each run, looking for referenced entities: on 2026-12-23 that was a
+    /// test's cold first run of 2 s against 1 s, and 150 ms against 50 ms warm.
+    /// </summary>
+    internal static readonly IReadOnlyList<MetadataReference> CoreLibOnly =
+        [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)];
+
     private static IReadOnlyList<MetadataReference> Build()
     {
         // File.Exists("") is false, so no separate empty-string guard is needed.
