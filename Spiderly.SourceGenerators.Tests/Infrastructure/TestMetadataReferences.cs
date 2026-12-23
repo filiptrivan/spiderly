@@ -25,8 +25,10 @@ internal static class TestMetadataReferences
     /// <summary>
     /// Only the core library. A generator that reads its entities from syntax and emits no code that must
     /// compile (<c>EntityValidationGenerator</c>) needs no more. With <see cref="All"/>, it walks every type of
-    /// ~170 referenced assemblies on each run, looking for referenced entities: on 2026-12-23 that was a
-    /// test's cold first run of 2 s against 1 s, and 150 ms against 50 ms warm.
+    /// ~170 referenced assemblies on each run, looking for referenced entities. Measured on 2026-12-23, the
+    /// OneToOneDiagnosticsTests class run alone: its cold first test took 2 s with All and 1 s with this, and
+    /// each later test 137 to 204 ms with All and 20 to 31 ms with this. A test of a rule that reads
+    /// referenced entities (a blob key prefix across projects) needs <see cref="All"/>.
     /// </summary>
     internal static readonly IReadOnlyList<MetadataReference> CoreLibOnly =
         [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)];

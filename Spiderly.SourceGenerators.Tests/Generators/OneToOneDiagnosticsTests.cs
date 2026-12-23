@@ -21,7 +21,6 @@ public class OneToOneDiagnosticsTests
 {
     private static void AssertEmits(string expectedId, string source)
     {
-        // The validator reads the fixture's entities from syntax, so the core library is the one reference it needs.
         GeneratorDriver driver = GeneratorTestHarness.Run<EntityValidationGenerator>(source, references: TestMetadataReferences.CoreLibOnly);
         ImmutableArray<Diagnostic> diagnostics = driver.GetRunResult().Diagnostics;
 

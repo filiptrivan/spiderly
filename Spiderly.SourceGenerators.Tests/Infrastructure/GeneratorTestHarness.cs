@@ -32,8 +32,8 @@ internal static class GeneratorTestHarness
     /// <c>Frontend</c> folder beside the <c>Backend</c> folder above it. A test that reads that file passes
     /// one. Omit it for a generator that emits only C#.</param>
     /// <param name="references">The compilation's metadata references. Omit it for this test assembly's full
-    /// closure (<see cref="TestMetadataReferences.All"/>). A test of a diagnostic read from syntax passes
-    /// <see cref="TestMetadataReferences.CoreLibOnly"/>, which runs about 3 times faster.</param>
+    /// closure (<see cref="TestMetadataReferences.All"/>). <see cref="TestMetadataReferences.CoreLibOnly"/> says
+    /// when a test may pass less.</param>
     public static GeneratorDriver Run(Type generatorType, string source, NullableContextOptions nullable = NullableContextOptions.Disable, string? spiderlyConfigJson = null, string? projectDir = null, IReadOnlyList<MetadataReference>? references = null)
     {
         IIncrementalGenerator generator = (IIncrementalGenerator)Activator.CreateInstance(generatorType)!;
