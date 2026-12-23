@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Spiderly.Shared.Classes;
 using Spiderly.Shared.Helpers;
 using Spiderly.SourceGenerators.Net;
@@ -133,27 +134,22 @@ internal static class GeneratedCodeCompilationHarness
     }
 
     /// <summary>
+    /// The implicit usings and the scaffolding, without the entity SSOT.
+    /// </summary>
+    private static readonly Lazy<ImmutableArray<SyntaxTree>> BaseTreesWithoutEntitySsot = new(() =>
+        new[] { ImplicitUsings, HandWrittenScaffolding }
+            .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))
+            .ToImmutableArray());
+
+    /// <summary>
     /// The invariant sources (implicit usings + fixture/template entities + scaffolding), parsed once per
     /// test run. Syntax trees are immutable and safely shared across compilations; the only per-call
     /// variation — <c>NullableContextOptions</c> — lives on the compilation, not the tree. Without this,
     /// every caller re-read the embedded resources and re-parsed ~18 sources (multiple callers per run).
     /// </summary>
     private static readonly Lazy<ImmutableArray<SyntaxTree>> BaseTrees = new(() =>
-        new[] { ImplicitUsings }
-            .Concat(EntitySources())
-            .Append(HandWrittenScaffolding)
-            .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))
-            .ToImmutableArray());
-
-    /// <summary>
-    /// The implicit usings and the scaffolding without the entity SSOT, for a test of one entity shape. The
-    /// SSOT already compiles in <c>GeneratedCodeCompilationTests</c>. Compiled again beside each shape, it took
-    /// most of the shape's test time (about 7 s against 1 s for the shape alone).
-    /// </summary>
-    private static readonly Lazy<ImmutableArray<SyntaxTree>> ScaffoldingTrees = new(() =>
-        new[] { ImplicitUsings, HandWrittenScaffolding }
-            .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))
-            .ToImmutableArray());
+        BaseTreesWithoutEntitySsot.Value
+            .AddRange(EntitySources().Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))));
 
     /// <summary>
     /// Compiles all generator output plus the input sources in ONE compilation, the way a real build does
@@ -162,15 +158,17 @@ internal static class GeneratedCodeCompilationHarness
     /// <param name="generatorDiagnostics">Diagnostics the GENERATORS reported — SPIDERLY### ids and any
     /// generator fault. These do NOT appear in the returned compilation's own diagnostics, so discarding them
     /// let a SPIDERLY028 on the type-zoo fixture pass this harness and fail CI's real build instead.</param>
-    /// <param name="withEntitySsot">False for a test of one entity shape: the compilation holds only the
-    /// shape, the implicit usings and the scaffolding.</param>
+    /// <param name="withEntitySsot">A test of one entity shape passes false, when its fault comes from the
+    /// shape alone. The SSOT has its own test (<c>GeneratedCodeCompilationTests</c>), and compiled beside each
+    /// shape it took most of the shape's time: measured 2026-12-23, a <c>ComplexManyToManyListCompilationTests</c>
+    /// row run alone took 13 s with the SSOT and 1 s without it.</param>
     internal static Compilation CompileAllGenerators(
         out ImmutableArray<Diagnostic> generatorDiagnostics,
         IEnumerable<string>? extraSources = null,
         NullableContextOptions nullable = NullableContextOptions.Enable,
         bool withEntitySsot = true)
     {
-        IEnumerable<SyntaxTree> trees = (withEntitySsot ? BaseTrees : ScaffoldingTrees).Value
+        IEnumerable<SyntaxTree> trees = (withEntitySsot ? BaseTrees : BaseTreesWithoutEntitySsot).Value
             .Concat((extraSources ?? []).Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions)));
 
         CSharpCompilation compilation = CSharpCompilation.Create(
@@ -255,11 +253,7 @@ internal static class GeneratedCodeCompilationHarness
     /// Asserts that the generators reported nothing, that each generator this compilation can reach wrote its
     /// file, and that the generated code compiles with no error and no warning of its own.
     /// </summary>
-    /// <param name="serviceEntity">An entity of the compilation, whose generated service the check expects.</param>
-    internal static void AssertCompilesClean(
-        Compilation withGenerated,
-        ImmutableArray<Diagnostic> generatorDiagnostics,
-        string serviceEntity = "TaskComment")
+    internal static void AssertCompilesClean(Compilation withGenerated, ImmutableArray<Diagnostic> generatorDiagnostics)
     {
         // The GENERATORS' own diagnostics (SPIDERLY### and generator faults) are reported by the driver and
         // never reach the compilation, so they must be asserted separately. Omitting them is how a
@@ -283,7 +277,7 @@ internal static class GeneratedCodeCompilationHarness
 
         Assert.NotEmpty(generatedTrees);
 
-        foreach (string expected in ExpectedGeneratedFiles.Append($"{serviceEntity}Service.generated.cs"))
+        foreach (string expected in ExpectedGeneratedFiles.Concat(EntityServiceFiles(withGenerated, generatedTrees)))
         {
             Assert.Contains(generatedTrees, t => t.FilePath.EndsWith(expected));
         }
@@ -311,6 +305,17 @@ internal static class GeneratedCodeCompilationHarness
             generatedWarnings.Length == 0,
             $"Generated code raised {generatedWarnings.Length} warning(s):\n{string.Join("\n", generatedWarnings)}");
     }
+
+    /// <summary>
+    /// <c>ServicesGenerator</c> writes one service for each <c>[SpiderlyEntity]</c> class of the compilation, so the
+    /// expected services follow the input trees, with or without the entity SSOT.
+    /// </summary>
+    private static IEnumerable<string> EntityServiceFiles(Compilation withGenerated, HashSet<SyntaxTree> generatedTrees) =>
+        withGenerated.SyntaxTrees
+            .Where(t => !generatedTrees.Contains(t))
+            .SelectMany(t => t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>())
+            .Where(c => c.AttributeLists.SelectMany(l => l.Attributes).Any(a => a.Name.ToString() is "SpiderlyEntity" or "SpiderlyEntityAttribute"))
+            .Select(c => $"{c.Identifier.Text}Service.generated.cs");
 
     /// <summary>
     /// One artifact per generator this compilation can reach, so a generator silently contributing nothing is

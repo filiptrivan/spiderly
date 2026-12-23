@@ -8,8 +8,10 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// The junction shapes of a <c>[ComplexManyToManyList]</c>, each compiled with every .NET generator. A complex
 /// many-to-many list is the one collection control whose generated update reads the junction's payload columns,
 /// so each shape here is one way that read can fail to compile. <see cref="GeneratedCodeCompilationTests"/> says
-/// why no warning in generated code is allowed. Each shape compiles without the entity SSOT, since each fault
-/// here comes from the shape alone, and the SSOT has its own compilation test.
+/// why no warning in generated code is allowed. Each fault here comes from the shape alone, so each shape compiles
+/// without the entity SSOT (<see cref="GeneratedCodeCompilationHarness.CompileAllGenerators"/>,
+/// <c>withEntitySsot</c>). Hence no test here compiles a keyless junction beside the SSOT's keyed one
+/// (<c>ProjectMember</c>).
 /// </summary>
 public class ComplexManyToManyListCompilationTests
 {
@@ -82,7 +84,7 @@ public class ComplexManyToManyListCompilationTests
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
             out ImmutableArray<Diagnostic> generatorDiagnostics, [KeylessJunctionWithPayload], nullable, withEntitySsot: false);
 
-        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics, serviceEntity: "Depot");
+        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }
 
     /// <summary>
@@ -149,6 +151,6 @@ public class ComplexManyToManyListCompilationTests
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
             out ImmutableArray<Diagnostic> generatorDiagnostics, [JunctionWithTwoPayloadColumns], nullable, withEntitySsot: false);
 
-        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics, serviceEntity: "Shelf");
+        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }
 }
