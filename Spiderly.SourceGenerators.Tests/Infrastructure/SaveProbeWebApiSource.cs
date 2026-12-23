@@ -37,7 +37,7 @@ internal static class SaveProbeWebApiSource
 
         namespace {{GeneratedCodeCompilationHarness.AppName}}.WebAPI.SaveProbe
         {
-            public sealed record ProbeOutcome(int? ActionStatusCode, Exception? Thrown, List<string> Log, int ShelfRows, int ShelfItemRows, int CommandsAfterFailure);
+            public sealed record ProbeOutcome(int? ActionStatusCode, Exception? Thrown, List<string> Log, int ShelfRows, int ShelfItemRows, int ShelfItemTagRows, int CommandsAfterFailure);
 
             /// <summary>
             /// Counts the database commands that start after a command failed.
@@ -163,6 +163,7 @@ internal static class SaveProbeWebApiSource
                         log,
                         freshContext.Set<Shelf>().Count(),
                         freshContext.Set<ShelfItem>().Count(),
+                        freshContext.Set<ShelfItemTag>().Count(),
                         commandsAfterFailure.Count);
                 }
 

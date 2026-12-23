@@ -21,15 +21,22 @@ namespace Spiderly.SourceGenerators.Tests.Infrastructure;
 /// The wiring lives in the compiled source (<c>SaveProbe.RunAsync</c>), so the compiler checks it. The probe's
 /// two projects are <see cref="SaveProbeBusinessSource"/> and <see cref="SaveProbeWebApiSource"/>.
 /// </para>
+/// <para>
+/// It is the fixture of the <see cref="GeneratedSaveProbeCollection"/>: xUnit builds it once, before the first
+/// test of the collection. The build counts in the suite's time, and not in the time of the test that xUnit runs
+/// first. The Business project keeps the app's entities: this WebAPI build is the one
+/// test that compiles their generated controllers.
+/// </para>
 /// </summary>
-internal static class GeneratedSaveRuntimeHarness
+public sealed class GeneratedSaveRuntimeHarness
 {
-    internal sealed record Outcome(
+    public sealed record Outcome(
         int? ActionStatusCode,
         Exception? Thrown,
         IReadOnlyList<string> Log,
         int ShelfRows,
         int ShelfItemRows,
+        int ShelfItemTagRows,
         int CommandsAfterFailure);
 
     /// <summary>
@@ -47,7 +54,12 @@ internal static class GeneratedSaveRuntimeHarness
         global using global::Microsoft.Extensions.Logging;
         """;
 
-    private static readonly Lazy<Assembly> Emitted = new(EmitAndLoad);
+    private readonly MethodInfo _run;
+
+    public GeneratedSaveRuntimeHarness() =>
+        _run = EmitAndLoad()
+            .GetType($"{GeneratedCodeCompilationHarness.AppName}.WebAPI.SaveProbe.SaveProbe")!
+            .GetMethod("RunAsync")!;
 
     /// <summary>
     /// Two compilations, as an app builds: the Business project (every generator), then the WebAPI project that
@@ -98,7 +110,7 @@ internal static class GeneratedSaveRuntimeHarness
     /// <paramref name="storedShelfNames"/> and an item for each of <paramref name="storedItemCodes"/>. An item
     /// coded <paramref name="raceItemCode"/> is committed between the first item's Validate and the write.
     /// </summary>
-    internal static async Task<Outcome> RunAsync(
+    internal async Task<Outcome> RunAsync(
         string name,
         string[] itemCodes,
         bool dryRun,
@@ -107,11 +119,7 @@ internal static class GeneratedSaveRuntimeHarness
         string[]? storedItemCodes = null,
         string? raceItemCode = null)
     {
-        MethodInfo run = Emitted.Value
-            .GetType($"{GeneratedCodeCompilationHarness.AppName}.WebAPI.SaveProbe.SaveProbe")!
-            .GetMethod("RunAsync")!;
-
-        dynamic outcome = await (dynamic)run.Invoke(
+        dynamic outcome = await (dynamic)_run.Invoke(
             null,
             [name, itemCodes, firstItemTags ?? [], dryRun, storedShelfNames ?? [], storedItemCodes ?? [], raceItemCode])!;
 
@@ -121,6 +129,16 @@ internal static class GeneratedSaveRuntimeHarness
             ((List<string>)outcome.Log).ToList(),
             (int)outcome.ShelfRows,
             (int)outcome.ShelfItemRows,
+            (int)outcome.ShelfItemTagRows,
             (int)outcome.CommandsAfterFailure);
     }
+}
+
+/// <summary>
+/// The test classes that run the save probe. They share one <see cref="GeneratedSaveRuntimeHarness"/>.
+/// </summary>
+[CollectionDefinition(Name)]
+public sealed class GeneratedSaveProbeCollection : ICollectionFixture<GeneratedSaveRuntimeHarness>
+{
+    public const string Name = "Generated save probe";
 }
