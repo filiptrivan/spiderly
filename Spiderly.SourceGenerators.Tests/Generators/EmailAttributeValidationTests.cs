@@ -42,9 +42,8 @@ public class EmailAttributeValidationTests
         }
         """;
 
-    // Only the two generators the validator needs: the full graph took about 20 s to compile.
     private static readonly Lazy<Assembly> Emitted = new(() =>
-        GeneratedCodeCompilationHarness.EmitAndLoadOnly([new EntitiesToDTOGenerator(), new FluentValidationGenerator()], Source));
+        GeneratedCodeCompilationHarness.EmitAndLoadWith([new EntitiesToDTOGenerator(), new FluentValidationGenerator()], Source));
 
     [Fact]
     public Task EmailProperty_EmitsNoConsecutiveDotsAfterEmailAddress()

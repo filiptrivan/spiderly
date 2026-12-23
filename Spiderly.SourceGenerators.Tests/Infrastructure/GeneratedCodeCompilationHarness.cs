@@ -16,7 +16,8 @@ namespace Spiderly.SourceGenerators.Tests.Infrastructure;
 
 /// <summary>
 /// Runs every .NET generator over one entity graph and COMPILES the combined output against the real
-/// Spiderly assemblies. Separate from <see cref="GeneratorTestHarness"/> because that one only ever calls
+/// Spiderly assemblies (<see cref="CompileAllGenerators"/>), or runs a few generators over a runtime test's own
+/// probe entity (<see cref="EmitAndLoadWith"/>). Separate from <see cref="GeneratorTestHarness"/> because that one only ever calls
 /// <c>RunGenerators</c> — it inspects the generator's DIAGNOSTICS and its emitted TEXT, and never compiles the
 /// result, so a type error in generated code is invisible to it. It also runs a single generator over an inline
 /// source, where the cross-generator references generated code makes (a DTO type, a base service) cannot resolve.
@@ -54,7 +55,8 @@ internal static class GeneratedCodeCompilationHarness
     /// <summary>
     /// Every generator that emits C#. The Angular generators emit TypeScript and cannot join a C#
     /// compilation, so they are out of scope here (and are covered by their own snapshot tests).
-    /// Deliberately no exclusions: an excluded generator is an allowlist with extra steps.
+    /// Deliberately no exclusions: an excluded generator is an allowlist with extra steps. The rule is for the
+    /// compile coverage; a runtime probe picks its generators (<see cref="EmitAndLoadWith"/>).
     /// </summary>
     private static readonly IReadOnlyList<IIncrementalGenerator> DotNetGenerators =
     [
@@ -198,19 +200,15 @@ internal static class GeneratedCodeCompilationHarness
         return Assembly.Load(EmitOrThrow(compilation));
     }
 
-    // Each generated DTO file writes `using <app>.Business.Enums;`, which the full graph gets from its scaffolding.
-    private const string EnumsNamespace = $"namespace {AppName}.Business.Enums {{ }}";
-
     /// <summary>
-    /// Runs only <paramref name="generators"/> over only <paramref name="sources"/>, the implicit usings and the
-    /// Enums namespace, then emits and loads the result, as <see cref="EmitAndLoad"/> does. It is for a runtime
-    /// test whose generated code needs few generators. It skips the fixture graph and the other generators, so
-    /// it costs a few seconds where <see cref="EmitAndLoad"/> costs about 20 s. The
-    /// compile coverage of the full graph stays with <see cref="CompileAllGenerators"/>.
+    /// <see cref="EmitAndLoad"/> for a runtime test whose generated code needs only <paramref name="generators"/>.
+    /// It skips the fixture graph, so it is cheaper: 7 s against 22 s for the email rule's test, run alone
+    /// (measured 2026-12-23 on the Factory box, mostly Roslyn's cold start). The compile coverage of every
+    /// generator over the full graph stays with <see cref="CompileAllGenerators"/>.
     /// </summary>
-    internal static Assembly EmitAndLoadOnly(IReadOnlyList<IIncrementalGenerator> generators, params string[] sources)
+    internal static Assembly EmitAndLoadWith(IReadOnlyList<IIncrementalGenerator> generators, params string[] sources)
     {
-        IEnumerable<SyntaxTree> trees = new[] { ImplicitUsings, EnumsNamespace }.Concat(sources)
+        IEnumerable<SyntaxTree> trees = new[] { ImplicitUsings, HandWrittenScaffolding }.Concat(sources)
             .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions));
 
         Compilation compilation = RunGenerators(generators, trees, NullableContextOptions.Enable, out ImmutableArray<Diagnostic> generatorDiagnostics);
