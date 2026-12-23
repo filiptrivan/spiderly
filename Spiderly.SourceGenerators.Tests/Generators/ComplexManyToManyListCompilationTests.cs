@@ -10,8 +10,8 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// so each shape here is one way that read can fail to compile. <see cref="GeneratedCodeCompilationTests"/> says
 /// why no warning in generated code is allowed.
 /// <para>
-/// Each shape is self-contained, so it compiles without the entity SSOT: the SSOT's own compile is
-/// <see cref="GeneratedCodeCompilationTests"/>, and binding its generated code again here only cost time.
+/// Each shape is self-contained, so it compiles without the entity SSOT (<c>withEntitySsot: false</c>; its
+/// measured cost is on <c>GeneratedCodeCompilationHarness.ScaffoldingTrees</c>).
 /// </para>
 /// </summary>
 public class ComplexManyToManyListCompilationTests
@@ -85,7 +85,7 @@ public class ComplexManyToManyListCompilationTests
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
             out ImmutableArray<Diagnostic> generatorDiagnostics, [KeylessJunctionWithPayload], nullable, withEntitySsot: false);
 
-        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics, entityWithService: "Depot");
+        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }
 
     /// <summary>
@@ -152,6 +152,6 @@ public class ComplexManyToManyListCompilationTests
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
             out ImmutableArray<Diagnostic> generatorDiagnostics, [JunctionWithTwoPayloadColumns], nullable, withEntitySsot: false);
 
-        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics, entityWithService: "Shelf");
+        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }
 }
