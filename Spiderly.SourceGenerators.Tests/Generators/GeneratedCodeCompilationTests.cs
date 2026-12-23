@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Spiderly.SourceGenerators.Tests.Infrastructure;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -19,27 +18,17 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// error in the fixture means the fixture is wrong. Every filter added past this point recreates the
 /// situation being fixed, where a green local suite meant nothing.
 /// </para>
+/// <para>
+/// No test compiles the entity graph alone. Each test adds its shape to the whole graph, and
+/// <c>AssertCompilesClean</c> checks all of the generated code. So each green test also proves that the
+/// graph compiles. A full compile takes seconds, and a test of the graph alone repeats one.
+/// <see cref="ComplexManyToManyListCompilationTests"/> compiles in both nullable contexts. The generators
+/// emit differently for each: an NRT-off consumer gets <c>#nullable disable</c> headers and DTO properties
+/// with no annotations.
+/// </para>
 /// </summary>
 public class GeneratedCodeCompilationTests
 {
-    /// <summary>
-    /// Both nullable contexts, because the generators emit differently for each: an NRT-off consumer gets
-    /// <c>#nullable disable</c> headers and un-annotated DTO properties. The Disable branch had no coverage
-    /// beyond a two-entity fixture whose references did not resolve, which is exactly the gap
-    /// <c>docs/TODO.md</c> records — one entity SSOT compiled twice closes it without a second fixture to
-    /// keep in step.
-    /// </summary>
-    [Theory]
-    [InlineData(NullableContextOptions.Disable)]
-    [InlineData(NullableContextOptions.Enable)]
-    public void EveryDotNetGenerator_EmitsCodeThatCompiles(NullableContextOptions nullable)
-    {
-        Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics, nullable: nullable);
-
-        GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
-    }
-
     /// <summary>
     /// A <c>[SpiderlyService]</c> class in the namespace of a folder below <c>Services</c>. Why the
     /// registration names it in full: <c>ServicesGenerator.AppendServiceRegistration</c>.
@@ -203,7 +192,7 @@ public class GeneratedCodeCompilationTests
         // Proves the harness is not a placebo. A detector whose only evidence is "it went red once, on an
         // unrelated pre-existing bug" is weakly validated; this validates it on every run. The entity below
         // references a type that does not exist, so the compilation MUST fail — if this test ever goes green,
-        // the harness has stopped compiling anything and the test above is meaningless.
+        // the harness has stopped compiling anything and every compile test is meaningless.
         const string BrokenEntity = $$"""
             namespace {{GeneratedCodeCompilationHarness.AppName}}.Business.Entities
             {
