@@ -154,14 +154,6 @@ internal static class GeneratedCodeCompilationHarness
         sources.Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions));
 
     /// <summary>
-    /// The scaffolding and the fixture/template entities, parsed once per test run. Without this, every
-    /// caller re-read the embedded resources and re-parsed ~18 sources (multiple callers per run).
-    /// </summary>
-    private static readonly Lazy<ImmutableArray<SyntaxTree>> BaseTrees = new(() =>
-        ScaffoldingTrees.Value
-            .AddRange(EntitySources().Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions))));
-
-    /// <summary>
     /// Compiles all generator output plus the input sources in ONE compilation, the way a real build does
     /// (no generator sees another's output; the final compilation contains all of it).
     /// </summary>
@@ -170,7 +162,10 @@ internal static class GeneratedCodeCompilationHarness
     /// let a SPIDERLY028 on the type-zoo fixture pass this harness and fail CI's real build instead.</param>
     /// <param name="entities">False leaves out <see cref="EntitySources"/>, for a probe that brings its own
     /// entities. Measured 2026-12-23, two runs each of UniqueViolationRuntimeTests alone: leaving them out of
-    /// the save probe took the run from 43 s and 30 s to 26 s and 20 s.</param>
+    /// the save probe took the run from 43 s and 30 s to 26 s and 20 s. A test of one entity shape may pass
+    /// false too: the entity SSOTs add no proof of its shape, <c>GeneratedCodeCompilationTests</c> compiles
+    /// them, and they make one warm compilation about five times slower (about 10 s against 2 s, measured
+    /// 2026-12-23).</param>
     internal static Compilation CompileAllGenerators(
         out ImmutableArray<Diagnostic> generatorDiagnostics,
         IEnumerable<string>? extraSources = null,
