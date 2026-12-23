@@ -160,6 +160,15 @@ internal static class GeneratedCodeCompilationHarness
         IEnumerable<SyntaxTree> trees = BaseTrees.Value
             .Concat((extraSources ?? []).Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions)));
 
+        return RunGenerators(DotNetGenerators, trees, nullable, out generatorDiagnostics);
+    }
+
+    private static Compilation RunGenerators(
+        IEnumerable<IIncrementalGenerator> generators,
+        IEnumerable<SyntaxTree> trees,
+        NullableContextOptions nullable,
+        out ImmutableArray<Diagnostic> generatorDiagnostics)
+    {
         CSharpCompilation compilation = CSharpCompilation.Create(
             assemblyName: $"{AppName}.Business",
             syntaxTrees: trees,
@@ -169,7 +178,7 @@ internal static class GeneratedCodeCompilationHarness
         // parseOptions must be passed explicitly: the driver parses GENERATED trees with its own options,
         // and mixing them with the inputs' language version throws "Inconsistent language versions".
         CSharpGeneratorDriver
-            .Create(DotNetGenerators.Select(g => g.AsSourceGenerator()), parseOptions: ParseOptions)
+            .Create(generators.Select(g => g.AsSourceGenerator()), parseOptions: ParseOptions)
             .RunGeneratorsAndUpdateCompilation(compilation, out Compilation withGenerated, out generatorDiagnostics);
 
         return withGenerated;
@@ -185,6 +194,26 @@ internal static class GeneratedCodeCompilationHarness
     internal static Assembly EmitAndLoad(params string[] extraSources)
     {
         Compilation compilation = CompileAllGenerators(out ImmutableArray<Diagnostic> generatorDiagnostics, extraSources);
+        ThrowOnGeneratorDiagnostics(generatorDiagnostics);
+        return Assembly.Load(EmitOrThrow(compilation));
+    }
+
+    // Each generated DTO file writes `using <app>.Business.Enums;`, which the full graph gets from its scaffolding.
+    private const string EnumsNamespace = $"namespace {AppName}.Business.Enums {{ }}";
+
+    /// <summary>
+    /// Runs only <paramref name="generators"/> over only <paramref name="sources"/>, the implicit usings and the
+    /// Enums namespace, then emits and loads the result, as <see cref="EmitAndLoad"/> does. It is for a runtime
+    /// test whose generated code needs few generators. It skips the fixture graph and the other generators, so
+    /// it costs a few seconds where <see cref="EmitAndLoad"/> costs about 20 s. The
+    /// compile coverage of the full graph stays with <see cref="CompileAllGenerators"/>.
+    /// </summary>
+    internal static Assembly EmitAndLoadOnly(IReadOnlyList<IIncrementalGenerator> generators, params string[] sources)
+    {
+        IEnumerable<SyntaxTree> trees = new[] { ImplicitUsings, EnumsNamespace }.Concat(sources)
+            .Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions));
+
+        Compilation compilation = RunGenerators(generators, trees, NullableContextOptions.Enable, out ImmutableArray<Diagnostic> generatorDiagnostics);
         ThrowOnGeneratorDiagnostics(generatorDiagnostics);
         return Assembly.Load(EmitOrThrow(compilation));
     }
