@@ -15,8 +15,21 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// the multipart field's JSON Pointer, <c>/file</c>, in a dry run and in a real upload alike, so a
 /// preview shows what the upload will answer.
 /// </summary>
-public class UploadDryRunRuntimeTests
+public class UploadDryRunRuntimeTests : IClassFixture<UploadDryRunRuntimeTests.WarmedUploadProbe>
 {
+    /// <summary>
+    /// The upload probe compiles once, and its first upload JITs EF Core, Sqlite and the storage services.
+    /// xUnit charged both to whichever test ran first: 7 s in the Stored readings, against a 5 s target.
+    /// The fixture pays them before the first test, so each test's time is its own upload.
+    /// </summary>
+    public sealed class WarmedUploadProbe : IAsyncLifetime
+    {
+        // A dry run of an accepted file: it compiles the probe and runs the whole upload path.
+        public Task InitializeAsync() => UploadAsync(PngBytes, "image/png", dryRun: true);
+
+        public Task DisposeAsync() => Task.CompletedTask;
+    }
+
     // A whole 1x1 PNG: a real upload decodes and optimizes it, and a dry run does the same. Its bytes
     // are written out, since the test projects no longer reference an image library to build one.
     private static readonly byte[] PngBytes =
