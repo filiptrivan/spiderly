@@ -8,8 +8,8 @@ namespace Spiderly.SourceGenerators.Net
 {
     /// <summary>
     /// Writes the save's and the delete's file steps, through the runtime's <c>SaveFileStep</c>: the check of each
-    /// changed address, the move of a staged one under its key prefix, the mark of each written address, and the
-    /// delete after the commit of each replaced or deleted row's file.
+    /// changed address, the mark of each written address, and the delete after the commit of each replaced or deleted
+    /// row's file.
     /// <para>
     /// A file column is a blob column that is no editor column: its value is one address. An editor column's value
     /// is HTML, so it gets only the mark of the image addresses it holds.
@@ -70,7 +70,7 @@ namespace Spiderly.SourceGenerators.Net
                 return "";
 
             IEnumerable<string> checks = fileColumns.Select(property => $$"""
-            await {{SaveFileStepField}}.CheckAsync({{ServicesGenerator.GetFileManagerServiceField(property)}}, {{BlobKeyPrefixExpression.ForBlob(entity, property)}}, current?.{{property.Name}}, dto.{{property.Name}}, JsonPointer.Child(dtoPointer, nameof({{entity.Name}}DTO.{{property.Name}})), fieldErrors);
+            await {{SaveFileStepField}}.CheckAsync({{ServicesGenerator.GetFileManagerServiceField(property)}}, current?.{{property.Name}}, dto.{{property.Name}}, JsonPointer.Child(dtoPointer, nameof({{entity.Name}}DTO.{{property.Name}})), fieldErrors);
 """);
 
             return $$"""
@@ -78,7 +78,8 @@ namespace Spiderly.SourceGenerators.Net
 
         /// <summary>
         /// The check of the save's file step for each blob column of a {{entity.Name}} whose address changes: it must be
-        /// on its storage's host, and an address with no Upload record must answer a HEAD. A save and its dry run
+        /// on its storage's host and outside a retired <c>_tmp/</c> folder, and an address with no Upload record must
+        /// answer a HEAD. A save and its dry run
         /// call it. A refusal throws a SpiderlyValidationException (a 422).
         /// </summary>
         /// <param name="dto">The {{entity.Name}}DTO the save writes.</param>
@@ -107,45 +108,6 @@ namespace Spiderly.SourceGenerators.Net
                 await Check{{entity.Name}}FileAddressesAsync(dto, dto.Id > 0 ? await _deps.Context.DbSet<{{entity.Name}}>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == dto.Id) : null);
             }
 """;
-        }
-
-        /// <summary>
-        /// Emits code that — once the entity has a real id — moves blobs uploaded into the
-        /// `_tmp/` staging prefix to their permanent entity-scoped path. No-op for blobs
-        /// already at their permanent path (the move method short-circuits). The trailing
-        /// SaveChanges is guarded by a flag so the common no-staged-upload path doesn't
-        /// incur a pointless round-trip.
-        /// </summary>
-        internal static List<string> GetMoveStagedBlobMethods(SpiderlyClass entity)
-        {
-            List<string> result = new();
-
-            List<SpiderlyProperty> blobProperties = GetFileColumns(entity);
-
-            if (blobProperties.Count == 0)
-                return result;
-
-            result.Add("                bool anyBlobMoved = false;");
-
-            foreach (SpiderlyProperty property in blobProperties)
-            {
-                result.Add($$"""
-                if (!string.IsNullOrEmpty(poco.{{property.Name}}))
-                {
-                    string moved{{property.Name}} = await {{ServicesGenerator.GetFileManagerServiceField(property)}}.MoveBlobToEntityPathAsync(poco.{{property.Name}}, {{BlobKeyPrefixExpression.ForBlob(entity, property)}}, poco.Id.ToString(), () => GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}(poco.Id));
-                    if (moved{{property.Name}} != poco.{{property.Name}})
-                    {
-                        poco.{{property.Name}} = moved{{property.Name}};
-                        dto.{{property.Name}} = moved{{property.Name}};
-                        anyBlobMoved = true;
-                    }
-                }
-""");
-            }
-
-            result.Add("                if (anyBlobMoved) await _deps.Context.SaveChangesAsync();");
-
-            return result;
         }
 
         /// <summary>

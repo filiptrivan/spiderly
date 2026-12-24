@@ -8,7 +8,7 @@ import { TextareaModule } from 'primeng/textarea';
 import { TabsModule } from 'primeng/tabs';
 import { MarkdownComponent } from 'ngx-markdown';
 import { Observable } from 'rxjs';
-import { EditorImageUploadResult } from '../../entities/editor-image-upload-result';
+import { UploadedFile, buildUploadFormData } from '../../entities/uploaded-file';
 import { provideSpiderlyScope } from '../../i18n/spiderly-scope';
 
 /**
@@ -45,8 +45,9 @@ import { provideSpiderlyScope } from '../../i18n/spiderly-scope';
 export class SpiderlyMarkdownComponent extends BaseControl implements OnInit {
   @ViewChild('textarea') textareaRef: ElementRef<HTMLTextAreaElement>;
 
-  @Input() uploadImageMethod: (formData: FormData) => Observable<EditorImageUploadResult>;
-  @Input() objectId: number = 0;
+  @Input() uploadImageMethod: (formData: FormData) => Observable<UploadedFile>;
+  /** The form's display name, sent as the upload's `name` so the image's address is readable. */
+  @Input() name: string | null = null;
 
   pendingImageUploads: number = 0;
   imageUploadFailed: boolean = false;
@@ -68,14 +69,13 @@ export class SpiderlyMarkdownComponent extends BaseControl implements OnInit {
 
     event.preventDefault();
 
-    const formData = new FormData();
-    formData.append('file', imageFile, `${this.objectId}-${imageFile.name || 'pasted-image.png'}`);
+    const formData = buildUploadFormData(imageFile, this.name);
 
     this.imageUploadFailed = false;
     this.pendingImageUploads++;
 
     this.uploadImageMethod(formData).subscribe({
-      next: (result: EditorImageUploadResult) => {
+      next: (result: UploadedFile) => {
         this.pendingImageUploads--;
         this.insertImageMarkdown(result.url);
       },

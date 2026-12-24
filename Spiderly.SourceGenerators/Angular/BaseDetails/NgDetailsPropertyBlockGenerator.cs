@@ -524,7 +524,7 @@ namespace Spiderly.SourceGenerators.Angular
             }
             else if (controlType == UIControlTypeCodes.File)
             {
-                return $"[control]=\"{GetControlHtmlAttributeValue(property, entity, isFromOrderedOneToMany)}\" [fileData]=\"{GetMainDTOFormGroupForMainUIForm(entity, isFromOrderedOneToMany)}.controls.{property.Name.FirstCharToLower()}Data.getRawValue()\" [objectId]=\"{GetMainDTOFormGroupForMainUIForm(entity, isFromOrderedOneToMany)}.controls.id.getRawValue()\" (onFileSelected)=\"upload{property.Name}For{entity.Name}($event, {GetMainDTOFormGroupForMainUIForm(entity, isFromOrderedOneToMany)})\" [disabled]=\"!isAuthorizedForSave\" [isUrlFileData]=\"{property.IsPublicUrl().ToString().ToLower()}\" {GetImageDimensionsHtmlAttributes(property)} {GetAcceptedFileTypesHtmlAttribute(property)} {GetMaxFileSizeHtmlAttribute(property)} ";
+                return $"[control]=\"{GetControlHtmlAttributeValue(property, entity, isFromOrderedOneToMany)}\" [fileData]=\"{GetMainDTOFormGroupForMainUIForm(entity, isFromOrderedOneToMany)}.controls.{property.Name.FirstCharToLower()}Data.getRawValue()\" {GetUploadNameHtmlAttribute(entity, isFromOrderedOneToMany)}(onFileSelected)=\"upload{property.Name}For{entity.Name}($event, {GetMainDTOFormGroupForMainUIForm(entity, isFromOrderedOneToMany)})\" [disabled]=\"!isAuthorizedForSave\" [isUrlFileData]=\"{property.IsPublicUrl().ToString().ToLower()}\" {GetImageDimensionsHtmlAttributes(property)} {GetAcceptedFileTypesHtmlAttribute(property)} {GetMaxFileSizeHtmlAttribute(property)} ";
             }
             else if (controlType == UIControlTypeCodes.Dropdown)
             {
@@ -587,13 +587,32 @@ namespace Spiderly.SourceGenerators.Angular
                         ? GetAcceptedFileTypesHtmlAttribute(property)
                         : "";
 
-                    return $"[control]=\"{GetControlHtmlAttributeValue(property, entity, isFromOrderedOneToMany)}\" [uploadImageMethod]=\"upload{property.Name}ImageFor{entity.Name}\" [objectId]=\"{GetMainDTOFormGroupForMainUIForm(entity, isFromOrderedOneToMany)}.controls.id.getRawValue()\" {acceptedFileTypes}";
+                    return $"[control]=\"{GetControlHtmlAttributeValue(property, entity, isFromOrderedOneToMany)}\" [uploadImageMethod]=\"upload{property.Name}ImageFor{entity.Name}\" {GetUploadNameHtmlAttribute(entity, isFromOrderedOneToMany)}{acceptedFileTypes}";
                 }
 
                 return $"[control]=\"{GetControlHtmlAttributeValue(property, entity, isFromOrderedOneToMany)}\"";
             }
 
             return $"[control]=\"{GetControlHtmlAttributeValue(property, entity, isFromOrderedOneToMany)}\"";
+        }
+
+        /// <summary>
+        /// The <c>[name]</c> binding of an upload control: the value of the form's display name, the entity's string
+        /// property with <c>[DisplayName]</c>, which the upload sends to make the file's address readable. An entity
+        /// whose display name is a path or no string gets no binding, and its uploads send no name.
+        /// </summary>
+        private static string GetUploadNameHtmlAttribute(SpiderlyClass entity, bool isFromOrderedOneToMany)
+        {
+            // The entity's display name, when it is one of its own string columns; a path through a related row, an id
+            // or a number has no form control here to read.
+            string displayName = ClassAnalyzer.GetDisplayNameProperty(entity);
+            SpiderlyProperty? displayNameProperty = entity.Properties
+                .SingleOrDefault(x => x.Name == displayName && x.Type.Name == "string");
+
+            if (displayNameProperty == null)
+                return "";
+
+            return $"[name]=\"{GetMainDTOFormGroupForMainUIForm(entity, isFromOrderedOneToMany)}.controls.{displayNameProperty.Name.FirstCharToLower()}.getRawValue()\" ";
         }
 
         private static string GetControlHtmlAttributeValue(SpiderlyProperty property, SpiderlyClass entity, bool isFromOrderedOneToMany, bool isControlDirectlyOnParent = false)

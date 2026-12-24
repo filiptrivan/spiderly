@@ -45,17 +45,15 @@ namespace Spiderly.Shared.Media
         /// Checks the address a save writes in a blob column, when it differs from <paramref name="current"/>. A
         /// refusal goes in <paramref name="fieldErrors"/> under <paramref name="pointer"/>.
         /// <list type="bullet">
-        /// <item>An address under the column's <c>_tmp/</c> prefix passes: the save moves it to its row's path. This
-        /// lasts while the generated upload stages a new row's file there; Spiderly 21 refuses it with "upload
-        /// again".</item>
-        /// <item>Any other address must be on <paramref name="storage"/>'s host (<see cref="IFileManager.KeyOf"/>).</item>
+        /// <item>An address must be on <paramref name="storage"/>'s host (<see cref="IFileManager.KeyOf"/>).</item>
+        /// <item>An address under a <c>_tmp/</c> folder is refused with "upload again": Spiderly before 21 staged a new
+        /// row's upload there, and its file is gone once the save stopped moving it.</item>
         /// <item>An address with an Upload record passes. One without, such as an old address or a copy of another
         /// row's, must answer a HEAD (<see cref="IFileManager.ExistsAsync"/>).</item>
         /// </list>
         /// It writes nothing, so a dry run calls it too.
         /// </summary>
         /// <param name="storage">The column's storage.</param>
-        /// <param name="keyPrefix">The column's key prefix, which holds its <c>_tmp/</c> folder.</param>
         /// <param name="current">The address the row holds now, or null for a new row.</param>
         /// <param name="written">The address the save writes.</param>
         /// <param name="pointer">The JSON Pointer of the column in the request body.</param>
@@ -63,7 +61,6 @@ namespace Spiderly.Shared.Media
         /// <param name="cancellationToken">Cancels the check.</param>
         public async Task CheckAsync(
             IFileManager storage,
-            string keyPrefix,
             string? current,
             string? written,
             string pointer,
@@ -76,13 +73,17 @@ namespace Spiderly.Shared.Media
                 return;
 
             string? key = storage.KeyOf(written);
-            if (key != null && BlobKeyConventions.IsStagingKey(key, keyPrefix))
-                return;
-
             if (key == null)
             {
                 fieldErrors.Add(pointer, _localizer.TranslateOrFallback("FileAddressNotOnMediaHost",
                     "The file is not on the media host. Upload it again."));
+                return;
+            }
+
+            if (BlobKeyConventions.IsRetiredStagingKey(key))
+            {
+                fieldErrors.Add(pointer, _localizer.TranslateOrFallback("FileAddressIsStaged",
+                    "The upload expired. Upload the file again."));
                 return;
             }
 

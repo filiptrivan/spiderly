@@ -9,44 +9,21 @@ namespace Spiderly.Shared.Services
     {
         private readonly string _rootPath;
         private readonly ILogger<DiskStorageService> _logger;
-        private readonly BlobKeyOptions _blobKeyOptions;
 
         /// <summary>
         /// By default, files will be stored in:
         ///   {CurrentDirectory}/FileStorage
         /// </summary>
-        public DiskStorageService(ILogger<DiskStorageService> logger, IOptions<BlobKeyOptions>? blobKeyOptions = null)
-            : this(Path.Combine(Directory.GetCurrentDirectory(), "FileStorage"), logger, blobKeyOptions)
+        public DiskStorageService(ILogger<DiskStorageService> logger)
+            : this(Path.Combine(Directory.GetCurrentDirectory(), "FileStorage"), logger)
         {
         }
 
-        public DiskStorageService(string rootPath, ILogger<DiskStorageService> logger, IOptions<BlobKeyOptions>? blobKeyOptions = null)
+        public DiskStorageService(string rootPath, ILogger<DiskStorageService> logger)
         {
             _rootPath = rootPath;
             _logger = logger;
-            _blobKeyOptions = blobKeyOptions?.Value ?? BlobKeyOptions.Default;
             Directory.CreateDirectory(_rootPath);
-        }
-
-        /// <summary>
-        /// Builds a hierarchical key "{keyPrefix}/{objectId}/{fileSegment}.{ext}"
-        /// (or "{keyPrefix}/_tmp/{uploadGuid}/{GUID}.{ext}" for inserts),
-        /// creates the intermediate directories, and writes the stream.
-        /// Returns the relative key (forward-slash separated) — same semantics as S3.
-        /// </summary>
-        public async Task<string> UploadFileAsync(
-            string fileName,
-            string keyPrefix,
-            string objectId,
-            Stream content,
-            string? descriptiveName = null,
-            string? newFileName = null
-        )
-        {
-
-            newFileName ??= BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
-
-            return await PutAsync(newFileName, content);
         }
 
         /// <inheritdoc/>
@@ -94,7 +71,7 @@ namespace Spiderly.Shared.Services
         }
 
         /// <summary>
-        /// Given the "key" (relative path with forward slashes, as returned by <see cref="UploadFileAsync"/>),
+        /// Given the "key" (relative path with forward slashes, as returned by <see cref="PutAsync"/>),
         /// loads the file from disk, base64-encodes its content, and returns
         /// "filename={key};base64,{base64Payload}" — matching the format used by S3/Azure.
         /// </summary>
@@ -111,79 +88,6 @@ namespace Spiderly.Shared.Services
             string base64 = Convert.ToBase64String(allBytes);
 
             return $"filename={key};base64,{base64}";
-        }
-
-        /// <summary>
-        /// Deletes every file under "{_rootPath}/{keyPrefix}/{objectId}/"
-        /// except the one matching <paramref name="activeBlobName"/>. No-op when
-        /// <paramref name="objectId"/> is the staging placeholder ("0" or empty) — staged
-        /// uploads live under a separate "_tmp/" prefix and are pruned by the provider's
-        /// lifecycle rule, not by this method.
-        /// </summary>
-        public Task DeleteNonActiveBlobs(
-            string? activeBlobName,
-            string keyPrefix,
-            string objectId
-        )
-        {
-
-            if (BlobKeyConventions.IsStagingObjectId(objectId))
-                return Task.CompletedTask;
-
-            string entityDir = Path.Combine(_rootPath, keyPrefix.Replace('/', Path.DirectorySeparatorChar), objectId);
-
-            if (!Directory.Exists(entityDir))
-                return Task.CompletedTask;
-
-            string? activeFullPath = string.IsNullOrEmpty(activeBlobName)
-                ? null
-                : Path.Combine(_rootPath, activeBlobName.Replace('/', Path.DirectorySeparatorChar));
-
-            foreach (string fullPath in Directory.EnumerateFiles(entityDir))
-            {
-                if (activeFullPath != null && string.Equals(fullPath, activeFullPath, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                try
-                {
-                    File.Delete(fullPath);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to delete blob file: {FilePath}", fullPath);
-                }
-            }
-
-            return Task.CompletedTask;
-        }
-
-        public Task DeleteNonActiveEditorImages(
-            List<string> activeImageUrls,
-            string keyPrefix,
-            string objectId)
-        {
-            throw new NotImplementedException();
-        }
-
-        public async Task<string> MoveBlobToEntityPathAsync(
-            string currentKey,
-            string keyPrefix,
-            string objectId,
-            Func<Task<string>>? resolveDescriptiveName = null)
-        {
-            string? newKey = await BlobKeyConventions.TryBuildPromotedKeyAsync(currentKey, keyPrefix, objectId, resolveDescriptiveName, _blobKeyOptions);
-
-            if (newKey == null)
-                return currentKey;
-
-            string sourcePath = Path.Combine(_rootPath, currentKey.Replace('/', Path.DirectorySeparatorChar));
-            string destPath = Path.Combine(_rootPath, newKey.Replace('/', Path.DirectorySeparatorChar));
-
-            Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-
-            await Task.Run(() => File.Move(sourcePath, destPath));
-
-            return newKey;
         }
     }
 }

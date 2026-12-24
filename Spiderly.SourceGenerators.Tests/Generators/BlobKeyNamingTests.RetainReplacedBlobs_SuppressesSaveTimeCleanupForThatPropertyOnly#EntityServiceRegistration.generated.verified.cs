@@ -23,6 +23,7 @@ namespace TestApp.Business.Services
             services.AddTransient<BannerServiceGenerated>(sp => sp.GetRequiredService<global::TestApp.Business.Services.BannerService>());
 
             global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<global::Spiderly.Shared.Media.SaveFileStep>(services);
+            global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<global::Spiderly.Shared.Interfaces.IMediaStore, global::Spiderly.Shared.Media.MediaStore>(services);
             global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<global::Spiderly.Shared.Interfaces.IMediaAddressHolders, MediaAddressHoldersGenerated>(services);
 
             return services;

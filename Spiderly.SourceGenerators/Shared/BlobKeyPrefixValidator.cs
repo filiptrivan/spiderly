@@ -27,7 +27,7 @@ namespace Spiderly.SourceGenerators.Shared
         /// bar: it permits uppercase, underscores and dots (all legal keys everywhere Spiderly
         /// stores blobs) and rejects only what genuinely breaks — whitespace and non-ASCII would
         /// percent-encode in the public URL, and an empty segment means a leading, trailing or
-        /// doubled slash, which changes the key depth that cleanup lists by.
+        /// doubled slash, an empty path segment in every key.
         /// <para>
         /// Not <c>RegexOptions.Compiled</c>: measured, compiling costs ~10,9 ms of Reflection.Emit
         /// at first use against ~0,3 ms interpreted, and saves ~3,6 µs per validation run —
@@ -93,12 +93,12 @@ namespace Spiderly.SourceGenerators.Shared
                 return;
             }
 
-            if (prefix.Split('/').Any(segment => segment == BlobKeyConventionsMirror.StagingSegment))
+            if (prefix.Split('/').Any(segment => segment == BlobKeyConventionsMirror.RetiredStagingSegment))
             {
                 diagnostics.Add(Diagnostic.Create(
                     SpiderlyDiagnostics.InvalidBlobKeyPrefix, location,
                     prefix, entity.Name, property.Name,
-                    $"uses the reserved '{BlobKeyConventionsMirror.StagingSegment}' segment, which marks not-yet-promoted uploads. A prefix containing it makes permanent blobs read as staged."));
+                    $"uses the reserved '{BlobKeyConventionsMirror.RetiredStagingSegment}' segment, where Spiderly before 21 staged uploads. A save refuses every address under it."));
                 return;
             }
 
@@ -136,7 +136,7 @@ namespace Spiderly.SourceGenerators.Shared
                             SpiderlyDiagnostics.InvalidBlobKeyPrefix,
                             secondProperty.Location ?? secondEntity.Location,
                             second, secondEntity.Name, secondProperty.Name,
-                            $"collides with prefix '{first}' of '{firstEntity.Name}.{firstProperty.Name}'. Prefixes are the cleanup/staging listing scope, so each must be unique and none may be a path-parent of another."));
+                            $"collides with prefix '{first}' of '{firstEntity.Name}.{firstProperty.Name}'. A prefix names where its column's files live, so each must be unique and none may be a path-parent of another."));
 
                         return; // one collision per build is enough to act on; more would be noise
                     }
@@ -147,11 +147,11 @@ namespace Spiderly.SourceGenerators.Shared
         /// <summary>
         /// The source generator is a dependency-free netstandard2.0 analyzer and cannot reference
         /// <c>Spiderly.Shared</c>, so the one constant it needs from
-        /// <c>BlobKeyConventions</c> is mirrored here. Keep the two in step.
+        /// <c>BlobKeyConventions</c> (its private <c>RetiredStagingSegment</c>) is mirrored here. Keep the two in step.
         /// </summary>
         private static class BlobKeyConventionsMirror
         {
-            public const string StagingSegment = "_tmp";
+            public const string RetiredStagingSegment = "_tmp";
         }
     }
 }

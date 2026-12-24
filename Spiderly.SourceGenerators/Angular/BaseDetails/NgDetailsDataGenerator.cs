@@ -211,8 +211,8 @@ namespace Spiderly.SourceGenerators.Angular
                     {
                         result.Add($$"""
     upload{{property.Name}}For{{entity.Name}}(event: SpiderlyFileSelectEvent, formGroup: SpiderlyFormGroup){
-        this.apiService.upload{{property.Name}}For{{entity.Name}}(event.formData).subscribe((completeFileName: string) => {
-            formGroup.controls['{{property.Name.FirstCharToLower()}}'].setValue(completeFileName);
+        this.apiService.upload{{property.Name}}For{{entity.Name}}(event.formData).subscribe((uploaded: UploadedFile) => {
+            formGroup.controls['{{property.Name.FirstCharToLower()}}'].setValue(uploaded.url);
             this.on{{property.Name}}For{{entity.Name}}Uploaded.emit({ event, formGroup });
         });
     }
@@ -222,8 +222,8 @@ namespace Spiderly.SourceGenerators.Angular
                     {
                         result.Add($$"""
     upload{{property.Name}}For{{entity.Name}}(event: SpiderlyFileSelectEvent, formGroup: SpiderlyFormGroup){
-        this.apiService.upload{{property.Name}}For{{entity.Name}}(event.formData).subscribe((completeFileName: string) => {
-            formGroup.controls['{{property.Name.FirstCharToLower()}}'].setValue(completeFileName);
+        this.apiService.upload{{property.Name}}For{{entity.Name}}(event.formData).subscribe((uploaded: UploadedFile) => {
+            formGroup.controls['{{property.Name.FirstCharToLower()}}'].setValue(uploaded.url);
             this.on{{property.Name}}Uploaded.emit(event);
         });
     }
@@ -233,7 +233,7 @@ namespace Spiderly.SourceGenerators.Angular
                 else if ((controlType == UIControlTypeCodes.Editor || controlType == UIControlTypeCodes.Markdown) && property.HasS3PublicStorageAttribute())
                 {
                     result.Add($$"""
-    upload{{property.Name}}ImageFor{{entity.Name}} = (formData: FormData): Observable<EditorImageUploadResult> => {
+    upload{{property.Name}}ImageFor{{entity.Name}} = (formData: FormData): Observable<UploadedFile> => {
         return this.apiService.upload{{property.Name}}ImageFor{{entity.Name}}(formData);
     }
 """);
