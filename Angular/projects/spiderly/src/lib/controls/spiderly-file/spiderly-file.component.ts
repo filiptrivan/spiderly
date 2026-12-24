@@ -1,11 +1,13 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { FileSelectEvent, FileUploadModule } from 'primeng/fileupload';
 import { RequiredComponent } from '../../components/required/required.component';
 import { SpiderlyButtonComponent } from '../../components/spiderly-buttons/spiderly-button/spiderly-button.component';
 import { BaseEntity } from '../../entities/base-entity';
+import { buildUploadFormData } from '../../entities/uploaded-file';
 import {
   getImageDimensions,
   getMimeTypeForFileName,
@@ -35,7 +37,8 @@ import { provideSpiderlyScope } from '../../i18n/spiderly-scope';
 export class SpiderlyFileComponent extends BaseControl implements OnInit {
   @Output() onFileSelected = new EventEmitter<SpiderlyFileSelectEvent>();
   @Output() onFileRemoved = new EventEmitter<null>();
-  @Input() objectId: number;
+  /** The form's display name, sent as the upload's `name` so the file's address is readable. */
+  @Input() name: string | null = null;
   @Input() fileData: string;
   @Input() acceptedFileTypes: Array<
     | 'image/*'
@@ -81,6 +84,7 @@ export class SpiderlyFileComponent extends BaseControl implements OnInit {
   existingFileIsImage: boolean = false;
   existingFileName: string = '';
   @Input() files: File[] = [];
+  private readonly destroyRef = inject(DestroyRef);
 
   constructor(
     protected override translocoService: TranslocoService,
@@ -100,11 +104,16 @@ export class SpiderlyFileComponent extends BaseControl implements OnInit {
       }
     }
 
-    if (!this.objectId) {
-      this.objectId = 0;
-    }
-
     this.acceptedFileTypesCommaSeparated = this.acceptedFileTypes.join(',');
+
+    // The generated upload sets the answer's `url` as the value: the control then shows the stored
+    // file, which the server's Upload rule may have converted or turned upright.
+    this.control?.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((value) => {
+        if (this.isUrlFileData && typeof value === 'string' && value !== '')
+          this.setExistingFileUrl(value);
+      });
 
     super.ngOnInit();
   }
@@ -141,8 +150,7 @@ export class SpiderlyFileComponent extends BaseControl implements OnInit {
   }
 
   private async emitFileSelected(file: File): Promise<void> {
-    const formData = new FormData();
-    formData.append('file', file, `${this.objectId}-${file.name}`);
+    const formData = buildUploadFormData(file, this.name);
 
     let width: number | undefined;
     let height: number | undefined;

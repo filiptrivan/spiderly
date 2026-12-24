@@ -41,7 +41,8 @@ namespace Spiderly.Shared.Tests
             services.AddSingleton(Storage);
             services.AddSingleton(new DiskStorageService(_root, NullLogger<DiskStorageService>.Instance)); // a second bucket
             services.AddSingleton<IMediaAddressHolders>(Holders);
-            services.AddScoped<IMediaStore, MediaStore<TestUploadRecord>>();
+            services.AddScoped<IMediaStore, MediaStore>();
+            services.AddScoped<IUploadRecords, UploadRecords<TestUploadRecord>>();
             services.AddDbContext<IApplicationDbContext, MediaDbContext>(o => o.UseSqlite(connectionString));
             _services = services.BuildServiceProvider();
 
@@ -127,11 +128,9 @@ namespace Spiderly.Shared.Tests
         public Task<bool> IsHeldAsync(string address, CancellationToken cancellationToken) => Task.FromResult(Held.Contains(address));
     }
 
-    /// <summary>The storage test double: the disk storage, with each delete and each listing call counted.</summary>
+    /// <summary>The storage test double: the disk storage, with each put and each delete counted.</summary>
     internal sealed class RecordingStorage(DiskStorageService disk) : IFileManager
     {
-        public int ListCalls { get; private set; }
-
         public int Puts { get; private set; }
 
         /// <summary>When set, each <see cref="DeleteAsync"/> throws it, as a storage outage does.</summary>
@@ -159,24 +158,6 @@ namespace Spiderly.Shared.Tests
             return disk.DeleteAsync(address);
         }
 
-        public Task<string> UploadFileAsync(string fileName, string keyPrefix, string objectId, Stream content, string? descriptiveName = null, string? newFileName = null) =>
-            disk.UploadFileAsync(fileName, keyPrefix, objectId, content, descriptiveName, newFileName);
-
-        public Task DeleteNonActiveBlobs(string? activeBlobName, string keyPrefix, string objectId)
-        {
-            ListCalls++;
-            return disk.DeleteNonActiveBlobs(activeBlobName, keyPrefix, objectId);
-        }
-
-        public Task DeleteNonActiveEditorImages(List<string> activeImageUrls, string keyPrefix, string objectId)
-        {
-            ListCalls++;
-            return Task.CompletedTask;
-        }
-
         public Task<string?> GetFileDataAsync(string key) => disk.GetFileDataAsync(key);
-
-        public Task<string> MoveBlobToEntityPathAsync(string currentKeyOrUrl, string keyPrefix, string objectId, Func<Task<string>>? resolveDescriptiveName = null) =>
-            disk.MoveBlobToEntityPathAsync(currentKeyOrUrl, keyPrefix, objectId, resolveDescriptiveName);
     }
 }

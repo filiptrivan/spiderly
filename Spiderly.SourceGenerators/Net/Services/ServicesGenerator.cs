@@ -195,6 +195,8 @@ namespace {{basePartOfNamespace}}.Services
             {
                 sb.AppendLine("        /// <summary>The save's file step, resolved when a save or a delete uses it.</summary>");
                 sb.AppendLine($"        private {ServiceBlobSaveGenerator.SaveFileStepType} {ServiceBlobSaveGenerator.SaveFileStepField} => _deps.ServiceProvider.GetRequiredService<{ServiceBlobSaveGenerator.SaveFileStepType}>();");
+                sb.AppendLine("        /// <summary>The media store, resolved when an upload uses it.</summary>");
+                sb.AppendLine($"        private {ServiceUploadGenerator.MediaStoreType} {ServiceUploadGenerator.MediaStoreField} => _deps.ServiceProvider.GetRequiredService<{ServiceUploadGenerator.MediaStoreType}>();");
             }
             return sb.ToString();
         }
@@ -239,9 +241,9 @@ namespace {{basePartOfNamespace}}.Services
 
 {{ServiceSaveGenerator.GetSavingData(entity, allEntities, nullableContext)}}
 
-{{string.Join("\n\n", ServiceUploadGenerator.GetUploadBlobMethods(entity, allEntities))}}
+{{string.Join("\n\n", ServiceUploadGenerator.GetUploadBlobMethods(entity, nullableContext))}}
 
-{{string.Join("\n\n", ServiceUploadGenerator.GetUploadEditorImageMethods(entity, allEntities))}}
+{{string.Join("\n\n", ServiceUploadGenerator.GetUploadEditorImageMethods(entity, nullableContext))}}
 
         #endregion
 
@@ -306,9 +308,10 @@ namespace {{basePartOfNamespace}}.Services
             if (appHasBlobColumns)
             {
                 // TryAdd, so the app's own registration wins; spiderly.AddMediaStore<TUploadRecord, TAddressHolders>()
-                // replaces the default holders function in either order.
+                // replaces the default holders function in either order, and gives the media store its Upload records.
                 registrations.AppendLine();
                 registrations.AppendLine($"            global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<{ServiceBlobSaveGenerator.SaveFileStepType}>(services);");
+                registrations.AppendLine($"            global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<{ServiceUploadGenerator.MediaStoreType}, global::Spiderly.Shared.Media.MediaStore>(services);");
                 registrations.AppendLine($"            global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<global::Spiderly.Shared.Interfaces.IMediaAddressHolders, {MediaAddressHoldersGenerator.ClassName}>(services);");
             }
 
@@ -374,22 +377,30 @@ using Microsoft.AspNetCore.Http;
             return $"await _deps.AuthorizationService.{methodName}({parametersBody});";
         }
 
-        internal static string GetFileManagerServiceField(SpiderlyProperty property)
+        /// <summary>
+        /// The storage service type of a blob column. Should never miss: only properties with a recognized
+        /// <c>[*Storage]</c> attribute reach it (IsBlob() gates upstream callers). A custom StorageAttribute subclass
+        /// that is none of the three built-ins gets an obvious compile error.
+        /// </summary>
+        internal static string GetFileManagerServiceType(SpiderlyProperty property)
         {
             if (property.HasS3PublicStorageAttribute())
-                return "_s3PublicStorageService";
+                return "S3PublicStorageService";
 
             if (property.HasS3PrivateStorageAttribute())
-                return "_s3PrivateStorageService";
+                return "S3PrivateStorageService";
 
             if (property.HasDiskStorageAttribute())
-                return "_diskStorageService";
+                return "DiskStorageService";
 
-            // Should be unreachable: only properties with a recognized [*Storage] attribute
-            // reach this dispatcher (IsBlob() gates upstream callers). If the entity carries
-            // a custom StorageAttribute subclass that isn't one of the three built-ins, the
-            // current generator can't resolve a field for it — emit an obvious compile error.
             return $"/* SPIDERLY: unrecognized storage attribute on {property.Name}; the source generator only auto-resolves [DiskStorage], [S3PublicStorage], [S3PrivateStorage]. Custom adapters must inject directly into hand-written services. */";
+        }
+
+        /// <summary>The field of the generated service that holds a blob column's storage service, such as <c>_s3PublicStorageService</c>.</summary>
+        internal static string GetFileManagerServiceField(SpiderlyProperty property)
+        {
+            string type = GetFileManagerServiceType(property);
+            return type.StartsWith("/*") ? type : $"_{type.FirstCharToLower()}";
         }
 
         #endregion

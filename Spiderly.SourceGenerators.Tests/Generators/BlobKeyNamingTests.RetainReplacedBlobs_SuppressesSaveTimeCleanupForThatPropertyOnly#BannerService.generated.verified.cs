@@ -39,6 +39,8 @@ namespace TestApp.Business.Services
         private readonly S3PublicStorageService _s3PublicStorageService;
         /// <summary>The save's file step, resolved when a save or a delete uses it.</summary>
         private global::Spiderly.Shared.Media.SaveFileStep _saveFileStep => _deps.ServiceProvider.GetRequiredService<global::Spiderly.Shared.Media.SaveFileStep>();
+        /// <summary>The media store, resolved when an upload uses it.</summary>
+        private global::Spiderly.Shared.Interfaces.IMediaStore _mediaStore => _deps.ServiceProvider.GetRequiredService<global::Spiderly.Shared.Interfaces.IMediaStore>();
 
 
         public BannerServiceGenerated(EntityServiceDependencies deps) : base(deps.Context, deps.Localizer)
@@ -520,29 +522,6 @@ namespace TestApp.Business.Services
 
                 await _deps.Context.SaveChangesAsync();
 
-                bool anyBlobMoved = false;
-                if (!string.IsNullOrEmpty(poco.SnapshottedUrl))
-                {
-                    string movedSnapshottedUrl = await _s3PublicStorageService.MoveBlobToEntityPathAsync(poco.SnapshottedUrl, nameof(Banner) + "/" + nameof(Banner.SnapshottedUrl), poco.Id.ToString(), () => GetBlobDescriptiveNameForSnapshottedUrlOfBanner(poco.Id));
-                    if (movedSnapshottedUrl != poco.SnapshottedUrl)
-                    {
-                        poco.SnapshottedUrl = movedSnapshottedUrl;
-                        dto.SnapshottedUrl = movedSnapshottedUrl;
-                        anyBlobMoved = true;
-                    }
-                }
-                if (!string.IsNullOrEmpty(poco.LogoUrl))
-                {
-                    string movedLogoUrl = await _s3PublicStorageService.MoveBlobToEntityPathAsync(poco.LogoUrl, nameof(Banner) + "/" + nameof(Banner.LogoUrl), poco.Id.ToString(), () => GetBlobDescriptiveNameForLogoUrlOfBanner(poco.Id));
-                    if (movedLogoUrl != poco.LogoUrl)
-                    {
-                        poco.LogoUrl = movedLogoUrl;
-                        dto.LogoUrl = movedLogoUrl;
-                        anyBlobMoved = true;
-                    }
-                }
-                if (anyBlobMoved) await _deps.Context.SaveChangesAsync();
-
                 await _saveFileStep.WrittenAsync(currentSnapshottedUrl, poco.SnapshottedUrl);
                 await _saveFileStep.WrittenAsync(currentLogoUrl, poco.LogoUrl);
                 _saveFileStep.Replaced(_s3PublicStorageService, currentLogoUrl, poco.LogoUrl);
@@ -555,7 +534,8 @@ namespace TestApp.Business.Services
 
         /// <summary>
         /// The check of the save's file step for each blob column of a Banner whose address changes: it must be
-        /// on its storage's host, and an address with no Upload record must answer a HEAD. A save and its dry run
+        /// on its storage's host and outside a retired <c>_tmp/</c> folder, and an address with no Upload record must
+        /// answer a HEAD. A save and its dry run
         /// call it. A refusal throws a SpiderlyValidationException (a 422).
         /// </summary>
         /// <param name="dto">The BannerDTO the save writes.</param>
@@ -564,8 +544,8 @@ namespace TestApp.Business.Services
         {
             FieldErrors fieldErrors = new FieldErrors();
             string dtoPointer = JsonPointer.Child("", nameof(BannerSaveBodyDTO.BannerDTO));
-            await _saveFileStep.CheckAsync(_s3PublicStorageService, nameof(Banner) + "/" + nameof(Banner.SnapshottedUrl), current?.SnapshottedUrl, dto.SnapshottedUrl, JsonPointer.Child(dtoPointer, nameof(BannerDTO.SnapshottedUrl)), fieldErrors);
-            await _saveFileStep.CheckAsync(_s3PublicStorageService, nameof(Banner) + "/" + nameof(Banner.LogoUrl), current?.LogoUrl, dto.LogoUrl, JsonPointer.Child(dtoPointer, nameof(BannerDTO.LogoUrl)), fieldErrors);
+            await _saveFileStep.CheckAsync(_s3PublicStorageService, current?.SnapshottedUrl, dto.SnapshottedUrl, JsonPointer.Child(dtoPointer, nameof(BannerDTO.SnapshottedUrl)), fieldErrors);
+            await _saveFileStep.CheckAsync(_s3PublicStorageService, current?.LogoUrl, dto.LogoUrl, JsonPointer.Child(dtoPointer, nameof(BannerDTO.LogoUrl)), fieldErrors);
             fieldErrors.ThrowIfAny();
         }
 
@@ -615,248 +595,124 @@ namespace TestApp.Business.Services
         protected virtual Task OnBeforeBannerInsert(Banner banner, BannerDTO bannerDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Uploads a blob/file for the SnapshottedUrl property of Banner.
-        /// Automatically optimizes images before upload. The entity ID is extracted from the filename.
+        /// Uploads a file for the SnapshottedUrl column of Banner. The media store passes it through the app's
+        /// Upload rule and puts it at its final address, <c>{prefix}/{slug(name)}-{hash}.{ext}</c>. A save then writes
+        /// the answer's address in the column. The file's name is never read.
         /// </summary>
-        /// <param name="file">The file to upload</param>
-        /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
-        /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageForSnapshottedUrlOfBanner</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
-        /// <returns>The filename in storage, or an empty string for a dry run</returns>
-        public virtual async Task<string> UploadSnapshottedUrlForBanner(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
+        /// <param name="file">The posted file.</param>
+        /// <param name="name">Text for a readable address, such as the row's display name; null for the hash alone.</param>
+        /// <param name="authorize">Whether the caller needs the Insert or the Update permission of Banner.</param>
+        /// <param name="dryRun">When true, the upload runs every check and answers the address it would get, and puts no file.</param>
+        /// <returns>The address, and the picture's width and height (null for a file that is no raster picture).</returns>
+        public virtual async Task<UploadedFileDTO> UploadSnapshottedUrlForBanner(IFormFile file, string name, bool authorize, bool dryRun = false)
         {
-            long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
+            await OnBeforeSnapshottedUrlBlobForBannerUploadIsAuthorized(file);
 
-            await OnBeforeSnapshottedUrlBlobForBannerUploadIsAuthorized(file, id);
-
-            if (id > 0 && authorizeUpdate)
-            {
-                await _deps.AuthorizationService.AuthorizeSnapshottedUrlForBannerUpdateAndThrow(id);
-            }
-            else if (authorizeInsert)
-            {
-                await _deps.AuthorizationService.AuthorizeSnapshottedUrlForBannerInsertAndThrow();
-            }
+            if (authorize)
+                await _deps.AuthorizationService.AuthorizeSnapshottedUrlForBannerUploadAndThrow();
 
             await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
-            string fileName;
 
+            byte[] bytes;
             using (Stream stream = file.OpenReadStream())
             {
-                if (dryRun)
-                {
-                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (Helper.IsOptimizableImage(file.ContentType))
-                        await ValidateImageForSnapshottedUrlOfBanner(stream, file, id);
-
-                    return string.Empty;
-                }
-
-                byte[] byteArray = await OnBeforeSnapshottedUrlBlobForBannerIsUploaded(stream, file, id);
-
-                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForSnapshottedUrlOfBanner(id) : string.Empty;
-
-                // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
-                // storage key's extension + Content-Type are derived from this name.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
-
-                using (Stream updatedStream = new MemoryStream(byteArray))
-                {
-                    fileName = await _s3PublicStorageService.UploadFileAsync(uploadFileName, nameof(Banner) + "/" + nameof(Banner.SnapshottedUrl), id.ToString(), updatedStream, descriptiveName);
-                }
+                bytes = await Helper.ReadAllBytesAsync(stream);
             }
 
-            return fileName;
+            global::Spiderly.Shared.Media.MediaColumn column = new(nameof(Banner) + "/" + nameof(Banner.SnapshottedUrl), typeof(S3PublicStorageService), new[] { "image/*" }, (stored, mediaType, _) => Helper.IsOptimizableImage(mediaType) ? ValidateImageForSnapshottedUrlOfBanner(stored) : Task.CompletedTask);
+            global::Spiderly.Shared.Media.StoredMedia media = dryRun
+                ? await _mediaStore.DryRunPutAsync(bytes, column, name)
+                : await _mediaStore.PutAsync(bytes, column, name);
+
+            return new UploadedFileDTO { Url = media.Address, Width = media.Width, Height = media.Height };
         }
 
         /// <summary>
-        /// Optional descriptive name for blobs uploaded to the SnapshottedUrl property. When it returns a
-        /// non-empty value, the value is slugified and becomes the human/SEO-readable part of the storage
-        /// key (<c>{prefix}/{id}/{slug}-{suffix}.{ext}</c>); the default (empty) keeps the GUID-only key.
-        /// Called with the owning entity's id on direct upload (id &gt; 0) and lazily at staged-blob
-        /// promotion — typically overridden to return the entity's (or its parent's) slug or display name.
-        /// </summary>
-        /// <example>
-        /// <code>
-        /// public override async Task&lt;string&gt; GetBlobDescriptiveNameForSnapshottedUrlOfBanner(long id) =>
-        ///     await _context.DbSet&lt;Banner&gt;().Where(x => x.Id == id).Select(x => x.Name).SingleAsync();
-        /// </code>
-        /// </example>
-        public virtual Task<string> GetBlobDescriptiveNameForSnapshottedUrlOfBanner(long id) => Task.FromResult(string.Empty);
-
-        /// <summary>
-        /// Lifecycle hook called before blob upload is authorized. It sees only the file: a refusal of the
-        /// Banner it belongs to goes in ValidateBannerAsync, which the save runs.
+        /// Lifecycle hook called before the upload of a SnapshottedUrl file is authorized. It sees only the file: a
+        /// refusal of the Banner it belongs to goes in ValidateBannerAsync, which the save runs.
         /// </summary>
         /// <param name="file">The file being uploaded</param>
-        /// <param name="id">The entity ID</param>
-        public virtual Task OnBeforeSnapshottedUrlBlobForBannerUploadIsAuthorized (IFormFile file, long id) => Task.CompletedTask;
+        /// <example>
+        /// <code>
+        /// public override Task OnBeforeSnapshottedUrlBlobForBannerUploadIsAuthorized(IFormFile file) =&gt;
+        ///     file.Length == 0 ? throw new BusinessException("The file is empty.") : Task.CompletedTask;
+        /// </code>
+        /// </example>
+        public virtual Task OnBeforeSnapshottedUrlBlobForBannerUploadIsAuthorized(IFormFile file) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before blob is uploaded to storage.
-        /// Default implementation validates and optimizes images. Override to customize file processing.
+        /// The SnapshottedUrl column's own check of a raster picture, after the app's Upload rule, in an upload and its
+        /// dry run. A <c>BusinessException</c> refuses the picture with a 422 at <c>/file</c>. Override it for a check of
+        /// this column only, such as an aspect ratio.
         /// </summary>
-        /// <param name="stream">The file stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        /// <returns>Processed file bytes</returns>
-        public virtual async Task<byte[]> OnBeforeSnapshottedUrlBlobForBannerIsUploaded (Stream stream, IFormFile file, long id)
+        /// <param name="bytes">The picture's bytes as the media store stores them.</param>
+        /// <example>
+        /// <code>
+        /// public override Task ValidateImageForSnapshottedUrlOfBanner(byte[] bytes) =&gt;
+        ///     ImageReader.Identify(bytes).Size.Width &lt; 600 ? throw new BusinessException("The picture is too narrow.") : Task.CompletedTask;
+        /// </code>
+        /// </example>
+        public virtual Task ValidateImageForSnapshottedUrlOfBanner(byte[] bytes) => Task.CompletedTask;
+
+        /// <summary>
+        /// Uploads a file for the LogoUrl column of Banner. The media store passes it through the app's
+        /// Upload rule and puts it at its final address, <c>{prefix}/{slug(name)}-{hash}.{ext}</c>. A save then writes
+        /// the answer's address in the column. The file's name is never read.
+        /// </summary>
+        /// <param name="file">The posted file.</param>
+        /// <param name="name">Text for a readable address, such as the row's display name; null for the hash alone.</param>
+        /// <param name="authorize">Whether the caller needs the Insert or the Update permission of Banner.</param>
+        /// <param name="dryRun">When true, the upload runs every check and answers the address it would get, and puts no file.</param>
+        /// <returns>The address, and the picture's width and height (null for a file that is no raster picture).</returns>
+        public virtual async Task<UploadedFileDTO> UploadLogoUrlForBanner(IFormFile file, string name, bool authorize, bool dryRun = false)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
-            {
-                await ValidateImageForSnapshottedUrlOfBanner(stream, file, id);
-                stream.Position = 0;
-                return await OptimizeImageForSnapshottedUrlOfBanner(stream, file, id);
-            }
-            else
-            {
-                return await Helper.ReadAllBytesAsync(stream);
-            }
-        }
+            await OnBeforeLogoUrlBlobForBannerUploadIsAuthorized(file);
 
-        /// <summary>
-        /// Validates image dimensions and other constraints for the SnapshottedUrl property.
-        /// Override to customize validation logic (e.g., different dimension requirements, aspect ratio checks).
-        /// </summary>
-        /// <param name="stream">The image stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        public virtual Task ValidateImageForSnapshottedUrlOfBanner(Stream stream, IFormFile file, long id) => Task.CompletedTask;
-
-        /// <summary>
-        /// Optimizes the image for the SnapshottedUrl property.
-        /// Override to customize optimization (e.g., different quality, resizing, format conversion).
-        /// </summary>
-        /// <param name="stream">The image stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        /// <returns>Optimized image bytes</returns>
-        public virtual async Task<byte[]> OptimizeImageForSnapshottedUrlOfBanner(Stream stream, IFormFile file, long id)
-        {
-            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
-        }
-
-        /// <summary>
-        /// Uploads a blob/file for the LogoUrl property of Banner.
-        /// Automatically optimizes images before upload. The entity ID is extracted from the filename.
-        /// </summary>
-        /// <param name="file">The file to upload</param>
-        /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
-        /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageForLogoUrlOfBanner</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
-        /// <returns>The filename in storage, or an empty string for a dry run</returns>
-        public virtual async Task<string> UploadLogoUrlForBanner(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
-        {
-            long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
-
-            await OnBeforeLogoUrlBlobForBannerUploadIsAuthorized(file, id);
-
-            if (id > 0 && authorizeUpdate)
-            {
-                await _deps.AuthorizationService.AuthorizeLogoUrlForBannerUpdateAndThrow(id);
-            }
-            else if (authorizeInsert)
-            {
-                await _deps.AuthorizationService.AuthorizeLogoUrlForBannerInsertAndThrow();
-            }
+            if (authorize)
+                await _deps.AuthorizationService.AuthorizeLogoUrlForBannerUploadAndThrow();
 
             await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
-            string fileName;
 
+            byte[] bytes;
             using (Stream stream = file.OpenReadStream())
             {
-                if (dryRun)
-                {
-                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (Helper.IsOptimizableImage(file.ContentType))
-                        await ValidateImageForLogoUrlOfBanner(stream, file, id);
-
-                    return string.Empty;
-                }
-
-                byte[] byteArray = await OnBeforeLogoUrlBlobForBannerIsUploaded(stream, file, id);
-
-                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForLogoUrlOfBanner(id) : string.Empty;
-
-                // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
-                // storage key's extension + Content-Type are derived from this name.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
-
-                using (Stream updatedStream = new MemoryStream(byteArray))
-                {
-                    fileName = await _s3PublicStorageService.UploadFileAsync(uploadFileName, nameof(Banner) + "/" + nameof(Banner.LogoUrl), id.ToString(), updatedStream, descriptiveName);
-                }
+                bytes = await Helper.ReadAllBytesAsync(stream);
             }
 
-            return fileName;
+            global::Spiderly.Shared.Media.MediaColumn column = new(nameof(Banner) + "/" + nameof(Banner.LogoUrl), typeof(S3PublicStorageService), new[] { "image/*" }, (stored, mediaType, _) => Helper.IsOptimizableImage(mediaType) ? ValidateImageForLogoUrlOfBanner(stored) : Task.CompletedTask);
+            global::Spiderly.Shared.Media.StoredMedia media = dryRun
+                ? await _mediaStore.DryRunPutAsync(bytes, column, name)
+                : await _mediaStore.PutAsync(bytes, column, name);
+
+            return new UploadedFileDTO { Url = media.Address, Width = media.Width, Height = media.Height };
         }
 
         /// <summary>
-        /// Optional descriptive name for blobs uploaded to the LogoUrl property. When it returns a
-        /// non-empty value, the value is slugified and becomes the human/SEO-readable part of the storage
-        /// key (<c>{prefix}/{id}/{slug}-{suffix}.{ext}</c>); the default (empty) keeps the GUID-only key.
-        /// Called with the owning entity's id on direct upload (id &gt; 0) and lazily at staged-blob
-        /// promotion — typically overridden to return the entity's (or its parent's) slug or display name.
-        /// </summary>
-        /// <example>
-        /// <code>
-        /// public override async Task&lt;string&gt; GetBlobDescriptiveNameForLogoUrlOfBanner(long id) =>
-        ///     await _context.DbSet&lt;Banner&gt;().Where(x => x.Id == id).Select(x => x.Name).SingleAsync();
-        /// </code>
-        /// </example>
-        public virtual Task<string> GetBlobDescriptiveNameForLogoUrlOfBanner(long id) => Task.FromResult(string.Empty);
-
-        /// <summary>
-        /// Lifecycle hook called before blob upload is authorized. It sees only the file: a refusal of the
-        /// Banner it belongs to goes in ValidateBannerAsync, which the save runs.
+        /// Lifecycle hook called before the upload of a LogoUrl file is authorized. It sees only the file: a
+        /// refusal of the Banner it belongs to goes in ValidateBannerAsync, which the save runs.
         /// </summary>
         /// <param name="file">The file being uploaded</param>
-        /// <param name="id">The entity ID</param>
-        public virtual Task OnBeforeLogoUrlBlobForBannerUploadIsAuthorized (IFormFile file, long id) => Task.CompletedTask;
+        /// <example>
+        /// <code>
+        /// public override Task OnBeforeLogoUrlBlobForBannerUploadIsAuthorized(IFormFile file) =&gt;
+        ///     file.Length == 0 ? throw new BusinessException("The file is empty.") : Task.CompletedTask;
+        /// </code>
+        /// </example>
+        public virtual Task OnBeforeLogoUrlBlobForBannerUploadIsAuthorized(IFormFile file) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before blob is uploaded to storage.
-        /// Default implementation validates and optimizes images. Override to customize file processing.
+        /// The LogoUrl column's own check of a raster picture, after the app's Upload rule, in an upload and its
+        /// dry run. A <c>BusinessException</c> refuses the picture with a 422 at <c>/file</c>. Override it for a check of
+        /// this column only, such as an aspect ratio.
         /// </summary>
-        /// <param name="stream">The file stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        /// <returns>Processed file bytes</returns>
-        public virtual async Task<byte[]> OnBeforeLogoUrlBlobForBannerIsUploaded (Stream stream, IFormFile file, long id)
-        {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
-            {
-                await ValidateImageForLogoUrlOfBanner(stream, file, id);
-                stream.Position = 0;
-                return await OptimizeImageForLogoUrlOfBanner(stream, file, id);
-            }
-            else
-            {
-                return await Helper.ReadAllBytesAsync(stream);
-            }
-        }
-
-        /// <summary>
-        /// Validates image dimensions and other constraints for the LogoUrl property.
-        /// Override to customize validation logic (e.g., different dimension requirements, aspect ratio checks).
-        /// </summary>
-        /// <param name="stream">The image stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        public virtual Task ValidateImageForLogoUrlOfBanner(Stream stream, IFormFile file, long id) => Task.CompletedTask;
-
-        /// <summary>
-        /// Optimizes the image for the LogoUrl property.
-        /// Override to customize optimization (e.g., different quality, resizing, format conversion).
-        /// </summary>
-        /// <param name="stream">The image stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        /// <returns>Optimized image bytes</returns>
-        public virtual async Task<byte[]> OptimizeImageForLogoUrlOfBanner(Stream stream, IFormFile file, long id)
-        {
-            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
-        }
+        /// <param name="bytes">The picture's bytes as the media store stores them.</param>
+        /// <example>
+        /// <code>
+        /// public override Task ValidateImageForLogoUrlOfBanner(byte[] bytes) =&gt;
+        ///     ImageReader.Identify(bytes).Size.Width &lt; 600 ? throw new BusinessException("The picture is too narrow.") : Task.CompletedTask;
+        /// </code>
+        /// </example>
+        public virtual Task ValidateImageForLogoUrlOfBanner(byte[] bytes) => Task.CompletedTask;
 
 
 

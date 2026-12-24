@@ -62,17 +62,16 @@ public class SaveFileStepRuntimeTests : IClassFixture<SaveFileStepRuntimeTests.W
     }
 
     [Fact]
-    public async Task Save_StillMovesAStagedAddressToItsRowsPath()
+    public async Task Save_RefusesAStagedTmpAddress_WithUploadAgain_InADryRunToo()
     {
         await using GeneratedFileStepRuntimeHarness probe = new();
         string staged = probe.PutFile($"{ImagePrefix}/_tmp/{Guid.NewGuid()}/{Guid.NewGuid()}.png");
 
-        long id = await probe.InsertAsync(staged);
+        SpiderlyValidationException dryRun = await Assert.ThrowsAsync<SpiderlyValidationException>(() => probe.DryRunAsync(0, staged));
+        SpiderlyValidationException save = await Assert.ThrowsAsync<SpiderlyValidationException>(() => probe.InsertAsync(staged));
 
-        string? stored = await probe.StoredImageAsync(id);
-        Assert.StartsWith($"{ImagePrefix}/{id}/", stored);
-        Assert.True(probe.FileExists(stored!));
-        Assert.False(probe.FileExists(staged));
+        Assert.Contains("Upload the file again", Assert.Single(dryRun.Errors[ImagePointer]));
+        Assert.Contains("Upload the file again", Assert.Single(save.Errors[ImagePointer]));
     }
 
     [Fact]
