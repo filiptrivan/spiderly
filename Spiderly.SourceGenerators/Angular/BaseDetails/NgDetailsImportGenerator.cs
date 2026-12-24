@@ -52,7 +52,7 @@ import {
                 ("rxjs", new[] { "combineLatest", "firstValueFrom", "forkJoin", "map", "Observable", "of", "Subscription" }),
                 ("spiderly", new[]
                 {
-                    "AllClickEvent", "BaseEntity", "BaseFormService", "CardSkeletonComponent", "Column", "EditorImageUploadResult",
+                    "AllClickEvent", "BaseEntity", "BaseFormService", "CardSkeletonComponent", "Column", "UploadedFile",
                     "Filter", "getPrimengAutocompleteNamebookOptions", "getPrimengDropdownNamebookOptions", "IndexCardComponent",
                     "IsAuthorizedForSaveEvent", "LastMenuIconIndexClicked", "LazyLoadSelectedIdsResult", "Namebook", "nameof",
                     "PrimengOption", "SpiderlyButton", "SpiderlyControlsModule", "SpiderlyDataTableComponent", "SpiderlyFileSelectEvent",

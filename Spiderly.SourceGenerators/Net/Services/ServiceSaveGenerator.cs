@@ -84,8 +84,6 @@ namespace Spiderly.SourceGenerators.Net
 
                 await _deps.Context.SaveChangesAsync();
 
-{{string.Join("\n", ServiceBlobSaveGenerator.GetMoveStagedBlobMethods(entity))}}
-
 {{string.Join("\n", ServiceBlobSaveGenerator.GetWrittenFileSteps(entity))}}
 
 {{string.Join("\n", ServiceBlobSaveGenerator.GetEditorWrittenSteps(entity))}}

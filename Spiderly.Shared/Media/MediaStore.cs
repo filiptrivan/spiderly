@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
@@ -15,12 +14,12 @@ using Spiderly.Shared.Localization;
 namespace Spiderly.Shared.Media
 {
     /// <summary>
-    /// The media store over the app's Upload record entity <typeparamref name="TUploadRecord"/>. Registered as
-    /// <see cref="IMediaStore"/> by <c>spiderly.AddMediaStore&lt;TUploadRecord, TAddressHolders&gt;()</c>.
+    /// The media store. The generated <c>AddEntityServices</c> of an app with a blob column registers it as
+    /// <see cref="IMediaStore"/>, and <c>spiderly.AddMediaStore&lt;TUploadRecord, TAddressHolders&gt;()</c> gives it the
+    /// app's Upload records (<see cref="IUploadRecords"/>). Without them it writes no record, and the sweep has nothing
+    /// to read.
     /// </summary>
-    /// <typeparam name="TUploadRecord">The app's <c>[SpiderlyEntity]</c> implementing <see cref="IUploadRecord"/>.</typeparam>
-    public sealed class MediaStore<TUploadRecord> : IMediaStore
-        where TUploadRecord : class, IUploadRecord, new()
+    public sealed class MediaStore : IMediaStore
     {
         private readonly IServiceProvider _services;
         private readonly IServiceScopeFactory _scopes;
@@ -29,22 +28,22 @@ namespace Spiderly.Shared.Media
         private readonly ISpiderlyPrincipalAccessor _principal;
         private readonly TimeProvider _clock;
         private readonly IStringLocalizer _localizer;
-        private readonly ILogger<MediaStore<TUploadRecord>> _logger;
+        private readonly ILogger<MediaStore> _logger;
 
         /// <summary>Creates the media store over the request's container and the app's values.</summary>
         public MediaStore(
             IServiceProvider services,
             IServiceScopeFactory scopes,
-            IOptions<MediaStoreOptions> options,
             ISpiderlyPrincipalAccessor principal,
             TimeProvider clock,
             IStringLocalizer localizer,
-            ILogger<MediaStore<TUploadRecord>> logger,
+            ILogger<MediaStore> logger,
+            IOptions<MediaStoreOptions>? options = null,
             IOptions<BlobKeyOptions>? blobKeyOptions = null)
         {
             _services = services;
             _scopes = scopes;
-            _options = options.Value;
+            _options = options?.Value ?? new MediaStoreOptions();
             _blobKeyOptions = blobKeyOptions?.Value ?? BlobKeyOptions.Default;
             _principal = principal;
             _clock = clock;
@@ -60,6 +59,76 @@ namespace Spiderly.Shared.Media
             string? targetFormat = null,
             CancellationToken cancellationToken = default)
         {
+            Prepared prepared = await PrepareAsync(bytes, column, name, targetFormat, cancellationToken);
+
+            await PutOnceAsync(prepared, column.Bucket, cancellationToken);
+
+            return prepared.Media;
+        }
+
+        /// <inheritdoc/>
+        public async Task<StoredMedia> DryRunPutAsync(
+            byte[] bytes,
+            MediaColumn column,
+            string? name = null,
+            string? targetFormat = null,
+            CancellationToken cancellationToken = default)
+        {
+            Prepared prepared = await PrepareAsync(bytes, column, name, targetFormat, cancellationToken);
+            return prepared.Media;
+        }
+
+        /// <inheritdoc/>
+        public async Task SweepAsync(CancellationToken cancellationToken = default)
+        {
+            IUploadRecords? records = _services.GetService<IUploadRecords>();
+            if (records == null)
+                return; // No Upload record, so nothing is pending.
+
+            IMediaAddressHolders holders = _services.GetRequiredService<IMediaAddressHolders>();
+            DateTime now = _clock.GetUtcNow().UtcDateTime;
+
+            foreach ((Type storageType, TimeSpan wait) in _options.Waits)
+            {
+                string bucket = MediaBuckets.NameOf(storageType);
+                IFileManager storage = (IFileManager)_services.GetRequiredService(storageType);
+
+                List<string> due = await records.PendingBeforeAsync(bucket, now - wait, cancellationToken);
+
+                int deleted = 0, held = 0, failed = 0;
+                foreach (string address in due)
+                {
+                    try
+                    {
+                        if (await holders.IsHeldAsync(address, cancellationToken))
+                        {
+                            await records.MarkUsedAsync([address], cancellationToken);
+                            held++;
+                        }
+                        else if (await records.DeleteWithFileAsync(storage, address, onlyPending: true, cancellationToken))
+                        {
+                            deleted++;
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // One record's failure stops neither the night's other records nor the other buckets.
+                        _logger.LogError(ex, "Media sweep of {Bucket}: the pending upload {Address} failed; the next sweep tries it again.", bucket, address);
+                        failed++;
+                    }
+                }
+
+                if (deleted + held + failed > 0)
+                    _logger.LogInformation(
+                        "Media sweep of {Bucket}: deleted {Deleted} pending upload(s) older than {Wait}, marked {Held} held one(s) used, {Failed} failed.",
+                        bucket, deleted, wait, held, failed);
+            }
+        }
+
+        /// <summary>The bytes to store, their key and address, and the answer: every step of a Put before it writes.</summary>
+        private async Task<Prepared> PrepareAsync(
+            byte[] bytes, MediaColumn column, string? name, string? targetFormat, CancellationToken cancellationToken)
+        {
             ArgumentNullException.ThrowIfNull(bytes);
             ArgumentNullException.ThrowIfNull(column);
 
@@ -72,6 +141,10 @@ namespace Spiderly.Shared.Media
             RefuseOverLimits(stored);
 
             string extension = MediaFormats.ExtensionOf(mediaType) ?? throw UnknownFormat();
+            ImageSize? size = SizeOf(stored, mediaType);
+
+            if (column.Check != null)
+                await RefuseAtFileAsync(() => column.Check(stored, mediaType, cancellationToken));
 
             string hash = Convert.ToHexStringLower(SHA256.HashData(stored));
             string key = BlobKeyConventions.BuildContentKey(column.KeyPrefix, name, hash, extension, _blobKeyOptions);
@@ -79,60 +152,10 @@ namespace Spiderly.Shared.Media
             IFileManager storage = (IFileManager)_services.GetRequiredService(column.Storage);
             string address = storage.AddressOf(key);
 
-            await PutOnceAsync(storage, key, address, stored, hash, column.Bucket, cancellationToken);
-
-            ImageSize? size = SizeOf(stored);
-            return new StoredMedia(address, size?.Width, size?.Height);
+            return new Prepared(storage, key, stored, hash, new StoredMedia(address, size?.Width, size?.Height));
         }
 
-        /// <inheritdoc/>
-        public async Task SweepAsync(CancellationToken cancellationToken = default)
-        {
-            IApplicationDbContext context = _services.GetRequiredService<IApplicationDbContext>();
-            IMediaAddressHolders holders = _services.GetRequiredService<IMediaAddressHolders>();
-            DateTime now = _clock.GetUtcNow().UtcDateTime;
-
-            foreach ((Type storageType, TimeSpan wait) in _options.Waits)
-            {
-                string bucket = MediaBuckets.NameOf(storageType);
-                DateTime cutoff = now - wait;
-                IFileManager storage = (IFileManager)_services.GetRequiredService(storageType);
-
-                List<TUploadRecord> due = await context.DbSet<TUploadRecord>()
-                    .AsNoTracking()
-                    .Where(record => record.Bucket == bucket && record.Status == UploadStatusCodes.Pending && record.UploadedAt < cutoff)
-                    .ToListAsync(cancellationToken);
-
-                UploadRecords<TUploadRecord> records = new(context);
-                int deleted = 0, held = 0, failed = 0;
-                foreach (TUploadRecord record in due)
-                {
-                    try
-                    {
-                        if (await holders.IsHeldAsync(record.Address, cancellationToken))
-                        {
-                            await records.MarkUsedAsync([record.Address], cancellationToken);
-                            held++;
-                        }
-                        else if (await records.DeleteWithFileAsync(storage, record.Address, onlyPending: true, cancellationToken))
-                        {
-                            deleted++;
-                        }
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        // One record's failure stops neither the night's other records nor the other buckets.
-                        _logger.LogError(ex, "Media sweep of {Bucket}: the pending upload {Address} failed; the next sweep tries it again.", bucket, record.Address);
-                        failed++;
-                    }
-                }
-
-                if (deleted + held + failed > 0)
-                    _logger.LogInformation(
-                        "Media sweep of {Bucket}: deleted {Deleted} pending upload(s) older than {Wait}, marked {Held} held one(s) used, {Failed} failed.",
-                        bucket, deleted, wait, held, failed);
-            }
-        }
+        private sealed record Prepared(IFileManager Storage, string Key, byte[] Bytes, string Hash, StoredMedia Media);
 
         private void RefuseOverLimits(byte[] bytes)
         {
@@ -192,53 +215,66 @@ namespace Spiderly.Shared.Media
         /// Puts the file unless its record or its key says it is there, then writes its pending record. Both in a
         /// scope of their own: the record must outlive a save that fails after the put, or its file would leak.
         /// </summary>
-        private async Task PutOnceAsync(
-            IFileManager storage, string key, string address, byte[] bytes, string hash, string bucket, CancellationToken cancellationToken)
+        private async Task PutOnceAsync(Prepared prepared, string bucket, CancellationToken cancellationToken)
         {
             using IServiceScope scope = _scopes.CreateScope();
-            IApplicationDbContext context = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+            IUploadRecords? records = scope.ServiceProvider.GetService<IUploadRecords>();
+            string address = prepared.Media.Address;
 
-            if (await new UploadRecords<TUploadRecord>(context).ExistsAsync(address, cancellationToken))
+            if (records != null && await records.ExistsAsync(address, cancellationToken))
                 return; // Its file is there: the sweep and the save delete a record with its file.
 
-            if (!await storage.ExistsAsync(key))
+            if (!await prepared.Storage.ExistsAsync(prepared.Key))
             {
-                using MemoryStream content = new(bytes, writable: false);
-                await storage.PutAsync(key, content);
+                using MemoryStream content = new(prepared.Bytes, writable: false);
+                await prepared.Storage.PutAsync(prepared.Key, content);
             }
 
-            context.DbSet<TUploadRecord>().Add(new TUploadRecord
-            {
-                Address = address,
-                Hash = hash,
-                Bucket = bucket,
-                UploadedBy = _principal.Current.PrincipalId,
-                UploadedAt = _clock.GetUtcNow().UtcDateTime,
-                Status = UploadStatusCodes.Pending,
-            });
-
-            try
-            {
-                await context.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateException ex) when (UniqueViolation.Is(ex))
-            {
-                // A second Put of the same bytes and name raced this one, and its record stands.
-            }
+            if (records != null)
+                await records.AddPendingAsync(
+                    address, prepared.Hash, bucket, _principal.Current.PrincipalId, _clock.GetUtcNow().UtcDateTime, cancellationToken);
         }
 
-        /// <summary>The picture's size from its header, or null for bytes that are no image the reader can read.</summary>
-        private static ImageSize? SizeOf(byte[] bytes)
+        /// <summary>
+        /// The picture's size from its header, or null for bytes that are no picture. A raster picture whose header
+        /// the reader cannot read is refused: a stored raster picture always has a size. An SVG's size comes from its
+        /// root's width and height or viewBox, null when it has neither.
+        /// </summary>
+        private ImageSize? SizeOf(byte[] bytes, string mediaType)
         {
+            if (string.Equals(mediaType, "image/svg+xml", StringComparison.OrdinalIgnoreCase))
+            {
+                using MemoryStream svg = new(bytes, writable: false);
+                (int width, int height) = Helper.GetSvgDimensions(svg);
+                return width > 0 && height > 0 ? new ImageSize(width, height) : null;
+            }
+
             if (ImageSignatures.FormatOf(bytes) == null)
                 return null;
             try
             {
                 return ImageReader.Identify(bytes).Size;
             }
-            catch (ImageRefusedException)
+            catch (ImageRefusedException ex)
             {
-                return null;
+                throw Refusal(ex.Message);
+            }
+        }
+
+        /// <summary>Runs a column's own check. Its image or business refusal is a 422 at <c>/file</c>, never a 500.</summary>
+        private static async Task RefuseAtFileAsync(Func<Task> check)
+        {
+            try
+            {
+                await check();
+            }
+            catch (ImageRefusedException ex)
+            {
+                throw Refusal(ex.Message);
+            }
+            catch (BusinessException ex)
+            {
+                throw Refusal(ex.Message);
             }
         }
 
