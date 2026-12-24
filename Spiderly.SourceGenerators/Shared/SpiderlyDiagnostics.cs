@@ -6,7 +6,7 @@ namespace Spiderly.SourceGenerators.Shared
     /// Diagnostic descriptors emitted by Spiderly source generators, and <see cref="Create"/>, which raises one.
     /// The IDs are one sequence over this class, <see cref="RelationshipDiagnostics"/>,
     /// <see cref="BlobDiagnostics"/> and <see cref="SafeSourceOutput"/>. Add a new ID as the next number
-    /// of that sequence (SPIDERLY035 next). IDs are stable and must not be reused.
+    /// of that sequence. IDs are stable and must not be reused: <c>DiagnosticIdTests</c> checks it.
     /// </summary>
     public static class SpiderlyDiagnostics
     {
@@ -83,21 +83,6 @@ namespace Spiderly.SourceGenerators.Shared
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true);
 
-        /// <summary>
-        /// Unlike the collection controls in <c>SpiderlyClassFactory</c> — where the id lookup was simply
-        /// asked for too early and the fix was to move it into the branches that emit one — this generator
-        /// genuinely requires the child's id: the emitted filter case is <c>values.Contains(x.Id)</c>. So the
-        /// shape is unsupported rather than mis-sequenced, and the consumer needs a located diagnostic
-        /// instead of SPIDERLY024's "This is a bug in Spiderly — please report it".
-        /// </summary>
-        public static readonly DiagnosticDescriptor CommaSeparatedDisplayNameOverKeylessJunction = new(
-            id: "SPIDERLY029",
-            title: "[GenerateCommaSeparatedDisplayName] targets a junction with no primary key",
-            messageFormat: "[GenerateCommaSeparatedDisplayName] on '{0}.{1}' targets '{2}', a many-to-many junction with no primary key. The generated table filter matches the collection by child Id, which '{2}' does not have. Give '{2}' a BusinessObject<T> base so it has one, or drop the attribute.",
-            category: Category,
-            defaultSeverity: DiagnosticSeverity.Error,
-            isEnabledByDefault: true);
-
         public static readonly DiagnosticDescriptor DisplayNameOnEntityRequiresPath = new(
             id: "SPIDERLY025",
             title: "[DisplayName] on an entity requires a property path",
@@ -156,6 +141,21 @@ namespace Spiderly.SourceGenerators.Shared
             // Hint ({4}) sits before the rationale so the actionable half is adjacent to the problem, and so
             // the format ends on a period — RS1032 requires a multi-sentence message to be terminated.
             messageFormat: "'{0}.{1}' is {2} but is annotated '{3}'. {4} The annotation and [Required] are two statements about one column and must agree: a disagreement either silently alters the column's nullability or leaves the C# type lying about it.",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
+        /// <summary>
+        /// Unlike the collection controls in <c>SpiderlyClassFactory</c> — where the id lookup was simply
+        /// asked for too early and the fix was to move it into the branches that emit one — this generator
+        /// genuinely requires the child's id: the emitted filter case is <c>values.Contains(x.Id)</c>. So the
+        /// shape is unsupported rather than mis-sequenced, and the consumer needs a located diagnostic
+        /// instead of SPIDERLY024's "This is a bug in Spiderly — please report it".
+        /// </summary>
+        public static readonly DiagnosticDescriptor CommaSeparatedDisplayNameOverKeylessJunction = new(
+            id: "SPIDERLY029",
+            title: "[GenerateCommaSeparatedDisplayName] targets a junction with no primary key",
+            messageFormat: "[GenerateCommaSeparatedDisplayName] on '{0}.{1}' targets '{2}', a many-to-many junction with no primary key. The generated table filter matches the collection by child Id, which '{2}' does not have. Give '{2}' a BusinessObject<T> base so it has one, or drop the attribute.",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true);
