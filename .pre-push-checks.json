@@ -1,5 +1,5 @@
 {
-  "installs": "cd Angular && npm ci",
+  "installs": "cd Angular && npm ci && cd .. && node tools/cli-test/cli-test.mjs prepare",
   "checks": [
     {
       "name": ".NET tests",
@@ -18,6 +18,25 @@
       "name": "size cap",
       "fast": true,
       "command": "node \"$CI_WORKFLOWS/size-cap/size-cap.mjs\" --base origin/main",
+      "ciWorkflows": true
+    },
+    {
+      "name": "Test CLI Generated Application",
+      "fast": false,
+      "command": "node tools/cli-test/cli-test.mjs run",
+      "docker": true,
+      "reaches": [
+        "^Spiderly\\.(?![^/]*\\.Tests/)[^/]+/",
+        "^Angular/",
+        "^tests/(e2e-fixtures/|test-images\\.json$)",
+        "^tools/cli-test/",
+        "^(Spiderly\\.sln|Directory\\.Build\\.props|Directory\\.Packages\\.props|global\\.json|NuGet\\.config|\\.nvmrc|\\.pre-push-checks\\.json)$"
+      ]
+    },
+    {
+      "name": "workflow policy",
+      "fast": true,
+      "command": "node \"$CI_WORKFLOWS/workflow-policy/pins.mjs\" --root .",
       "ciWorkflows": true
     }
   ]

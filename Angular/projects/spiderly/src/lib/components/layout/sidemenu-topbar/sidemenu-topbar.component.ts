@@ -1,5 +1,5 @@
 import { ConfigServiceBase } from '../../../services/config.service.base';
-import { TranslocoService } from '@jsverse/transloco';
+import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { Component, ElementRef, ViewChild } from '@angular/core';
 import { filter } from 'rxjs';
@@ -8,16 +8,19 @@ import { CommonModule } from '@angular/common';
 import { AvatarModule } from 'primeng/avatar';
 import { BadgeModule } from 'primeng/badge';
 import { ProfileAvatarComponent } from '../profile-avatar/profile-avatar.component';
+import { provideSpiderlyScope } from '../../../i18n/spiderly-scope';
 
 @Component({
   selector: 'spiderly-sidemenu-topbar',
   templateUrl: './sidemenu-topbar.component.html',
+  providers: [provideSpiderlyScope()],
   imports: [
     CommonModule,
     RouterModule,
     AvatarModule,
     BadgeModule,
     ProfileAvatarComponent,
+    TranslocoDirective,
   ],
 })
 export class SideMenuTopBarComponent {
