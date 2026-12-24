@@ -24,12 +24,11 @@ public class GeneratedCodeCompilationTests
 {
     /// <summary>
     /// An oblivious consumer gets <c>#nullable disable</c> headers and un-annotated DTO properties, so its
-    /// generated code differs. This test compiles the fixture graph for it. Two tests below compile the same
-    /// graph with <c>NullableContextOptions.Enable</c>, plus one source each, and call <c>AssertCompilesClean</c>:
-    /// <see cref="EveryDotNetGenerator_PassesANullableEditorPropertyToItsImageCleanup"/> and
-    /// <see cref="EveryDotNetGenerator_IgnoresANullableReadOnlyPropertyOnSave"/>. So no test of its own compiles
-    /// the graph with <c>Enable</c>. Those two tests pass <c>Enable</c> explicitly, so a change of the
-    /// harness default does not remove that proof.
+    /// generated code differs. This test compiles the fixture graph for it.
+    /// <see cref="EveryDotNetGenerator_IgnoresANullableReadOnlyPropertyOnSave"/> compiles the same graph with
+    /// <c>NullableContextOptions.Enable</c>, plus one source, and calls <c>AssertCompilesClean</c>. So no test of
+    /// its own compiles the graph with <c>Enable</c>. That test passes <c>Enable</c> explicitly, so a change of
+    /// the harness default does not remove that proof.
     /// </summary>
     [Fact]
     public void EveryDotNetGenerator_EmitsCodeThatCompiles_ForAnObliviousConsumer()
