@@ -19,7 +19,7 @@ public class SaveFileStepRuntimeTests : IClassFixture<SaveFileStepRuntimeTests.W
 
     /// <summary>
     /// Pays the probe's one compile and its first save's JIT of EF Core and Sqlite before the first test, as
-    /// <see cref="GeneratedSaveProbeCollection"/> does. Without it, xUnit charges both to whichever test runs first.
+    /// <see cref="GeneratedSaveProbeCollection"/> does, for its reason.
     /// Measured 2026-12-24 on the Factory box, the class run alone: the first test took 3 s with them and 163 ms without.
     /// </summary>
     public sealed class WarmedProbe : IAsyncLifetime
