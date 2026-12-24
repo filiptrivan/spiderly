@@ -11,7 +11,7 @@ namespace Spiderly.SourceGenerators.Shared
     /// unlike the per-entity validators it emits two different KINDS of finding and must be able
     /// to report several: <c>SPIDERLY030</c> (Error — a prefix that loses files) and
     /// <c>SPIDERLY031</c> (Warning — a prefix that merely departs from house style). See
-    /// <see cref="SpiderlyDiagnostics.InvalidBlobKeyPrefix"/> for why those are separate ids.
+    /// <see cref="BlobDiagnostics.InvalidBlobKeyPrefix"/> for why those are separate ids.
     /// <para>
     /// The which-path-does-a-custom-prefix-bind-to rule is NOT re-derived here: it is
     /// <see cref="BlobPropertyExtensions.GetEffectiveKeyPrefix"/>, shared with
@@ -75,7 +75,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (!UsableAsKeyPrefix.IsMatch(prefix))
             {
                 diagnostics.Add(Diagnostic.Create(
-                    SpiderlyDiagnostics.InvalidBlobKeyPrefix, location,
+                    BlobDiagnostics.InvalidBlobKeyPrefix, location,
                     prefix, entity.Name, property.Name,
                     "unusable as a storage key. Use slash-separated segments of ASCII letters, digits, '.', '_' or '-' — no whitespace, no non-ASCII (it would percent-encode in the public URL), and no leading, trailing or doubled slash."));
                 return;
@@ -87,7 +87,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (prefix.Split('/').Any(segment => segment.All(c => c == '.')))
             {
                 diagnostics.Add(Diagnostic.Create(
-                    SpiderlyDiagnostics.InvalidBlobKeyPrefix, location,
+                    BlobDiagnostics.InvalidBlobKeyPrefix, location,
                     prefix, entity.Name, property.Name,
                     "contains a '.' or '..' path segment. Disk-backed storage resolves the prefix as a real directory, so a traversal segment would delete files outside the storage root during cleanup."));
                 return;
@@ -96,7 +96,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (prefix.Split('/').Any(segment => segment == BlobKeyConventionsMirror.RetiredStagingSegment))
             {
                 diagnostics.Add(Diagnostic.Create(
-                    SpiderlyDiagnostics.InvalidBlobKeyPrefix, location,
+                    BlobDiagnostics.InvalidBlobKeyPrefix, location,
                     prefix, entity.Name, property.Name,
                     $"uses the reserved '{BlobKeyConventionsMirror.RetiredStagingSegment}' segment, where Spiderly before 21 staged uploads. A save refuses every address under it."));
                 return;
@@ -113,7 +113,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (departures.Count > 0)
             {
                 diagnostics.Add(Diagnostic.Create(
-                    SpiderlyDiagnostics.UnconventionalBlobKeyPrefix, location,
+                    BlobDiagnostics.UnconventionalBlobKeyPrefix, location,
                     prefix, entity.Name, property.Name, string.Join(" and ", departures)));
             }
         }
@@ -133,7 +133,7 @@ namespace Spiderly.SourceGenerators.Shared
                     if (first == second || first.StartsWith($"{second}/") || second.StartsWith($"{first}/"))
                     {
                         diagnostics.Add(Diagnostic.Create(
-                            SpiderlyDiagnostics.InvalidBlobKeyPrefix,
+                            BlobDiagnostics.InvalidBlobKeyPrefix,
                             secondProperty.Location ?? secondEntity.Location,
                             second, secondEntity.Name, secondProperty.Name,
                             $"collides with prefix '{first}' of '{firstEntity.Name}.{firstProperty.Name}'. A prefix names where its column's files live, so each must be unique and none may be a path-parent of another."));

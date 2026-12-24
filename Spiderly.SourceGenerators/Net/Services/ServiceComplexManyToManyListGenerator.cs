@@ -44,7 +44,7 @@ namespace Spiderly.SourceGenerators.Net
             if (additionalFields.Count == 0)
             {
                 throw SpiderlyDiagnostics.Create(
-                    SpiderlyDiagnostics.ComplexManyToManyListWithoutAdditionalFields,
+                    RelationshipDiagnostics.ComplexManyToManyListWithoutAdditionalFields,
                     oneToManyProperty.Location ?? entity.Location,
                     junctionEntity.Name,
                     entity.Name);

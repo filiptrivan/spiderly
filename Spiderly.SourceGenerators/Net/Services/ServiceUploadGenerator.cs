@@ -153,7 +153,7 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(byte
         /// Spiderly.Shared's <c>Helper.ValidateUploadedFile</c> answers a refusal as a 422 field error at the file, in a
         /// dry run and a real upload alike. MIME types are the attribute's values that hold a '/': extensions like
         /// ".pdf" are dropped. The attribute is mandatory on every blob property: missing or extension-only values
-        /// raise <see cref="SpiderlyDiagnostics.BlobPropertyMissingAcceptedFileTypes"/> (<c>SPIDERLY014</c>), so the
+        /// raise <see cref="BlobDiagnostics.BlobPropertyMissingAcceptedFileTypes"/> (<c>SPIDERLY014</c>), so the
         /// build fails until an explicit whitelist is declared.
         /// </summary>
         private static string GetUploadedFileValidation(SpiderlyProperty property, SpiderlyClass entity)
@@ -176,7 +176,7 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(byte
             if (mimeTypes == null || mimeTypes.Count == 0)
             {
                 throw SpiderlyDiagnostics.Create(
-                    SpiderlyDiagnostics.BlobPropertyMissingAcceptedFileTypes,
+                    BlobDiagnostics.BlobPropertyMissingAcceptedFileTypes,
                     property.Location ?? entity.Location,
                     entity.Name, property.Name);
             }

@@ -7,7 +7,7 @@ namespace Spiderly.SourceGenerators.Shared
 {
     /// <summary>
     /// Refuses a column whose <c>[AcceptedFileTypes]</c> names a raster image format that Spiderly's image
-    /// reader cannot read (<see cref="SpiderlyDiagnostics.UnreadableImageFormat"/>, <c>SPIDERLY034</c>).
+    /// reader cannot read (<see cref="BlobDiagnostics.UnreadableImageFormat"/>, <c>SPIDERLY034</c>).
     /// Each upload of that format fails at run time, so the build fails at the column. SVG, video, PDF
     /// and other files that are not raster images pass. <c>image/*</c> passes too, since it names no
     /// one format.
@@ -54,7 +54,7 @@ namespace Spiderly.SourceGenerators.Shared
                         if (IsUnreadableImage(fileType))
                         {
                             diagnostics.Add(Diagnostic.Create(
-                                SpiderlyDiagnostics.UnreadableImageFormat,
+                                BlobDiagnostics.UnreadableImageFormat,
                                 property.Location ?? entity.Location,
                                 entity.Name, property.Name, fileType));
                         }
