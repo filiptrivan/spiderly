@@ -14,7 +14,11 @@ namespace TestApp.Business.DataMappers
 
         #region Category
 
-        public static TypeAdapterConfig CategoryDTOToEntityConfig()
+        private static readonly TypeAdapterConfig _categoryDTOToEntityConfig = BuildCategoryDTOToEntityConfig();
+
+        public static TypeAdapterConfig CategoryDTOToEntityConfig() => _categoryDTOToEntityConfig;
+
+        private static TypeAdapterConfig BuildCategoryDTOToEntityConfig()
         {
             TypeAdapterConfig config = NewStrictConfig();
 
@@ -31,7 +35,11 @@ namespace TestApp.Business.DataMappers
         /// <summary>Optional extension seam for CategoryDTOToEntityConfig — implement in your hand-written Mapper partial to add custom mappings (see the mapper-customization docs; null-guard optional navigations).</summary>
         static partial void CustomizeCategoryDTOToEntityConfig(TypeAdapterConfig config);
 
-        public static TypeAdapterConfig CategoryToDTOConfig()
+        private static readonly TypeAdapterConfig _categoryToDTOConfig = BuildCategoryToDTOConfig();
+
+        public static TypeAdapterConfig CategoryToDTOConfig() => _categoryToDTOConfig;
+
+        private static TypeAdapterConfig BuildCategoryToDTOConfig()
         {
             TypeAdapterConfig config = NewStrictConfig();
 
@@ -48,7 +56,11 @@ namespace TestApp.Business.DataMappers
         /// <summary>Optional extension seam for CategoryToDTOConfig — implement in your hand-written Mapper partial to add custom mappings (see the mapper-customization docs; null-guard optional navigations).</summary>
         static partial void CustomizeCategoryToDTOConfig(TypeAdapterConfig config);
 
-        public static TypeAdapterConfig CategoryProjectToConfig()
+        private static readonly TypeAdapterConfig _categoryProjectToConfig = BuildCategoryProjectToConfig();
+
+        public static TypeAdapterConfig CategoryProjectToConfig() => _categoryProjectToConfig;
+
+        private static TypeAdapterConfig BuildCategoryProjectToConfig()
         {
             TypeAdapterConfig config = NewStrictConfig();
 
@@ -65,7 +77,11 @@ namespace TestApp.Business.DataMappers
         /// <summary>Optional extension seam for CategoryProjectToConfig — implement in your hand-written Mapper partial to add custom mappings (see the mapper-customization docs; null-guard optional navigations).</summary>
         static partial void CustomizeCategoryProjectToConfig(TypeAdapterConfig config);
 
-        public static TypeAdapterConfig CategoryExcelProjectToConfig()
+        private static readonly TypeAdapterConfig _categoryExcelProjectToConfig = BuildCategoryExcelProjectToConfig();
+
+        public static TypeAdapterConfig CategoryExcelProjectToConfig() => _categoryExcelProjectToConfig;
+
+        private static TypeAdapterConfig BuildCategoryExcelProjectToConfig()
         {
             TypeAdapterConfig config = NewStrictConfig();
 
@@ -87,7 +103,11 @@ namespace TestApp.Business.DataMappers
 
         #region Product
 
-        public static TypeAdapterConfig ProductDTOToEntityConfig()
+        private static readonly TypeAdapterConfig _productDTOToEntityConfig = BuildProductDTOToEntityConfig();
+
+        public static TypeAdapterConfig ProductDTOToEntityConfig() => _productDTOToEntityConfig;
+
+        private static TypeAdapterConfig BuildProductDTOToEntityConfig()
         {
             TypeAdapterConfig config = NewStrictConfig();
 
@@ -104,7 +124,11 @@ namespace TestApp.Business.DataMappers
         /// <summary>Optional extension seam for ProductDTOToEntityConfig — implement in your hand-written Mapper partial to add custom mappings (see the mapper-customization docs; null-guard optional navigations).</summary>
         static partial void CustomizeProductDTOToEntityConfig(TypeAdapterConfig config);
 
-        public static TypeAdapterConfig ProductToDTOConfig()
+        private static readonly TypeAdapterConfig _productToDTOConfig = BuildProductToDTOConfig();
+
+        public static TypeAdapterConfig ProductToDTOConfig() => _productToDTOConfig;
+
+        private static TypeAdapterConfig BuildProductToDTOConfig()
         {
             TypeAdapterConfig config = NewStrictConfig();
 
@@ -122,7 +146,11 @@ namespace TestApp.Business.DataMappers
         /// <summary>Optional extension seam for ProductToDTOConfig — implement in your hand-written Mapper partial to add custom mappings (see the mapper-customization docs; null-guard optional navigations).</summary>
         static partial void CustomizeProductToDTOConfig(TypeAdapterConfig config);
 
-        public static TypeAdapterConfig ProductProjectToConfig()
+        private static readonly TypeAdapterConfig _productProjectToConfig = BuildProductProjectToConfig();
+
+        public static TypeAdapterConfig ProductProjectToConfig() => _productProjectToConfig;
+
+        private static TypeAdapterConfig BuildProductProjectToConfig()
         {
             TypeAdapterConfig config = NewStrictConfig();
 
@@ -140,7 +168,11 @@ namespace TestApp.Business.DataMappers
         /// <summary>Optional extension seam for ProductProjectToConfig — implement in your hand-written Mapper partial to add custom mappings (see the mapper-customization docs; null-guard optional navigations).</summary>
         static partial void CustomizeProductProjectToConfig(TypeAdapterConfig config);
 
-        public static TypeAdapterConfig ProductExcelProjectToConfig()
+        private static readonly TypeAdapterConfig _productExcelProjectToConfig = BuildProductExcelProjectToConfig();
+
+        public static TypeAdapterConfig ProductExcelProjectToConfig() => _productExcelProjectToConfig;
+
+        private static TypeAdapterConfig BuildProductExcelProjectToConfig()
         {
             TypeAdapterConfig config = NewStrictConfig();
 
