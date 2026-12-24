@@ -58,6 +58,9 @@ namespace Spiderly.Shared.Services
         public string AddressOf(string key) => key;
 
         /// <inheritdoc/>
+        public string? KeyOf(string address) => BlobKeyConventions.KeyOfKeyAddress(address);
+
+        /// <inheritdoc/>
         public Task<bool> ExistsAsync(string key) => _s3Client.ObjectExistsAsync(_bucketName, key);
 
         /// <inheritdoc/>

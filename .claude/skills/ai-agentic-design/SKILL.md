@@ -146,7 +146,7 @@ Source generators classify classes by marker attribute. Namespace conventions (`
 
 - Any class the generator must process needs the matching attribute. Forgetting it means no generated output for that class; the consumer's own C# code will fail to compile and surface the omission.
 - Static classes, constants containers, enums, interfaces, and helpers are inert under classification — place them anywhere, including under `*.DTO` or `*.Entities` namespaces if organizationally convenient.
-- When adding a new generator, filter via the dedicated `Has*Attribute()` extensions in `Spiderly.SourceGenerators.Shared.Extensions`.
+- When adding a new generator, filter via the dedicated `Has*Attribute()` extensions: `SpiderlyClassExtensions` for a class, `PropertyAttributeExtensions` for a property (both in `Spiderly.SourceGenerators.Shared`).
 
 ### 7. The AI Agent Test
 
