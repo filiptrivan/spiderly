@@ -5,7 +5,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 
 public class MapperGeneratorTests
 {
-    internal const string M2OSource = """
+    private const string M2OSource = """
         using System.Collections.Generic;
 
         namespace TestApp.Business.Entities
