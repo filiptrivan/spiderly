@@ -13,8 +13,22 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// and no extension from the file's name, needs the Insert or the Update permission, and answers a refusal as a 422
 /// at <c>/file</c>, in a dry run and a real upload alike.
 /// </summary>
-public class GeneratedUploadRuntimeTests
+public class GeneratedUploadRuntimeTests : IClassFixture<GeneratedUploadRuntimeTests.WarmedUploadProbe>
 {
+    /// <summary>
+    /// Pays the upload probe's compile and its first upload before the first test.
+    /// The reason: <see cref="Infrastructure.GeneratedSaveProbeCollection"/>. The first upload also loads the storage services.
+    /// The Stored readings gave 7 s to <see cref="DryRun_OfAFileOverTheSizeLimit_AnswersAFieldErrorAtTheFile"/>, when it came first.
+    /// Measured 2026-12-24 on the Factory box, the class alone: the first test took 3 s before, 109 ms after.
+    /// </summary>
+    public sealed class WarmedUploadProbe : IAsyncLifetime
+    {
+        // The blob dry run. After it, the real upload and the editor image upload each took under 0.1 s.
+        public Task InitializeAsync() => UploadAsync(PngBytes, "image/png", dryRun: true);
+
+        public Task DisposeAsync() => Task.CompletedTask;
+    }
+
     // A whole 1x1 PNG. Its bytes are written out, since the test projects reference no image library to build one.
     private static readonly byte[] PngBytes =
     [
