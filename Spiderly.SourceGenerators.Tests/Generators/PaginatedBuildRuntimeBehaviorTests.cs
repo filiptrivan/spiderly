@@ -18,7 +18,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// behavior and is the dangerous one: an unknown filter key returned UNFILTERED results the caller
 /// would treat as filtered.
 /// </summary>
-public class PaginatedBuildRuntimeBehaviorTests
+public class PaginatedBuildRuntimeBehaviorTests : IClassFixture<GeneratedBuildProbeFixture>
 {
     [Fact]
     public async Task UnknownSortField_ThrowsBusinessExceptionNamingFieldAndSortableFields()
