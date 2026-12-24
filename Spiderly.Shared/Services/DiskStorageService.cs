@@ -65,6 +65,9 @@ namespace Spiderly.Shared.Services
         public string AddressOf(string key) => key;
 
         /// <inheritdoc/>
+        public string? KeyOf(string address) => BlobKeyConventions.KeyOfKeyAddress(address);
+
+        /// <inheritdoc/>
         public Task<bool> ExistsAsync(string key) => Task.FromResult(File.Exists(FullPathOf(key)));
 
         /// <inheritdoc/>

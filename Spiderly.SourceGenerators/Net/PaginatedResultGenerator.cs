@@ -318,7 +318,7 @@ using {{item}};
         /// lambda that CAPTURES <c>filterRuleDTO</c>, and the compiler cannot carry a null check into a lambda
         /// whose invocation it cannot order — so it warns regardless of the guard. <c>object.ToString()</c> is
         /// itself <c>string?</c>, hence the second <c>!</c>. Why suppressing is safe rather than a papered-over
-        /// null: see <see cref="Extensions.AsNullForgivingProjection"/>.
+        /// null: see <see cref="NullForgivingPathExtensions.AsNullForgivingProjection"/>.
         /// </para>
         /// </summary>
         private const string FilterValueAsString = "filterRuleDTO.Value!.ToString()!";

@@ -7,7 +7,6 @@ Spiderly.SourceGenerators/Angular/BaseDetails/NgDetailsDataGenerator.cs
 Spiderly.SourceGenerators/Angular/BaseDetails/NgDetailsPropertyBlockGenerator.cs
 Spiderly.SourceGenerators/Net/PaginatedResultGenerator.cs
 Spiderly.SourceGenerators/Net/Services/ServiceOneToManyGenerator.cs
-Spiderly.SourceGenerators/Shared/Extensions.cs
 Spiderly.SourceGenerators/Shared/SpiderlyClassFactory.cs
 Spiderly.SourceGenerators/Shared/SpiderlyDiagnostics.cs
 claude-plugins/docs/entity-design/index.md
