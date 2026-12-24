@@ -43,7 +43,7 @@ internal static class GeneratorTestHarness
 
         ImmutableArray<AdditionalText> additionalTexts = spiderlyConfigJson is null
             ? ImmutableArray<AdditionalText>.Empty
-            // Extensions.GetSpiderlyConfig matches on a path ENDING in ".spiderly/config.json"
+            // GeneratorInputExtensions.GetSpiderlyConfig matches on a path ENDING in ".spiderly/config.json"
             // (separator-normalized), so this must keep that suffix to be picked up.
             : [new InMemoryAdditionalText(".spiderly/config.json", spiderlyConfigJson)];
 

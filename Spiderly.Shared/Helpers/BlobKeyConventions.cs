@@ -146,6 +146,19 @@ namespace Spiderly.Shared.Helpers
             && key.StartsWith($"{keyPrefix}/{StagingSegment}/", StringComparison.Ordinal);
 
         /// <summary>
+        /// The key of an address of a storage whose address is its key (a private bucket, the disk): the address
+        /// itself, or null for a URL, a rooted path or a path that leaves the storage (<c>..</c>).
+        /// </summary>
+        public static string? KeyOfKeyAddress(string address)
+        {
+            ArgumentNullException.ThrowIfNull(address);
+            if (address.Length == 0 || address.Contains("://", StringComparison.Ordinal) || address.StartsWith('/') || address.StartsWith('\\'))
+                return null;
+
+            return address.Split('/', '\\').Contains("..") ? null : address;
+        }
+
+        /// <summary>
         /// The whole promotion decision for an <see cref="Interfaces.IFileManager"/> adapter:
         /// returns the permanent-path key for a staged upload, or <c>null</c> when the move
         /// should be skipped (key already permanent, or no real object id yet).

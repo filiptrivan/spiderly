@@ -63,6 +63,21 @@ public class S3StoragePutExistsDeleteTests
         Assert.False(await service.ExistsAsync("Tool/Picture/missing.png"));
     }
 
+    [Fact]
+    public void KeyOf_reads_the_key_of_an_address_on_its_own_host_and_answers_null_for_another()
+    {
+        S3PublicStorageService service = CreatePublic(OneFileS3Client.Create());
+        S3PrivateStorageService privateService = new((IAmazonS3)(object)OneFileS3Client.Create(), Options.Create(new S3Options { S3BucketName = Bucket }));
+
+        Assert.Equal("Tool/Picture/drill.jpg", service.KeyOf($"{Endpoint}/Tool/Picture/drill.jpg"));
+        Assert.Null(service.KeyOf("https://elsewhere.example.test/Tool/Picture/drill.jpg"));
+        Assert.Null(service.KeyOf("https://media.example.test.elsewhere.test/Tool/Picture/drill.jpg"));
+        Assert.Null(service.KeyOf("Tool/Picture/drill.jpg"));
+        Assert.Equal("Receipt/File/scan.pdf", privateService.KeyOf("Receipt/File/scan.pdf"));
+        Assert.Null(privateService.KeyOf($"{Endpoint}/Receipt/File/scan.pdf"));
+        Assert.Null(privateService.KeyOf("Receipt/../secret.pdf"));
+    }
+
     private static S3PublicStorageService CreatePublic(OneFileS3Client s3) =>
         new((IAmazonS3)(object)s3, NullLogger<S3PublicStorageService>.Instance,
             Options.Create(new S3Options { S3BucketName = Bucket, S3PublicEndpoint = Endpoint }));

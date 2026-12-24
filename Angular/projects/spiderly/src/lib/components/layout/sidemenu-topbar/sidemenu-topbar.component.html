@@ -1,4 +1,4 @@
-<div class="layout-topbar">
+<div class="layout-topbar" *transloco="let t">
   <a class="layout-topbar-logo" routerLink="/">
     <span>{{ companyName?.toLocaleUpperCase() }}</span>
   </a>
@@ -6,6 +6,7 @@
   <button
     #menubutton
     class="p-link layout-menu-button layout-topbar-button"
+    [attr.aria-label]="t('spiderly.ToggleMenu')"
     (click)="layoutService.onMenuToggle()"
   >
     <i class="pi pi-bars"></i>
