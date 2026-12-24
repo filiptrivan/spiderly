@@ -11,9 +11,7 @@ import { SpiderlyButtonBaseComponent } from '../spiderly-button-base/spiderly-bu
   imports: [CommonModule, ButtonModule, SplitButtonModule],
 })
 export class SpiderlyButtonComponent extends SpiderlyButtonBaseComponent {
-  // constructor() {
-  //   super();
-
-  // }
+  /** The button's accessible name. Give it to a button with only an icon, so a screen reader can name it. */
+  @Input() ariaLabel: string;
   @Input() type: 'button' | 'submit' | 'reset' = 'button';
 }

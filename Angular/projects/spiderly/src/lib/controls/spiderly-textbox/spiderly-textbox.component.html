@@ -2,7 +2,7 @@
 
 <div style="display: flex; flex-direction: column; gap: 0.5rem">
   <div *ngIf="getTranslatedLabel() != '' && getTranslatedLabel() != null">
-    <label>{{ getTranslatedLabel() }}</label>
+    <label [attr.for]="control?.label">{{ getTranslatedLabel() }}</label>
     <required *ngIf="control?.required && showRequired"></required>
   </div>
   <div class="spiderly-inputgroup">

@@ -180,3 +180,60 @@ describe('SpiderlyFileComponent: the upload sends name and shows the stored file
     expect(img.src).toBe('https://media.example.test/Tool/Picture/red-drill-0123456789abcdef.jpg');
   });
 });
+
+// axe's button-name and image-alt rules: each icon-only button and the stored image need a name.
+describe('SpiderlyFileComponent: its buttons and image have an accessible name', () => {
+  let fixture: ComponentFixture<UploadHostComponent>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [
+        UploadHostComponent,
+        TranslocoTestingModule.forRoot(translocoTesting({ ChooseFile: 'Choose file', Remove: 'Remove' })),
+      ],
+      providers: [
+        provideNoopAnimations(),
+        provideHttpClient(),
+        { provide: ValidatorAbstractService, useValue: {} },
+        { provide: SpiderlyMessageService, useValue: {} },
+      ],
+    });
+    fixture = TestBed.createComponent(UploadHostComponent);
+  });
+
+  async function render(): Promise<HTMLElement> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  const ariaLabels = (root: HTMLElement): (string | null)[] =>
+    Array.from(root.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'));
+
+  it('with no file, names its choose button', async () => {
+    const root = await render();
+    expect(ariaLabels(root)).toEqual(['Choose file']);
+  });
+
+  it('with a stored image, gives the image an alt and names its remove button', async () => {
+    await render();
+    fixture.componentInstance.control.setValue('https://media.example.test/Tool/Picture/red-drill.jpg');
+    const root = await render();
+
+    const img = root.querySelector('.image-container > img') as HTMLImageElement;
+    expect(img.alt).toBe('red-drill.jpg');
+    expect(ariaLabels(root)).toEqual(['Choose file', 'Remove']);
+  });
+
+  it('after a file is picked, names each remove button', async () => {
+    await render();
+    fixture.debugElement
+      .query(By.directive(FileUpload))
+      .injector.get(FileUpload)
+      .onFileSelect({ type: 'change', target: { files: [new File([new Uint8Array(10)], 'a.png', { type: 'image/png' })] } });
+    const root = await render();
+
+    expect(ariaLabels(root)).toEqual(['Choose file', 'Remove']);
+  });
+});
