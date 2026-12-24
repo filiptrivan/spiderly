@@ -16,15 +16,14 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 public class GeneratedUploadRuntimeTests : IClassFixture<GeneratedUploadRuntimeTests.WarmedUploadProbe>
 {
     /// <summary>
-    /// The upload probe compiles once, and its first upload JITs EF Core, Sqlite and the storage services.
-    /// xUnit counted both in the time of the first test: 7 s in the Stored readings, against a 5 s target.
-    /// The fixture runs them before the first test, so each test's time is its own upload, as
-    /// <see cref="Infrastructure.GeneratedSaveProbeCollection"/> does for the save probe.
-    /// Measured 2026-12-24 on the Factory box, the class run alone: the first test took 3 s before, 109 ms after.
+    /// Pays the upload probe's compile and its first upload before the first test.
+    /// The reason: <see cref="Infrastructure.GeneratedSaveProbeCollection"/>. The first upload also loads the storage services.
+    /// The Stored readings gave 7 s to <see cref="DryRun_OfAFileOverTheSizeLimit_AnswersAFieldErrorAtTheFile"/>, when it came first.
+    /// Measured 2026-12-24 on the Factory box, the class alone: the first test took 3 s before, 109 ms after.
     /// </summary>
     public sealed class WarmedUploadProbe : IAsyncLifetime
     {
-        // The blob dry run. The real upload and the editor image upload then each took under 0.1 s (same run).
+        // The blob dry run. After it, the real upload and the editor image upload each took under 0.1 s.
         public Task InitializeAsync() => UploadAsync(PngBytes, "image/png", dryRun: true);
 
         public Task DisposeAsync() => Task.CompletedTask;
