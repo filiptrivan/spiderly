@@ -13,9 +13,25 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// changed address, the mark of each written address, and the delete after the commit of each replaced or deleted
 /// row's file that no row holds.
 /// </summary>
-public class SaveFileStepRuntimeTests
+public class SaveFileStepRuntimeTests : IClassFixture<SaveFileStepRuntimeTests.WarmedProbe>
 {
     private const string ImagePointer = "/posterDTO/imageUrl";
+
+    /// <summary>
+    /// Pays the probe's one compile and its first save's JIT of EF Core and Sqlite before the first test, as
+    /// <see cref="GeneratedSaveProbeCollection"/> does. Without it, xUnit charges both to whichever test runs first.
+    /// Measured 2026-12-24 on the Factory box, the class run alone: the first test took 3 s with them and 163 ms without.
+    /// </summary>
+    public sealed class WarmedProbe : IAsyncLifetime
+    {
+        public async Task InitializeAsync()
+        {
+            await using GeneratedFileStepRuntimeHarness probe = new();
+            await probe.InsertAsync(null);
+        }
+
+        public Task DisposeAsync() => Task.CompletedTask;
+    }
 
     [Fact]
     public async Task Save_OfAnUploadsAddress_MarksItsRecordUsed_AndADryRunMarksNothing()
