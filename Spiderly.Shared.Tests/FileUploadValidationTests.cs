@@ -335,39 +335,6 @@ namespace Spiderly.Shared.Tests
             Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
         }
 
-        [Fact]
-        public async Task Cut_off_uploaded_image_is_a_field_error_at_the_file_in_the_optimization()
-        {
-            using MemoryStream content = new(CutOffPng());
-
-            SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                Helper.OptimizeUploadedImage(content));
-
-            Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
-        }
-
-        [Fact]
-        public async Task Cut_off_editor_uploaded_image_is_a_field_error_at_the_file()
-        {
-            using MemoryStream content = new(CutOffPng());
-
-            SpiderlyValidationException ex = await Assert.ThrowsAsync<SpiderlyValidationException>(() =>
-                Helper.OptimizeUploadedImageWithDimensions(content));
-
-            Assert.Equal([ImageCannotBeReadText], ex.Errors["/file"]);
-        }
-
-        [Fact]
-        public async Task Uploaded_image_is_optimized_with_its_dimensions()
-        {
-            using MemoryStream content = new(ImageReaderTests.Fixture("six-by-four.png"));
-
-            (byte[] bytes, int width, int height) = await Helper.OptimizeUploadedImageWithDimensions(content);
-
-            Assert.Equal((6, 4), (width, height));
-            Assert.Equal(new ImageFormat("image/webp"), ImageReader.DetectFormat(bytes));
-        }
-
         //#endregion
 
         //#region SVG dimensions (editor image uploads)

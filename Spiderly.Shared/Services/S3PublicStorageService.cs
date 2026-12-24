@@ -16,31 +16,14 @@ namespace Spiderly.Shared.Services
         private readonly string _bucketName;
         private readonly string _endpoint;
         private readonly ILogger<S3PublicStorageService> _logger;
-        private readonly BlobKeyOptions _blobKeyOptions;
 
-        public S3PublicStorageService(IAmazonS3 s3Client, ILogger<S3PublicStorageService> logger, IOptions<S3Options> s3Options, IOptions<BlobKeyOptions>? blobKeyOptions = null)
+        public S3PublicStorageService(IAmazonS3 s3Client, ILogger<S3PublicStorageService> logger, IOptions<S3Options> s3Options)
         {
             S3Options s3Settings = s3Options.Value;
-            _blobKeyOptions = blobKeyOptions?.Value ?? BlobKeyOptions.Default;
             _s3Client = s3Client ?? throw new ArgumentNullException(nameof(s3Client));
             _bucketName = s3Settings.S3BucketName ?? throw new ArgumentNullException(nameof(S3Options.S3BucketName));
             _endpoint = s3Settings.S3PublicEndpoint ?? throw new ArgumentNullException(nameof(S3Options.S3PublicEndpoint));
             _logger = logger;
-        }
-
-        /// <returns>Image URL</returns>
-        public async Task<string> UploadFileAsync(
-            string fileName,
-            string keyPrefix,
-            string objectId,
-            Stream content,
-            string? descriptiveName = null,
-            string? newFileName = null
-        )
-        {
-            newFileName ??= BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
-
-            return await PutAsync(newFileName, content);
         }
 
         /// <inheritdoc/>
@@ -90,18 +73,6 @@ namespace Spiderly.Shared.Services
             await _s3Client.DeleteObjectAsync(_bucketName, ExtractS3KeyFromUrl(address));
         }
 
-        public async Task DeleteNonActiveBlobs(
-            string? url,
-            string keyPrefix,
-            string objectId)
-        {
-            // Nullable in step with the parameter: no active blob means every object under the prefix is
-            // stale, and the == comparison below already treats null as "matches nothing".
-            string? activeKey = ExtractS3KeyFromUrl(url);
-
-            await _s3Client.DeleteEntityBlobsExceptAsync(_bucketName, keyPrefix, objectId, key => key == activeKey);
-        }
-
         public async Task<string?> GetFileDataAsync(string url)
         {
             string key = ExtractS3KeyFromUrl(url);
@@ -134,45 +105,6 @@ namespace Spiderly.Shared.Services
                 _logger.LogWarning("S3 key not found: {S3Key}", key);
                 return null;
             }
-        }
-
-        public async Task DeleteNonActiveEditorImages(
-            List<string> activeImageUrls,
-            string keyPrefix,
-            string objectId)
-        {
-            HashSet<string?> activeKeys = activeImageUrls
-                .Select(ExtractS3KeyFromUrl)
-                .ToHashSet();
-
-            await _s3Client.DeleteEntityBlobsExceptAsync(_bucketName, keyPrefix, objectId, activeKeys.Contains);
-        }
-
-        public async Task<string> MoveBlobToEntityPathAsync(
-            string currentUrl,
-            string keyPrefix,
-            string objectId,
-            Func<Task<string>>? resolveDescriptiveName = null)
-        {
-            string currentKey = ExtractS3KeyFromUrl(currentUrl);
-
-            string? newKey = await BlobKeyConventions.TryBuildPromotedKeyAsync(currentKey, keyPrefix, objectId, resolveDescriptiveName, _blobKeyOptions);
-
-            if (newKey == null)
-                return currentUrl;
-
-            await _s3Client.CopyObjectAsync(new CopyObjectRequest
-            {
-                SourceBucket = _bucketName,
-                SourceKey = currentKey,
-                DestinationBucket = _bucketName,
-                DestinationKey = newKey,
-                MetadataDirective = S3MetadataDirective.COPY,
-            });
-
-            await _s3Client.DeleteObjectAsync(_bucketName, currentKey);
-
-            return BuildUrl(newKey);
         }
 
         private string BuildUrl(string key) =>

@@ -137,21 +137,14 @@ public override async Task<PaginatedResultDTO<{Entity}DTO>> GetPaginated{Entity}
 ### Blob/File Upload Hooks
 
 ```csharp
-// Before upload authorization
-public virtual async Task OnBefore{Property}BlobFor{Entity}UploadIsAuthorized(
-    IFormFile file, {IdType} id) { }
+// Before upload authorization; sees only the file
+public virtual Task OnBefore{Property}BlobFor{Entity}UploadIsAuthorized(IFormFile file) => Task.CompletedTask;
 
-// Before upload to storage (transform bytes, validate)
-public virtual async Task<byte[]> OnBefore{Property}BlobFor{Entity}IsUploaded(
-    Stream stream, IFormFile file, {IdType} id) { }
-
-// Image-specific hooks (called by OnBefore*IsUploaded for raster image content
-// types only — Helper.IsOptimizableImage; SVG/video/PDF pass through raw)
-public virtual async Task ValidateImageFor{Property}Of{Entity}(
-    Stream stream, IFormFile file, {IdType} id) { }
-public virtual async Task<byte[]> OptimizeImageFor{Property}Of{Entity}(
-    Stream stream, IFormFile file, {IdType} id) { }
+// The column's own check of a raster picture, after the app's Upload rule (a BusinessException is a 422 at /file)
+public virtual Task ValidateImageFor{Property}Of{Entity}(byte[] bytes) => Task.CompletedTask;
 ```
+
+A treatment of every upload (format, metadata, orientation) is the app's one Upload rule (`MediaStoreOptions.UploadRule`), not a column hook. See the file-storage doc's "Upload flow".
 
 ### Relationship Hooks
 

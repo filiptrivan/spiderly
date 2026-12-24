@@ -124,7 +124,7 @@ public class BlobKeyPrefixValidatorTests
     [Fact]
     public void PrefixUsingTheReservedStagingSegment_IsAnError()
     {
-        // A permanent blob under a "_tmp" segment reads as a not-yet-promoted upload.
+        // A save refuses every address under a "_tmp" segment, where Spiderly before 21 staged uploads.
         List<string> ids = Validate(MakeEntity("ProductMedia", BlobProperty("Url", "products/_tmp")));
 
         Assert.Equal(["SPIDERLY030"], ids);
