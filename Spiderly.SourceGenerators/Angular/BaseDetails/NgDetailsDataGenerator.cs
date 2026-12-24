@@ -329,7 +329,7 @@ namespace Spiderly.SourceGenerators.Angular
 
                 foreach (SpiderlyProperty m2mProp in childEntity.GetComplexManyToManyListProperties())
                 {
-                    string orderedFormArray = NgDetailsPanelBlockGenerator.GetOrderedOneToManyFormArray(entity, orderedProp, isFromOrderedOneToMany);
+                    string orderedFormArray = NgDetailsNestedFormBlockGenerator.GetOrderedOneToManyFormArray(entity, orderedProp, isFromOrderedOneToMany);
 
                     formGroupInitialValues.Add($$"""
                     {{orderedFormArray}}.formGroupInitialValues = {

@@ -8,10 +8,10 @@ using System.Text;
 namespace Spiderly.SourceGenerators.Angular
 {
     /// <summary>
-    /// The panel blocks of the details page: a property whose rows are edited inside the page, one card a row.
+    /// The nested form blocks of the details page: a property whose rows are edited inside the page, one form card a row.
     /// That is an ordered one-to-many (<c>[UIOrderedOneToMany]</c>) or a complex many-to-many list (<c>[ComplexManyToManyList]</c>).
     /// </summary>
-    internal static class NgDetailsPanelBlockGenerator
+    internal static class NgDetailsNestedFormBlockGenerator
     {
         /// <summary>
         /// </summary>

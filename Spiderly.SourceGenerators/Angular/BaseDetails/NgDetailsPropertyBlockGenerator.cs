@@ -7,7 +7,7 @@ namespace Spiderly.SourceGenerators.Angular
 {
     /// <summary>
     /// The HTML blocks of the details page's properties: one block a property, as a flat grid or grouped into
-    /// <c>[UISection]</c> sections. A control block is built here; a panel block comes from <see cref="NgDetailsPanelBlockGenerator"/>.
+    /// <c>[UISection]</c> sections. A control block is built here; a nested form block comes from <see cref="NgDetailsNestedFormBlockGenerator"/>.
     /// </summary>
     internal static class NgDetailsPropertyBlockGenerator
     {
@@ -21,12 +21,9 @@ namespace Spiderly.SourceGenerators.Angular
         {
             List<string> result = new();
 
-            SpiderlyClass customDTOClass = customDTOClasses.SingleOrDefault(x => SpiderlyNaming.IsGeneratedDTOName(x.Name, entity.Name, "DTO"));
+            List<SpiderlyProperty> allProperties = NgDetailsProperties.WithCustomDTOProperties(properties, entity, customDTOClasses);
 
-            if (customDTOClass != null)
-                properties.AddRange(customDTOClass.Properties);
-
-            foreach (SpiderlyProperty property in NgDetailsProperties.GetOrderedPropertiesForUIBlocks(properties, entity, allEntities))
+            foreach (SpiderlyProperty property in NgDetailsProperties.GetOrderedPropertiesForUIBlocks(allProperties, entity, allEntities))
             {
                 result.Add(GetSinglePropertyBlock(property, entity, allEntities, customDTOClasses, isFromOrderedOneToMany));
             }
@@ -96,10 +93,10 @@ namespace Spiderly.SourceGenerators.Angular
         )
         {
             if (property.Attributes.Any(x => x.Name == "UIOrderedOneToMany"))
-                return NgDetailsPanelBlockGenerator.GetOrderedOneToManyBlock(entity, property, allEntities, customDTOClasses, isFromOrderedOneToMany);
+                return NgDetailsNestedFormBlockGenerator.GetOrderedOneToManyBlock(entity, property, allEntities, customDTOClasses, isFromOrderedOneToMany);
 
             if (property.HasComplexManyToManyListAttribute())
-                return NgDetailsPanelBlockGenerator.GetComplexManyToManyListBlock(entity, property, allEntities, isFromOrderedOneToMany);
+                return NgDetailsNestedFormBlockGenerator.GetComplexManyToManyListBlock(entity, property, allEntities, isFromOrderedOneToMany);
 
             string controlType = NgDetailsControlType.GetUIStringControlType(NgDetailsControlType.GetUIControlType(property));
 
