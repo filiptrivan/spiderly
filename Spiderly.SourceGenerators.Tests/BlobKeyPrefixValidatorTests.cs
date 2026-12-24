@@ -128,6 +128,8 @@ public class BlobKeyPrefixValidatorTests
         List<string> ids = Validate(MakeEntity("ProductMedia", BlobProperty("Url", "products/_tmp")));
 
         Assert.Equal(["SPIDERLY030"], ids);
+        // The generator mirrors the runtime's segment; this pins the two to the same text.
+        Assert.True(Spiderly.Shared.Helpers.BlobKeyConventions.IsRetiredStagingKey("products/_tmp/9f2e.png"));
     }
 
     [Theory]

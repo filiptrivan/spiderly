@@ -603,10 +603,13 @@ namespace Spiderly.SourceGenerators.Angular
         /// </summary>
         private static string GetUploadNameHtmlAttribute(SpiderlyClass entity, bool isFromOrderedOneToMany)
         {
+            // The entity's display name, when it is one of its own string columns; a path through a related row, an id
+            // or a number has no form control here to read.
+            string displayName = ClassAnalyzer.GetDisplayNameProperty(entity);
             SpiderlyProperty? displayNameProperty = entity.Properties
-                .SingleOrDefault(x => x.Attributes.Any(a => a.Name == Helpers.DisplayNameAttribute));
+                .SingleOrDefault(x => x.Name == displayName && x.Type.Name == "string");
 
-            if (displayNameProperty == null || displayNameProperty.Type.Name != "string")
+            if (displayNameProperty == null)
                 return "";
 
             return $"[name]=\"{GetMainDTOFormGroupForMainUIForm(entity, isFromOrderedOneToMany)}.controls.{displayNameProperty.Name.FirstCharToLower()}.getRawValue()\" ";

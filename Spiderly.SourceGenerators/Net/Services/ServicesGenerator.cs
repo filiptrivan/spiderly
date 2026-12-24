@@ -377,7 +377,11 @@ using Microsoft.AspNetCore.Http;
             return $"await _deps.AuthorizationService.{methodName}({parametersBody});";
         }
 
-        /// <summary>The storage type of a blob column, as <see cref="GetFileManagerServiceField"/> names its field.</summary>
+        /// <summary>
+        /// The storage service type of a blob column. Should never miss: only properties with a recognized
+        /// <c>[*Storage]</c> attribute reach it (IsBlob() gates upstream callers). A custom StorageAttribute subclass
+        /// that is none of the three built-ins gets an obvious compile error.
+        /// </summary>
         internal static string GetFileManagerServiceType(SpiderlyProperty property)
         {
             if (property.HasS3PublicStorageAttribute())
@@ -389,25 +393,14 @@ using Microsoft.AspNetCore.Http;
             if (property.HasDiskStorageAttribute())
                 return "DiskStorageService";
 
-            return $"/* SPIDERLY: unrecognized storage attribute on {property.Name}; the source generator only auto-resolves [DiskStorage], [S3PublicStorage], [S3PrivateStorage]. */";
+            return $"/* SPIDERLY: unrecognized storage attribute on {property.Name}; the source generator only auto-resolves [DiskStorage], [S3PublicStorage], [S3PrivateStorage]. Custom adapters must inject directly into hand-written services. */";
         }
 
+        /// <summary>The field of the generated service that holds a blob column's storage service, such as <c>_s3PublicStorageService</c>.</summary>
         internal static string GetFileManagerServiceField(SpiderlyProperty property)
         {
-            if (property.HasS3PublicStorageAttribute())
-                return "_s3PublicStorageService";
-
-            if (property.HasS3PrivateStorageAttribute())
-                return "_s3PrivateStorageService";
-
-            if (property.HasDiskStorageAttribute())
-                return "_diskStorageService";
-
-            // Should be unreachable: only properties with a recognized [*Storage] attribute
-            // reach this dispatcher (IsBlob() gates upstream callers). If the entity carries
-            // a custom StorageAttribute subclass that isn't one of the three built-ins, the
-            // current generator can't resolve a field for it — emit an obvious compile error.
-            return $"/* SPIDERLY: unrecognized storage attribute on {property.Name}; the source generator only auto-resolves [DiskStorage], [S3PublicStorage], [S3PrivateStorage]. Custom adapters must inject directly into hand-written services. */";
+            string type = GetFileManagerServiceType(property);
+            return type.StartsWith("/*") ? type : $"_{type.FirstCharToLower()}";
         }
 
         #endregion

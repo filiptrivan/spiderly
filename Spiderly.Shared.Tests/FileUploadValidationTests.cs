@@ -361,7 +361,7 @@ namespace Spiderly.Shared.Tests
 
         //#endregion
 
-        //#region Optimizable-image routing (generated OnBefore*IsUploaded hook)
+        //#region Optimizable-image routing (the generated column check of a raster picture)
 
         [Theory]
         [InlineData("image/jpeg", true)]

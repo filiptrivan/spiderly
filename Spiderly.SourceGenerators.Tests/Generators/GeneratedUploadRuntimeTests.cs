@@ -32,7 +32,7 @@ public class GeneratedUploadRuntimeTests
     private static readonly byte[] PdfBytes = "%PDF-1.7\n%âãÏÓ\n"u8.ToArray();
 
     [Theory]
-    [InlineData("crvena-busilica-bosch.png", "image/png", 1, 1)] // a slug in the old id's place
+    [InlineData("blue-widget-large.png", "image/png", 1, 1)] // a slug in the old id's place
     [InlineData("scan.png", "image/png", 1, 1)] // a bare name with no dash
     [InlineData("photo.avif", "image/avif", 6, 4)]
     public async Task Upload_OfAnyFileName_AnswersItsAddressAndSize(string fileName, string contentType, int width, int height)
@@ -74,7 +74,7 @@ public class GeneratedUploadRuntimeTests
     }
 
     [Fact]
-    public async Task Upload_WithNeitherPermission_IsRefused_AndStoresNoFile()
+    public async Task Upload_WithNeitherPermission_IsRefused()
     {
         await Assert.ThrowsAsync<UnauthorizedException>(
             () => UploadAsync(PngBytes, "image/png", permissions: ["ReadUploadProbe", "DeleteUploadProbe"]));
