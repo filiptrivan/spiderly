@@ -86,6 +86,7 @@ public class GeneratedCodeCompilationTests
     /// <summary>
     /// An optional editor property with stored images. The generated save passes the property to
     /// <c>Helper.ExtractImageUrlsFromHtml</c>, so the helper must take a null value without a warning.
+    /// The shape compiles without the entity SSOTs (<c>CompileAllGenerators</c> → <c>entities</c> says why).
     /// </summary>
     [Fact]
     public void EveryDotNetGenerator_PassesANullableEditorPropertyToItsImageCleanup()
@@ -127,7 +128,7 @@ public class GeneratedCodeCompilationTests
             """;
 
         Compilation withGenerated = GeneratedCodeCompilationHarness.CompileAllGenerators(
-            out ImmutableArray<Diagnostic> generatorDiagnostics, [OptionalEditorWithImages], NullableContextOptions.Enable);
+            out ImmutableArray<Diagnostic> generatorDiagnostics, [OptionalEditorWithImages], NullableContextOptions.Enable, entities: false);
 
         GeneratedCodeCompilationHarness.AssertCompilesClean(withGenerated, generatorDiagnostics);
     }

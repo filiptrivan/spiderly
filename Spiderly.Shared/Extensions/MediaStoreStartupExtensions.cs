@@ -18,7 +18,9 @@ namespace Spiderly.Shared.Extensions
         {
             // TryAdd, so an app that registers its own implementation first keeps it.
             services.TryAddScoped(typeof(IMediaStore), typeof(MediaStore<>).MakeGenericType(uploadRecordType));
-            services.TryAddScoped(typeof(IMediaAddressHolders), addressHoldersType);
+            services.TryAddScoped(typeof(IUploadRecords), typeof(UploadRecords<>).MakeGenericType(uploadRecordType));
+            // Replace, so the holders function named here wins over the generated default (AddEntityServices) in either order.
+            services.Replace(ServiceDescriptor.Scoped(typeof(IMediaAddressHolders), addressHoldersType));
             services.TryAddScoped<MediaSweepJob>();
             services.TryAddSingleton(new MediaStoreRegistration(uploadRecordType));
 

@@ -1,6 +1,7 @@
 using Spiderly.SourceGenerators.Enums;
 using Spiderly.SourceGenerators.Models;
 using Spiderly.SourceGenerators.Shared;
+using Microsoft.CodeAnalysis;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -13,7 +14,7 @@ namespace Spiderly.SourceGenerators.Net
     /// </summary>
     internal static class ServiceSaveGenerator
     {
-        internal static string? GetSavingData(SpiderlyClass entity, List<SpiderlyClass> entities)
+        internal static string? GetSavingData(SpiderlyClass entity, List<SpiderlyClass> entities, NullableContextOptions nullableContext)
         {
             if (entity.IsAbstract || entity.IsReadonlyObject())
                 return null;
@@ -65,16 +66,16 @@ namespace Spiderly.SourceGenerators.Net
 
                 await Authorize{{entity.Name}}SaveAsync(dto, authorizeUpdate, authorizeInsert);
 
-                if (dto.Id > 0)
+{{ServiceBlobSaveGenerator.GetCurrentAddressDeclarations(entity, nullableContext)}}                if (dto.Id > 0)
                 {
                     poco = await GetInstanceAsync<{{entity.Name}}, {{entityIdType}}>(dto.Id, dto.Version);
-                    await OnBefore{{entity.Name}}Update(poco, dto);
+{{ServiceBlobSaveGenerator.GetUpdateFileChecks(entity)}}                    await OnBefore{{entity.Name}}Update(poco, dto);
                     dto.Adapt(poco, Mapper.{{entity.Name}}DTOToEntityConfig());
                     dbSet.Update(poco);
                 }
                 else
                 {
-                    poco = dto.Adapt<{{entity.Name}}>(Mapper.{{entity.Name}}DTOToEntityConfig());
+{{ServiceBlobSaveGenerator.GetInsertFileChecks(entity)}}                    poco = dto.Adapt<{{entity.Name}}>(Mapper.{{entity.Name}}DTOToEntityConfig());
                     await OnBefore{{entity.Name}}Insert(poco, dto);
                     await dbSet.AddAsync(poco);
                 }
@@ -85,13 +86,13 @@ namespace Spiderly.SourceGenerators.Net
 
 {{string.Join("\n", ServiceBlobSaveGenerator.GetMoveStagedBlobMethods(entity))}}
 
-{{string.Join("\n", ServiceBlobSaveGenerator.GetNonActiveDeleteBlobMethods(entity))}}
+{{string.Join("\n", ServiceBlobSaveGenerator.GetWrittenFileSteps(entity))}}
 
-{{string.Join("\n", ServiceBlobSaveGenerator.GetNonActiveDeleteEditorImageMethods(entity))}}
+{{string.Join("\n", ServiceBlobSaveGenerator.GetEditorWrittenSteps(entity))}}
             });
 
             return poco;
-        }
+        }{{ServiceBlobSaveGenerator.GetCheckFileAddressesMethod(entity, nullableContext)}}
 
         private async Task Authorize{{entity.Name}}SaveAsync({{entity.Name}}DTO dto, bool authorizeUpdate, bool authorizeInsert)
         {
