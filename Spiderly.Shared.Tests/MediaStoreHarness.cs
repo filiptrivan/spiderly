@@ -147,6 +147,8 @@ namespace Spiderly.Shared.Tests
 
         public string AddressOf(string key) => disk.AddressOf(key);
 
+        public string? KeyOf(string address) => disk.KeyOf(address);
+
         public Task<bool> ExistsAsync(string key) => disk.ExistsAsync(key);
 
         public Task DeleteAsync(string address)

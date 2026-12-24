@@ -104,7 +104,7 @@ public static class ZooFixtureSource
     }
 
     /// <summary>
-    /// Invariant casing on purpose — <c>Extensions.FirstCharToUpper</c> is culture-sensitive and would
+    /// Invariant casing on purpose — <c>StringCaseExtensions.FirstCharToUpper</c> is culture-sensitive and would
     /// break the byte-identical output contract on e.g. tr-TR machines ("int" -&gt; "İnt"). Do not route
     /// this through that helper.
     /// </summary>

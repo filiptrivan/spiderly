@@ -103,6 +103,7 @@ namespace Spiderly.Shared.Media
                     .Where(record => record.Bucket == bucket && record.Status == UploadStatusCodes.Pending && record.UploadedAt < cutoff)
                     .ToListAsync(cancellationToken);
 
+                UploadRecords<TUploadRecord> records = new(context);
                 int deleted = 0, held = 0, failed = 0;
                 foreach (TUploadRecord record in due)
                 {
@@ -110,10 +111,10 @@ namespace Spiderly.Shared.Media
                     {
                         if (await holders.IsHeldAsync(record.Address, cancellationToken))
                         {
-                            await MarkUsedAsync(context, record.Address, cancellationToken);
+                            await records.MarkUsedAsync([record.Address], cancellationToken);
                             held++;
                         }
-                        else if (await DeletePendingAsync(context, storage, record, cancellationToken))
+                        else if (await records.DeleteWithFileAsync(storage, record.Address, onlyPending: true, cancellationToken))
                         {
                             deleted++;
                         }
@@ -131,42 +132,6 @@ namespace Spiderly.Shared.Media
                         "Media sweep of {Bucket}: deleted {Deleted} pending upload(s) older than {Wait}, marked {Held} held one(s) used, {Failed} failed.",
                         bucket, deleted, wait, held, failed);
             }
-        }
-
-        private static Task MarkUsedAsync(IApplicationDbContext context, string address, CancellationToken cancellationToken) =>
-            context.DbSet<TUploadRecord>()
-                .Where(record => record.Address == address)
-                .ExecuteUpdateAsync(set => set.SetProperty(record => record.Status, UploadStatusCodes.Used), cancellationToken);
-
-        /// <summary>
-        /// Deletes the record, and only while it is still pending, then the file: a save that marked the address used
-        /// since the sweep read it keeps its file. When the file's delete fails, the record is written back, so no
-        /// file is left without a record, which only a listing could find.
-        /// </summary>
-        /// <returns>Whether the record was still pending, and so the file was deleted.</returns>
-        private static async Task<bool> DeletePendingAsync(
-            IApplicationDbContext context, IFileManager storage, TUploadRecord record, CancellationToken cancellationToken)
-        {
-            string address = record.Address;
-            int claimed = await context.DbSet<TUploadRecord>()
-                .Where(pending => pending.Address == address && pending.Status == UploadStatusCodes.Pending)
-                .ExecuteDeleteAsync(cancellationToken);
-            if (claimed == 0)
-                return false;
-
-            try
-            {
-                await storage.DeleteAsync(address);
-            }
-            catch
-            {
-                context.DbSet<TUploadRecord>().Add(record);
-                await context.SaveChangesAsync(CancellationToken.None);
-                context.ChangeTracker.Clear();
-                throw;
-            }
-
-            return true;
         }
 
         private void RefuseOverLimits(byte[] bytes)
@@ -233,7 +198,7 @@ namespace Spiderly.Shared.Media
             using IServiceScope scope = _scopes.CreateScope();
             IApplicationDbContext context = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
 
-            if (await context.DbSet<TUploadRecord>().AnyAsync(record => record.Address == address, cancellationToken))
+            if (await new UploadRecords<TUploadRecord>(context).ExistsAsync(address, cancellationToken))
                 return; // Its file is there: the sweep and the save delete a record with its file.
 
             if (!await storage.ExistsAsync(key))

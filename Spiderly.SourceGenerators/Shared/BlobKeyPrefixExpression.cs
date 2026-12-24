@@ -4,7 +4,7 @@ namespace Spiderly.SourceGenerators.Shared
 {
     /// <summary>
     /// The C# expressions for the key prefix of a BLOB property, written into the generated save and
-    /// upload members. Its twins are <see cref="Extensions.GetEffectiveKeyPrefix"/> and
+    /// upload members. Its twins are <see cref="BlobPropertyExtensions.GetEffectiveKeyPrefix"/> and
     /// <see cref="BlobKeyPrefixValidator"/>.
     /// </summary>
     internal static class BlobKeyPrefixExpression
