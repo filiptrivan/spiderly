@@ -23,6 +23,12 @@ namespace Spiderly.Shared.Interfaces
         /// </summary>
         string AddressOf(string key);
 
+        /// <summary>
+        /// The key of <paramref name="address"/> when it is on this storage's host, as <see cref="AddressOf"/> makes
+        /// it; null for an address on another host. It reads no storage.
+        /// </summary>
+        string? KeyOf(string address);
+
         /// <summary>Whether a file is at <paramref name="key"/>: one HEAD, never a listing.</summary>
         Task<bool> ExistsAsync(string key);
 

@@ -72,7 +72,7 @@ namespace Spiderly.SourceGenerators.Net
 {{FlushStagedHookWritesSnippet}}
 
                 List<{{entityIdType}}> listForDelete_{{deleteIterator}} = id.StructToList();
-
+{{ServiceBlobSaveGenerator.GetRowDeleteFileSteps(entity, $"listForDelete_{deleteIterator}")}}
 {{string.Join("\n\n", GetManyToOneDeleteQueries(entity, allEntities, "listForDelete", deleteIterator))}}
 
                 await DeleteEntityAsync<{{entity.Name}}, {{entityIdType}}>(id);
@@ -124,7 +124,7 @@ namespace Spiderly.SourceGenerators.Net
                 await OnBefore{{entity.Name}}ListDelete(listForDelete_{{deleteIterator}});
 
 {{FlushStagedHookWritesSnippet}}
-
+{{ServiceBlobSaveGenerator.GetRowDeleteFileSteps(entity, $"listForDelete_{deleteIterator}")}}
 {{string.Join("\n\n", GetManyToOneDeleteQueries(entity, allEntities, "listForDelete", deleteIterator))}}
 
                 await DeleteEntitiesAsync<{{entity.Name}}, {{entityIdType}}>(listForDelete_{{deleteIterator}});
