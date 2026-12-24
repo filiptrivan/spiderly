@@ -69,6 +69,18 @@ namespace Spiderly.Shared.Services
         public string AddressOf(string key) => BuildUrl(key);
 
         /// <inheritdoc/>
+        public string? KeyOf(string address)
+        {
+            ArgumentNullException.ThrowIfNull(address);
+            string hostPrefix = $"{_endpoint.TrimEnd('/')}/";
+            if (!address.StartsWith(hostPrefix, StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            string key = address[hostPrefix.Length..];
+            return key.Length == 0 || key.Contains('?') || key.Contains('#') ? null : key;
+        }
+
+        /// <inheritdoc/>
         public Task<bool> ExistsAsync(string key) => _s3Client.ObjectExistsAsync(_bucketName, key);
 
         /// <inheritdoc/>

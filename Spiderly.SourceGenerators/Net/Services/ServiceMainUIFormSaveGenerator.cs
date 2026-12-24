@@ -53,7 +53,7 @@ namespace Spiderly.SourceGenerators.Net
             if (saveBodyDTO.{{entity.Name}}DTO != null)
                 await Authorize{{entity.Name}}SaveAsync(saveBodyDTO.{{entity.Name}}DTO, authorizeUpdate, authorizeInsert);
 
-            await NormalizeAndValidate{{entity.Name}}SaveBodyAsync(saveBodyDTO);
+            await NormalizeAndValidate{{entity.Name}}SaveBodyAsync(saveBodyDTO);{{ServiceBlobSaveGenerator.GetDryRunFileCheck(entity)}}
         }
 
         /// <summary>

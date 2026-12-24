@@ -14,9 +14,9 @@ internal static class GeneratorTestHarness
 {
     private static readonly IReadOnlyList<MetadataReference> References = TestMetadataReferences.All;
 
-    public static GeneratorDriver Run<TGenerator>(string source, NullableContextOptions nullable = NullableContextOptions.Disable, string? spiderlyConfigJson = null, string? projectDir = null)
+    public static GeneratorDriver Run<TGenerator>(string source, NullableContextOptions nullable = NullableContextOptions.Disable, string? spiderlyConfigJson = null, string? projectDir = null, IReadOnlyList<MetadataReference>? references = null)
         where TGenerator : IIncrementalGenerator, new()
-        => Run(typeof(TGenerator), source, nullable, spiderlyConfigJson, projectDir);
+        => Run(typeof(TGenerator), source, nullable, spiderlyConfigJson, projectDir, references);
 
     /// <summary>
     /// Type-keyed overload for <c>[Theory]</c> cases, which can't carry a generic type argument.
@@ -31,19 +31,22 @@ internal static class GeneratorTestHarness
     /// <c>build_property.projectdir</c>. An Angular generator writes its <c>.generated.ts</c> file under the
     /// <c>Frontend</c> folder beside the <c>Backend</c> folder above it. A test that reads that file passes
     /// one. Omit it for a generator that emits only C#.</param>
-    public static GeneratorDriver Run(Type generatorType, string source, NullableContextOptions nullable = NullableContextOptions.Disable, string? spiderlyConfigJson = null, string? projectDir = null)
+    /// <param name="references">The compilation's metadata references. Omit it for this test assembly's full
+    /// closure (<see cref="TestMetadataReferences.All"/>). <see cref="TestMetadataReferences.CoreLibOnly"/> says
+    /// when a test may pass less.</param>
+    public static GeneratorDriver Run(Type generatorType, string source, NullableContextOptions nullable = NullableContextOptions.Disable, string? spiderlyConfigJson = null, string? projectDir = null, IReadOnlyList<MetadataReference>? references = null)
     {
         IIncrementalGenerator generator = (IIncrementalGenerator)Activator.CreateInstance(generatorType)!;
 
         CSharpCompilation compilation = CSharpCompilation.Create(
             assemblyName: "Spiderly.SourceGenerators.Tests.Fixture",
             syntaxTrees: [CSharpSyntaxTree.ParseText(source)],
-            references: References,
+            references: references ?? References,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContextOptions(nullable));
 
         ImmutableArray<AdditionalText> additionalTexts = spiderlyConfigJson is null
             ? ImmutableArray<AdditionalText>.Empty
-            // Extensions.GetSpiderlyConfig matches on a path ENDING in ".spiderly/config.json"
+            // GeneratorInputExtensions.GetSpiderlyConfig matches on a path ENDING in ".spiderly/config.json"
             // (separator-normalized), so this must keep that suffix to be picked up.
             : [new InMemoryAdditionalText(".spiderly/config.json", spiderlyConfigJson)];
 
