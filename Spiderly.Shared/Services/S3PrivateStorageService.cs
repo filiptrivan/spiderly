@@ -11,31 +11,14 @@ namespace Spiderly.Shared.Services
     {
         private readonly IAmazonS3 _s3Client;
         private readonly string _bucketName;
-        private readonly BlobKeyOptions _blobKeyOptions;
 
         /// <summary>How long a URL from <see cref="SignUploadUrlAsync"/> accepts its PUT.</summary>
         public static readonly TimeSpan UploadUrlLifetime = TimeSpan.FromMinutes(15);
 
-        public S3PrivateStorageService(IAmazonS3 s3Client, IOptions<S3Options> s3Options, IOptions<BlobKeyOptions>? blobKeyOptions = null)
+        public S3PrivateStorageService(IAmazonS3 s3Client, IOptions<S3Options> s3Options)
         {
-            _blobKeyOptions = blobKeyOptions?.Value ?? BlobKeyOptions.Default;
             _s3Client = s3Client ?? throw new ArgumentNullException(nameof(s3Client));
             _bucketName = s3Options.Value.S3BucketName ?? throw new ArgumentNullException(nameof(S3Options.S3BucketName));
-        }
-
-        /// <returns>Newly generated file name (S3 key)</returns>
-        public async Task<string> UploadFileAsync(
-            string fileName,
-            string keyPrefix,
-            string objectId,
-            Stream content,
-            string? descriptiveName = null,
-            string? newFileName = null
-        )
-        {
-            newFileName ??= BlobKeyConventions.BuildKey(fileName, keyPrefix, objectId, descriptiveName, _blobKeyOptions);
-
-            return await PutAsync(newFileName, content);
         }
 
         /// <inheritdoc/>
@@ -82,8 +65,7 @@ namespace Spiderly.Shared.Services
         /// <para>
         /// The signed type is only the type the browser declares. So the caller checks it against
         /// its allowed types before it signs. After the PUT, the caller reads the bytes back and
-        /// checks them (<see cref="Helper.ValidateFileSignature"/>), before it moves the key
-        /// (<see cref="MoveBlobToEntityPathAsync"/>).
+        /// checks them (<see cref="Helper.ValidateFileSignature"/>) before a row holds the key.
         /// </para>
         /// <para>
         /// R2's page says that R2 enforces a signed Content-Type. It says nothing of
@@ -113,14 +95,6 @@ namespace Spiderly.Shared.Services
             return await _s3Client.GetPreSignedURLAsync(request);
         }
 
-        public async Task DeleteNonActiveBlobs(
-            string? activeKey,
-            string keyPrefix,
-            string objectId)
-        {
-            await _s3Client.DeleteEntityBlobsExceptAsync(_bucketName, keyPrefix, objectId, key => key == activeKey);
-        }
-
         public async Task<string?> GetFileDataAsync(string key)
         {
             if (string.IsNullOrEmpty(key))
@@ -140,38 +114,6 @@ namespace Spiderly.Shared.Services
             string base64 = Convert.ToBase64String(byteArray);
 
             return $"filename={key};base64,{base64}";
-        }
-
-        public Task DeleteNonActiveEditorImages(
-            List<string> activeImageUrls,
-            string keyPrefix,
-            string objectId)
-        {
-            throw new NotImplementedException();
-        }
-
-        public async Task<string> MoveBlobToEntityPathAsync(
-            string currentKey,
-            string keyPrefix,
-            string objectId,
-            Func<Task<string>>? resolveDescriptiveName = null)
-        {
-            string? newKey = await BlobKeyConventions.TryBuildPromotedKeyAsync(currentKey, keyPrefix, objectId, resolveDescriptiveName, _blobKeyOptions);
-
-            if (newKey == null)
-                return currentKey;
-
-            await _s3Client.CopyObjectAsync(new CopyObjectRequest
-            {
-                SourceBucket = _bucketName,
-                SourceKey = currentKey,
-                DestinationBucket = _bucketName,
-                DestinationKey = newKey,
-            });
-
-            await _s3Client.DeleteObjectAsync(_bucketName, currentKey);
-
-            return newKey;
         }
     }
 }

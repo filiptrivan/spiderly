@@ -340,10 +340,10 @@ namespace Spiderly.SourceGenerators.Shared
             isEnabledByDefault: true);
 
         /// <summary>
-        /// A blob key prefix is the listing scope for save-time cleanup and staging promotion, so
-        /// two properties sharing an effective prefix (or nesting one under another) would list and
-        /// delete each other's objects. Also covers prefixes that break the mechanism outright
-        /// (whitespace, non-ASCII, a reserved <c>_tmp</c> segment, empty path segments).
+        /// A blob key prefix names where a column's files live, so two properties sharing an
+        /// effective prefix (or nesting one under another) would mix their files under one path. Also
+        /// covers prefixes that break the mechanism outright (whitespace, non-ASCII, a reserved
+        /// <c>_tmp</c> segment, whose addresses a save refuses, empty path segments).
         /// <para>
         /// Deliberately SEPARATE from <see cref="UnconventionalBlobKeyPrefix"/>: this one is about
         /// losing files, that one is about house style. Sharing an id would mean a consumer

@@ -1,4 +1,4 @@
-using Spiderly.SourceGenerators.Enums;
+using Microsoft.CodeAnalysis;
 using Spiderly.SourceGenerators.Models;
 using Spiderly.SourceGenerators.Shared;
 using System.Collections.Generic;
@@ -7,183 +7,143 @@ using System.Linq;
 namespace Spiderly.SourceGenerators.Net
 {
     /// <summary>
-    /// Writes the upload members of an entity's generated service: a BLOB property's upload, its hooks
-    /// and checks, and an editor property's image upload.
+    /// Writes the upload members of an entity's generated service: a blob column's upload and its hooks, and an editor
+    /// column's image upload. Each upload hands the posted bytes to the media store (<c>IMediaStore.PutAsync</c>), which
+    /// puts the file at its final address, and answers the address and the picture's size (<c>UploadedFileDTO</c>).
+    /// The file's name is never read: the address comes from the bytes and the caller's <c>name</c>.
     /// </summary>
     internal static class ServiceUploadGenerator
     {
-        internal static List<string> GetUploadBlobMethods(SpiderlyClass entity, List<SpiderlyClass> allEntities)
+        internal const string MediaStoreField = "_mediaStore";
+
+        internal const string MediaStoreType = "global::Spiderly.Shared.Interfaces.IMediaStore";
+
+        internal static List<string> GetUploadBlobMethods(SpiderlyClass entity, NullableContextOptions nullableContext)
         {
             List<string> result = new();
 
-            string entityIdType = entity.GetIdType(allEntities);
-
-            List<SpiderlyProperty> blobProperies = Helpers.GetBlobProperties(entity.Properties);
-
-            foreach (SpiderlyProperty property in blobProperies)
+            foreach (SpiderlyProperty property in Helpers.GetBlobProperties(entity.Properties))
             {
+                string uploadMethod = GetUploadMethod(
+                    entity,
+                    property,
+                    nullableContext,
+                    methodName: $"Upload{property.Name}For{entity.Name}",
+                    authorizeMethod: Helpers.GetAuthorizeUploadMethodName($"{property.Name}For{entity.Name}"),
+                    keyPrefix: BlobKeyPrefixExpression.ForBlob(entity, property),
+                    storageType: ServicesGenerator.GetFileManagerServiceType(property),
+                    beforeAuthorize: $"await OnBefore{property.Name}BlobFor{entity.Name}UploadIsAuthorized(file);",
+                    columnCheck: $"(stored, mediaType, _) => Helper.IsOptimizableImage(mediaType) ? ValidateImageFor{property.Name}Of{entity.Name}(stored) : Task.CompletedTask");
+
                 result.Add($$"""
-        /// <summary>
-        /// Uploads a blob/file for the {{property.Name}} property of {{entity.Name}}.
-        /// Automatically optimizes images before upload. The entity ID is extracted from the filename.
-        /// </summary>
-        /// <param name="file">The file to upload</param>
-        /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
-        /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageFor{{property.Name}}Of{{entity.Name}}</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
-        /// <returns>The filename in storage, or an empty string for a dry run</returns>
-        public virtual async Task<string> Upload{{property.Name}}For{{entity.Name}}(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
-        {
-            {{entityIdType}} id = Helper.GetObjectIdFromFileName<{{entityIdType}}>(file.FileName);
-
-            await OnBefore{{property.Name}}BlobFor{{entity.Name}}UploadIsAuthorized(file, id);
-
-            if (id > 0 && authorizeUpdate)
-            {
-                {{ServicesGenerator.GetAuthorizeEntityMethodCall($"{property.Name}For{entity.Name}", CrudCodes.Update, "id")}}
-            }
-            else if (authorizeInsert)
-            {
-                {{ServicesGenerator.GetAuthorizeEntityMethodCall($"{property.Name}For{entity.Name}", CrudCodes.Insert, "")}}
-            }
-{{GetUploadedFileValidation(property, entity)}}
-            string fileName;
-
-            using (Stream stream = file.OpenReadStream())
-            {
-                if (dryRun)
-                {
-                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (Helper.IsOptimizableImage(file.ContentType))
-                        await ValidateImageFor{{property.Name}}Of{{entity.Name}}(stream, file, id);
-
-                    return string.Empty;
-                }
-
-                byte[] byteArray = await OnBefore{{property.Name}}BlobFor{{entity.Name}}IsUploaded(stream, file, id);
-
-                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}(id) : string.Empty;
-
-                // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
-                // storage key's extension + Content-Type are derived from this name.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
-
-                using (Stream updatedStream = new MemoryStream(byteArray))
-                {
-                    fileName = await {{ServicesGenerator.GetFileManagerServiceField(property)}}.UploadFileAsync(uploadFileName, {{BlobKeyPrefixExpression.ForBlob(entity, property)}}, id.ToString(), updatedStream, descriptiveName);
-                }
-            }
-
-            return fileName;
-        }
+{{uploadMethod}}
 
         /// <summary>
-        /// Optional descriptive name for blobs uploaded to the {{property.Name}} property. When it returns a
-        /// non-empty value, the value is slugified and becomes the human/SEO-readable part of the storage
-        /// key (<c>{prefix}/{id}/{slug}-{suffix}.{ext}</c>); the default (empty) keeps the GUID-only key.
-        /// Called with the owning entity's id on direct upload (id &gt; 0) and lazily at staged-blob
-        /// promotion — typically overridden to return the entity's (or its parent's) slug or display name.
-        /// </summary>
-        /// <example>
-        /// <code>
-        /// public override async Task&lt;string&gt; GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}({{entityIdType}} id) =>
-        ///     await _context.DbSet&lt;{{entity.Name}}&gt;().Where(x => x.Id == id).Select(x => x.Name).SingleAsync();
-        /// </code>
-        /// </example>
-        public virtual Task<string> GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}({{entityIdType}} id) => Task.FromResult(string.Empty);
-
-        /// <summary>
-        /// Lifecycle hook called before blob upload is authorized. It sees only the file: a refusal of the
-        /// {{entity.Name}} it belongs to goes in Validate{{entity.Name}}Async, which the save runs.
+        /// Lifecycle hook called before the upload of a {{property.Name}} file is authorized. It sees only the file: a
+        /// refusal of the {{entity.Name}} it belongs to goes in Validate{{entity.Name}}Async, which the save runs.
         /// </summary>
         /// <param name="file">The file being uploaded</param>
-        /// <param name="id">The entity ID</param>
-        public virtual Task OnBefore{{property.Name}}BlobFor{{entity.Name}}UploadIsAuthorized (IFormFile file, {{entityIdType}} id) => Task.CompletedTask;
+        /// <example>
+        /// <code>
+        /// public override Task OnBefore{{property.Name}}BlobFor{{entity.Name}}UploadIsAuthorized(IFormFile file) =&gt;
+        ///     file.Length == 0 ? throw new BusinessException("The file is empty.") : Task.CompletedTask;
+        /// </code>
+        /// </example>
+        public virtual Task OnBefore{{property.Name}}BlobFor{{entity.Name}}UploadIsAuthorized(IFormFile file) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before blob is uploaded to storage.
-        /// Default implementation validates and optimizes images. Override to customize file processing.
+        /// The {{property.Name}} column's own check of a raster picture, after the app's Upload rule, in an upload and its
+        /// dry run. A <c>BusinessException</c> refuses the picture with a 422 at <c>/file</c>. Override it for a check of
+        /// this column only, such as an aspect ratio.
         /// </summary>
-        /// <param name="stream">The file stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        /// <returns>Processed file bytes</returns>
-        public virtual async Task<byte[]> OnBefore{{property.Name}}BlobFor{{entity.Name}}IsUploaded (Stream stream, IFormFile file, {{entityIdType}} id)
-        {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
-            {
-                await ValidateImageFor{{property.Name}}Of{{entity.Name}}(stream, file, id);
-                stream.Position = 0;
-                return await OptimizeImageFor{{property.Name}}Of{{entity.Name}}(stream, file, id);
-            }
-            else
-            {
-                return await Helper.ReadAllBytesAsync(stream);
-            }
-        }
-
-        /// <summary>
-        /// Validates image dimensions and other constraints for the {{property.Name}} property.
-        /// Override to customize validation logic (e.g., different dimension requirements, aspect ratio checks).
-        /// </summary>
-        /// <param name="stream">The image stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        {{GetValidateImageMember(property, entity.Name, entityIdType)}}
-
-        /// <summary>
-        /// Optimizes the image for the {{property.Name}} property.
-        /// Override to customize optimization (e.g., different quality, resizing, format conversion).
-        /// </summary>
-        /// <param name="stream">The image stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        /// <returns>Optimized image bytes</returns>
-        public virtual async Task<byte[]> OptimizeImageFor{{property.Name}}Of{{entity.Name}}(Stream stream, IFormFile file, {{entityIdType}} id)
-        {
-            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
-        }
-"""
-);
+        /// <param name="bytes">The picture's bytes as the media store stores them.</param>
+        /// <example>
+        /// <code>
+        /// public override Task ValidateImageFor{{property.Name}}Of{{entity.Name}}(byte[] bytes) =&gt;
+        ///     ImageReader.Identify(bytes).Size.Width &lt; 600 ? throw new BusinessException("The picture is too narrow.") : Task.CompletedTask;
+        /// </code>
+        /// </example>
+        {{GetValidateImageMember(property, entity.Name)}}
+""");
             }
 
             return result;
         }
 
         /// <summary>
-        /// The image-validation hook. Its body exists only when the property declares dimensions, so emitting
-        /// <c>async Task</c> unconditionally left an <c>async</c> method with no <c>await</c> — a CS1998 in
-        /// generated code, which a consumer cannot suppress. Expression-bodied when there is nothing to
-        /// validate; still overridable as <c>async</c> either way, since the override's signature is
-        /// <c>Task</c>.
+        /// One generated upload: the hook, the authorization, the file attributes' check, then the media store's Put (or
+        /// its dry run) for the column.
         /// </summary>
-        private static string GetValidateImageMember(SpiderlyProperty property, string entityName, string entityIdType)
+        private static string GetUploadMethod(
+            SpiderlyClass entity,
+            SpiderlyProperty property,
+            NullableContextOptions nullableContext,
+            string methodName,
+            string authorizeMethod,
+            string keyPrefix,
+            string storageType,
+            string? beforeAuthorize,
+            string columnCheck)
         {
-            string dimensionsValidation = GetImageDimensionsValidation(property);
-
-            if (string.IsNullOrWhiteSpace(dimensionsValidation))
-            {
-                return $"public virtual Task ValidateImageFor{property.Name}Of{entityName}(Stream stream, IFormFile file, {entityIdType} id) => Task.CompletedTask;";
-            }
+            string acceptedTypes = GetAcceptedMimeTypesArray(property, entity);
+            string beforeAuthorizeLine = beforeAuthorize == null ? "" : $"\n            {beforeAuthorize}\n";
 
             return $$"""
-public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stream stream, IFormFile file, {{entityIdType}} id)
-        {
-{{dimensionsValidation}}
+        /// <summary>
+        /// Uploads a file for the {{property.Name}} column of {{entity.Name}}. The media store passes it through the app's
+        /// Upload rule and puts it at its final address, <c>{prefix}/{slug(name)}-{hash}.{ext}</c>. A save then writes
+        /// the answer's address in the column. The file's name is never read.
+        /// </summary>
+        /// <param name="file">The posted file.</param>
+        /// <param name="name">Text for a readable address, such as the row's display name; null for the hash alone.</param>
+        /// <param name="authorize">Whether the caller needs the Insert or the Update permission of {{entity.Name}}.</param>
+        /// <param name="dryRun">When true, the upload runs every check and answers the address it would get, and puts no file.</param>
+        /// <returns>The address, and the picture's width and height (null for a file that is no raster picture).</returns>
+        public virtual async Task<UploadedFileDTO> {{methodName}}(IFormFile file, string{{nullableContext.NullableSuffix()}} name, bool authorize, bool dryRun = false)
+        {{{beforeAuthorizeLine}}
+            if (authorize)
+                await _deps.AuthorizationService.{{authorizeMethod}}();
+
+            {{GetUploadedFileValidation(property, entity)}}
+
+            byte[] bytes;
+            using (Stream stream = file.OpenReadStream())
+            {
+                bytes = await Helper.ReadAllBytesAsync(stream);
+            }
+
+            global::Spiderly.Shared.Media.MediaColumn column = new({{keyPrefix}}, typeof({{storageType}}), {{acceptedTypes}}, {{columnCheck}});
+            global::Spiderly.Shared.Media.StoredMedia media = dryRun
+                ? await {{MediaStoreField}}.DryRunPutAsync(bytes, column, name)
+                : await {{MediaStoreField}}.PutAsync(bytes, column, name);
+
+            return new UploadedFileDTO { Url = media.Address, Width = media.Width, Height = media.Height };
         }
 """;
         }
 
-        private static string GetImageDimensionsValidation(SpiderlyProperty property)
+        /// <summary>
+        /// The image check hook. Its body exists only when the property declares dimensions, so emitting
+        /// <c>async Task</c> unconditionally left an <c>async</c> method with no <c>await</c>: a CS1998 in
+        /// generated code, which a consumer cannot suppress. Expression-bodied when there is nothing to
+        /// check; still overridable as <c>async</c> either way, since the override's signature is <c>Task</c>.
+        /// </summary>
+        private static string GetValidateImageMember(SpiderlyProperty property, string entityName)
         {
             int imageWidth = property.GetImageWidth();
             int imageHeight = property.GetImageHeight();
 
             if (imageWidth == 0 && imageHeight == 0)
-                return "";
+                return $"public virtual Task ValidateImageFor{property.Name}Of{entityName}(byte[] bytes) => Task.CompletedTask;";
 
-            return $"""
-            await Helper.ValidateUploadedImageDimensions(stream, width: {imageWidth}, height: {imageHeight}, _deps.Localizer);
+            return $$"""
+public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(byte[] bytes)
+        {
+            using (MemoryStream stream = new MemoryStream(bytes, writable: false))
+            {
+                await Helper.ValidateUploadedImageDimensions(stream, width: {{imageWidth}}, height: {{imageHeight}}, _deps.Localizer);
+            }
+        }
 """;
         }
 
@@ -203,8 +163,13 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
             if (maxFileSize == 0)
                 maxFileSize = 20_000_000; // 20 MB default when [MaxFileSize] not specified
 
-            List<string>? attributeValues = property.GetAcceptedFileTypes();
-            List<string>? mimeTypes = attributeValues?
+            return $"await Helper.ValidateUploadedFile(file, {maxFileSize}, {GetAcceptedMimeTypesArray(property, entity)}, _deps.Localizer);";
+        }
+
+        /// <summary>The C# array of the property's accepted MIME types: the <c>[AcceptedFileTypes]</c> values that hold a '/'.</summary>
+        private static string GetAcceptedMimeTypesArray(SpiderlyProperty property, SpiderlyClass entity)
+        {
+            List<string>? mimeTypes = property.GetAcceptedFileTypes()?
                 .Where(v => v.Contains('/'))
                 .ToList();
 
@@ -216,86 +181,23 @@ public virtual async Task ValidateImageFor{{property.Name}}Of{{entityName}}(Stre
                     entity.Name, property.Name);
             }
 
-            string joined = string.Join(", ", mimeTypes.Select(t => $"\"{t}\""));
-
-            return $$"""
-
-            await Helper.ValidateUploadedFile(file, {{maxFileSize}}, new[] { {{joined}} }, _deps.Localizer);
-""";
+            return $"new[] {{ {string.Join(", ", mimeTypes.Select(t => $"\"{t}\""))} }}";
         }
 
-        internal static List<string> GetUploadEditorImageMethods(SpiderlyClass entity, List<SpiderlyClass> allEntities)
+        internal static List<string> GetUploadEditorImageMethods(SpiderlyClass entity, NullableContextOptions nullableContext)
         {
-            List<string> result = new();
-
-            string entityIdType = entity.GetIdType(allEntities);
-
-            List<SpiderlyProperty> editorProperties = Helpers.GetEditorImageProperties(entity.Properties);
-
-            foreach (SpiderlyProperty property in editorProperties)
-            {
-                result.Add($$"""
-        /// <summary>
-        /// Uploads an image of the {{property.Name}} editor of {{entity.Name}}, optimized, and answers its URL and size.
-        /// </summary>
-        /// <param name="dryRun">When true, the upload authorizes, checks the file and measures the image, then stops: it stores no file and answers an empty URL</param>
-        public virtual async Task<EditorImageUploadResultDTO> Upload{{property.Name}}ImageFor{{entity.Name}}(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
-        {
-            {{entityIdType}} id = Helper.GetObjectIdFromFileName<{{entityIdType}}>(file.FileName);
-
-            if (id > 0 && authorizeUpdate)
-            {
-                {{ServicesGenerator.GetAuthorizeEntityMethodCall($"{property.Name}ImageFor{entity.Name}", CrudCodes.Update, "id")}}
-            }
-            else if (authorizeInsert)
-            {
-                {{ServicesGenerator.GetAuthorizeEntityMethodCall($"{property.Name}ImageFor{entity.Name}", CrudCodes.Insert, "")}}
-            }
-{{GetUploadedFileValidation(property, entity)}}
-            string imageUrl = string.Empty;
-            int imageWidth;
-            int imageHeight;
-
-            using (Stream stream = file.OpenReadStream())
-            {
-                byte[] byteArray;
-
-                if (Helper.IsOptimizableImage(file.ContentType))
-                {
-                    (byteArray, imageWidth, imageHeight) = await Helper.OptimizeUploadedImageWithDimensions(stream, _deps.Localizer);
-                }
-                else
-                {
-                    // SVG: no image decode — upload as-is; intrinsic size best-effort (0,0 when unknown)
-                    (imageWidth, imageHeight) = Helper.GetSvgDimensions(stream);
-                    byteArray = await Helper.ReadAllBytesAsync(stream);
-                }
-
-                if (!dryRun)
-                {
-                    string descriptiveName = id > 0 ? await GetBlobDescriptiveNameFor{{property.Name}}Of{{entity.Name}}(id) : string.Empty;
-
-                    // Rasters were just transcoded to WebP — the key's extension + Content-Type follow the bytes.
-                    string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
-
-                    using (Stream updatedStream = new MemoryStream(byteArray))
-                    {
-                        imageUrl = await _s3PublicStorageService.UploadFileAsync(uploadFileName, {{BlobKeyPrefixExpression.ForEditorImage(entity, property)}}, id.ToString(), updatedStream, descriptiveName);
-                    }
-                }
-            }
-
-            return new EditorImageUploadResultDTO
-            {
-                Url = imageUrl,
-                Width = imageWidth,
-                Height = imageHeight,
-            };
-        }
-""");
-            }
-
-            return result;
+            return Helpers.GetEditorImageProperties(entity.Properties)
+                .Select(property => GetUploadMethod(
+                    entity,
+                    property,
+                    nullableContext,
+                    methodName: $"Upload{property.Name}ImageFor{entity.Name}",
+                    authorizeMethod: Helpers.GetAuthorizeUploadMethodName($"{property.Name}ImageFor{entity.Name}"),
+                    keyPrefix: BlobKeyPrefixExpression.ForEditorImage(entity, property),
+                    storageType: ServicesGenerator.GetFileManagerServiceType(property),
+                    beforeAuthorize: null,
+                    columnCheck: "null"))
+                .ToList();
         }
     }
 }
