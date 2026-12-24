@@ -37,6 +37,8 @@ namespace TestApp.Business.Services
     {
         protected readonly EntityServiceDependencies _deps;
         private readonly S3PublicStorageService _s3PublicStorageService;
+        /// <summary>The save's file step, resolved when a save or a delete uses it.</summary>
+        private global::Spiderly.Shared.Media.SaveFileStep _saveFileStep => _deps.ServiceProvider.GetRequiredService<global::Spiderly.Shared.Media.SaveFileStep>();
 
 
         public BannerServiceGenerated(EntityServiceDependencies deps) : base(deps.Context, deps.Localizer)
@@ -283,6 +285,11 @@ namespace TestApp.Business.Services
                 await AuthorizeBannerSaveAsync(saveBodyDTO.BannerDTO, authorizeUpdate, authorizeInsert);
 
             await NormalizeAndValidateBannerSaveBodyAsync(saveBodyDTO);
+            if (saveBodyDTO.BannerDTO != null)
+            {
+                BannerDTO dto = saveBodyDTO.BannerDTO;
+                await CheckBannerFileAddressesAsync(dto, dto.Id > 0 ? await _deps.Context.DbSet<Banner>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == dto.Id) : null);
+            }
         }
 
         /// <summary>
@@ -489,15 +496,21 @@ namespace TestApp.Business.Services
 
                 await AuthorizeBannerSaveAsync(dto, authorizeUpdate, authorizeInsert);
 
+                string currentSnapshottedUrl = null;
+                string currentLogoUrl = null;
                 if (dto.Id > 0)
                 {
                     poco = await GetInstanceAsync<Banner, long>(dto.Id, dto.Version);
+                    currentSnapshottedUrl = poco.SnapshottedUrl;
+                    currentLogoUrl = poco.LogoUrl;
+                    await CheckBannerFileAddressesAsync(dto, poco);
                     await OnBeforeBannerUpdate(poco, dto);
                     dto.Adapt(poco, Mapper.BannerDTOToEntityConfig());
                     dbSet.Update(poco);
                 }
                 else
                 {
+                    await CheckBannerFileAddressesAsync(dto, null);
                     poco = dto.Adapt<Banner>(Mapper.BannerDTOToEntityConfig());
                     await OnBeforeBannerInsert(poco, dto);
                     await dbSet.AddAsync(poco);
@@ -530,12 +543,30 @@ namespace TestApp.Business.Services
                 }
                 if (anyBlobMoved) await _deps.Context.SaveChangesAsync();
 
-                await _s3PublicStorageService.DeleteNonActiveBlobs(dto.LogoUrl, nameof(Banner) + "/" + nameof(Banner.LogoUrl), poco.Id.ToString());
+                await _saveFileStep.WrittenAsync(currentSnapshottedUrl, poco.SnapshottedUrl);
+                await _saveFileStep.WrittenAsync(currentLogoUrl, poco.LogoUrl);
+                _saveFileStep.Replaced(_s3PublicStorageService, currentLogoUrl, poco.LogoUrl);
 
 
             });
 
             return poco;
+        }
+
+        /// <summary>
+        /// The check of the save's file step for each blob column of a Banner whose address changes: it must be
+        /// on its storage's host, and an address with no Upload record must answer a HEAD. A save and its dry run
+        /// call it. A refusal throws a SpiderlyValidationException (a 422).
+        /// </summary>
+        /// <param name="dto">The BannerDTO the save writes.</param>
+        /// <param name="current">The stored row, or null for a new row.</param>
+        protected async Task CheckBannerFileAddressesAsync(BannerDTO dto, Banner current)
+        {
+            FieldErrors fieldErrors = new FieldErrors();
+            string dtoPointer = JsonPointer.Child("", nameof(BannerSaveBodyDTO.BannerDTO));
+            await _saveFileStep.CheckAsync(_s3PublicStorageService, nameof(Banner) + "/" + nameof(Banner.SnapshottedUrl), current?.SnapshottedUrl, dto.SnapshottedUrl, JsonPointer.Child(dtoPointer, nameof(BannerDTO.SnapshottedUrl)), fieldErrors);
+            await _saveFileStep.CheckAsync(_s3PublicStorageService, nameof(Banner) + "/" + nameof(Banner.LogoUrl), current?.LogoUrl, dto.LogoUrl, JsonPointer.Child(dtoPointer, nameof(BannerDTO.LogoUrl)), fieldErrors);
+            fieldErrors.ThrowIfAny();
         }
 
         private async Task AuthorizeBannerSaveAsync(BannerDTO dto, bool authorizeUpdate, bool authorizeInsert)
@@ -869,6 +900,12 @@ namespace TestApp.Business.Services
 
                 List<long> listForDelete_1 = id.StructToList();
 
+                // The files of the deleted rows go after the commit, unless a row holds them.
+                foreach (var files in await _deps.Context.DbSet<Banner>().AsNoTracking().Where(x => listForDelete_1.Contains(x.Id)).Select(x => new { x.LogoUrl }).ToListAsync())
+                {
+                    _saveFileStep.RowDeleted(_s3PublicStorageService, files.LogoUrl);
+                }
+
 
 
                 await DeleteEntityAsync<Banner, long>(id);
@@ -920,6 +957,12 @@ namespace TestApp.Business.Services
                 // flush them and WithTransactionAsync's clean-tracker guard would throw.
                 if (_deps.Context.ChangeTracker.HasChanges())
                     await _deps.Context.SaveChangesAsync();
+
+                // The files of the deleted rows go after the commit, unless a row holds them.
+                foreach (var files in await _deps.Context.DbSet<Banner>().AsNoTracking().Where(x => listForDelete_1.Contains(x.Id)).Select(x => new { x.LogoUrl }).ToListAsync())
+                {
+                    _saveFileStep.RowDeleted(_s3PublicStorageService, files.LogoUrl);
+                }
 
 
 

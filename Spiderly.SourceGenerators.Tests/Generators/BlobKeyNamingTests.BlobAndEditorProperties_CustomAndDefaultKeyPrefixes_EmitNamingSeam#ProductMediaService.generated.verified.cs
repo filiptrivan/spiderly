@@ -37,6 +37,8 @@ namespace TestApp.Business.Services
     {
         protected readonly EntityServiceDependencies _deps;
         private readonly S3PublicStorageService _s3PublicStorageService;
+        /// <summary>The save's file step, resolved when a save or a delete uses it.</summary>
+        private global::Spiderly.Shared.Media.SaveFileStep _saveFileStep => _deps.ServiceProvider.GetRequiredService<global::Spiderly.Shared.Media.SaveFileStep>();
 
 
         public ProductMediaServiceGenerated(EntityServiceDependencies deps) : base(deps.Context, deps.Localizer)
@@ -295,6 +297,11 @@ namespace TestApp.Business.Services
                 await AuthorizeProductMediaSaveAsync(saveBodyDTO.ProductMediaDTO, authorizeUpdate, authorizeInsert);
 
             await NormalizeAndValidateProductMediaSaveBodyAsync(saveBodyDTO);
+            if (saveBodyDTO.ProductMediaDTO != null)
+            {
+                ProductMediaDTO dto = saveBodyDTO.ProductMediaDTO;
+                await CheckProductMediaFileAddressesAsync(dto, dto.Id > 0 ? await _deps.Context.DbSet<ProductMedia>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == dto.Id) : null);
+            }
         }
 
         /// <summary>
@@ -505,15 +512,23 @@ namespace TestApp.Business.Services
 
                 await AuthorizeProductMediaSaveAsync(dto, authorizeUpdate, authorizeInsert);
 
+                string currentUrl = null;
+                string currentThumbnailUrl = null;
+                string currentHtmlDescription = null;
                 if (dto.Id > 0)
                 {
                     poco = await GetInstanceAsync<ProductMedia, long>(dto.Id, dto.Version);
+                    currentUrl = poco.Url;
+                    currentThumbnailUrl = poco.ThumbnailUrl;
+                    currentHtmlDescription = poco.HtmlDescription;
+                    await CheckProductMediaFileAddressesAsync(dto, poco);
                     await OnBeforeProductMediaUpdate(poco, dto);
                     dto.Adapt(poco, Mapper.ProductMediaDTOToEntityConfig());
                     dbSet.Update(poco);
                 }
                 else
                 {
+                    await CheckProductMediaFileAddressesAsync(dto, null);
                     poco = dto.Adapt<ProductMedia>(Mapper.ProductMediaDTOToEntityConfig());
                     await OnBeforeProductMediaInsert(poco, dto);
                     await dbSet.AddAsync(poco);
@@ -544,27 +559,33 @@ namespace TestApp.Business.Services
                         anyBlobMoved = true;
                     }
                 }
-                if (!string.IsNullOrEmpty(poco.HtmlDescription))
-                {
-                    string movedHtmlDescription = await _s3PublicStorageService.MoveBlobToEntityPathAsync(poco.HtmlDescription, nameof(ProductMedia) + "/" + nameof(ProductMedia.HtmlDescription), poco.Id.ToString(), () => GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(poco.Id));
-                    if (movedHtmlDescription != poco.HtmlDescription)
-                    {
-                        poco.HtmlDescription = movedHtmlDescription;
-                        dto.HtmlDescription = movedHtmlDescription;
-                        anyBlobMoved = true;
-                    }
-                }
                 if (anyBlobMoved) await _deps.Context.SaveChangesAsync();
 
-                await _s3PublicStorageService.DeleteNonActiveBlobs(dto.Url, "products", poco.Id.ToString());
-                await _s3PublicStorageService.DeleteNonActiveBlobs(dto.ThumbnailUrl, nameof(ProductMedia) + "/" + nameof(ProductMedia.ThumbnailUrl), poco.Id.ToString());
-                await _s3PublicStorageService.DeleteNonActiveBlobs(dto.HtmlDescription, nameof(ProductMedia) + "/" + nameof(ProductMedia.HtmlDescription), poco.Id.ToString());
+                await _saveFileStep.WrittenAsync(currentUrl, poco.Url);
+                _saveFileStep.Replaced(_s3PublicStorageService, currentUrl, poco.Url);
+                await _saveFileStep.WrittenAsync(currentThumbnailUrl, poco.ThumbnailUrl);
+                _saveFileStep.Replaced(_s3PublicStorageService, currentThumbnailUrl, poco.ThumbnailUrl);
 
-                List<string> activeHtmlDescriptionImageUrls = Helper.ExtractImageUrlsFromHtml(dto.HtmlDescription);
-                await _s3PublicStorageService.DeleteNonActiveEditorImages(activeHtmlDescriptionImageUrls, "products-description", poco.Id.ToString());
+                await _saveFileStep.EditorWrittenAsync(_s3PublicStorageService, currentHtmlDescription, poco.HtmlDescription);
             });
 
             return poco;
+        }
+
+        /// <summary>
+        /// The check of the save's file step for each blob column of a ProductMedia whose address changes: it must be
+        /// on its storage's host, and an address with no Upload record must answer a HEAD. A save and its dry run
+        /// call it. A refusal throws a SpiderlyValidationException (a 422).
+        /// </summary>
+        /// <param name="dto">The ProductMediaDTO the save writes.</param>
+        /// <param name="current">The stored row, or null for a new row.</param>
+        protected async Task CheckProductMediaFileAddressesAsync(ProductMediaDTO dto, ProductMedia current)
+        {
+            FieldErrors fieldErrors = new FieldErrors();
+            string dtoPointer = JsonPointer.Child("", nameof(ProductMediaSaveBodyDTO.ProductMediaDTO));
+            await _saveFileStep.CheckAsync(_s3PublicStorageService, "products", current?.Url, dto.Url, JsonPointer.Child(dtoPointer, nameof(ProductMediaDTO.Url)), fieldErrors);
+            await _saveFileStep.CheckAsync(_s3PublicStorageService, nameof(ProductMedia) + "/" + nameof(ProductMedia.ThumbnailUrl), current?.ThumbnailUrl, dto.ThumbnailUrl, JsonPointer.Child(dtoPointer, nameof(ProductMediaDTO.ThumbnailUrl)), fieldErrors);
+            fieldErrors.ThrowIfAny();
         }
 
         private async Task AuthorizeProductMediaSaveAsync(ProductMediaDTO dto, bool authorizeUpdate, bool authorizeInsert)
@@ -1077,6 +1098,13 @@ namespace TestApp.Business.Services
 
                 List<long> listForDelete_1 = id.StructToList();
 
+                // The files of the deleted rows go after the commit, unless a row holds them.
+                foreach (var files in await _deps.Context.DbSet<ProductMedia>().AsNoTracking().Where(x => listForDelete_1.Contains(x.Id)).Select(x => new { x.Url, x.ThumbnailUrl }).ToListAsync())
+                {
+                    _saveFileStep.RowDeleted(_s3PublicStorageService, files.Url);
+                    _saveFileStep.RowDeleted(_s3PublicStorageService, files.ThumbnailUrl);
+                }
+
 
 
                 await DeleteEntityAsync<ProductMedia, long>(id);
@@ -1128,6 +1156,13 @@ namespace TestApp.Business.Services
                 // flush them and WithTransactionAsync's clean-tracker guard would throw.
                 if (_deps.Context.ChangeTracker.HasChanges())
                     await _deps.Context.SaveChangesAsync();
+
+                // The files of the deleted rows go after the commit, unless a row holds them.
+                foreach (var files in await _deps.Context.DbSet<ProductMedia>().AsNoTracking().Where(x => listForDelete_1.Contains(x.Id)).Select(x => new { x.Url, x.ThumbnailUrl }).ToListAsync())
+                {
+                    _saveFileStep.RowDeleted(_s3PublicStorageService, files.Url);
+                    _saveFileStep.RowDeleted(_s3PublicStorageService, files.ThumbnailUrl);
+                }
 
 
 
