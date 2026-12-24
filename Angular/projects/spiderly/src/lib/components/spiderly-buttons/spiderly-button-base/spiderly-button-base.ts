@@ -16,6 +16,8 @@ export class SpiderlyButtonBaseComponent {
   /** Optional image icon (URL) rendered before the label — for brand logos (e.g. Google) that aren't PrimeNG font icons. */
   @Input() iconUrl: string;
   @Input() label: string;
+  /** The button's accessible name. Give it to a button with only an icon, so a screen reader can name it. */
+  @Input() ariaLabel: string;
   @Input() outlined: boolean = false;
   @Input() rounded: boolean = false;
   @Input() styleClass: string;

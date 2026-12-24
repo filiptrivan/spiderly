@@ -30,6 +30,14 @@ class HostComponent {
   selected: SpiderlyFileSelectEvent[] = [];
 }
 
+// Drives PrimeNG's own onFileSelect, so its validate() decides what currentFiles holds.
+function pick(fixture: ComponentFixture<unknown>, ...files: File[]): void {
+  fixture.debugElement
+    .query(By.directive(FileUpload))
+    .injector.get(FileUpload)
+    .onFileSelect({ type: 'change', target: { files } });
+}
+
 const pdf = (name: string, size: number): File =>
   new File([new Uint8Array(size)], name, { type: 'application/pdf' });
 
@@ -58,12 +66,8 @@ describe('SpiderlyFileComponent: a file PrimeNG refuses is not emitted', () => {
     fixture.detectChanges();
   }
 
-  // Drives PrimeNG's own onFileSelect, so its validate() decides what currentFiles holds.
-  async function pick(...files: File[]): Promise<void> {
-    fixture.debugElement
-      .query(By.directive(FileUpload))
-      .injector.get(FileUpload)
-      .onFileSelect({ type: 'change', target: { files } });
+  async function pickFiles(...files: File[]): Promise<void> {
+    pick(fixture, ...files);
     await fixture.whenStable();
   }
 
@@ -72,33 +76,33 @@ describe('SpiderlyFileComponent: a file PrimeNG refuses is not emitted', () => {
 
   it('emits nothing for a file over maxFileSize', async () => {
     await render();
-    await pick(pdf('big.pdf', 1001));
+    await pickFiles(pdf('big.pdf', 1001));
     expect(emittedNames()).toEqual([]);
   });
 
   it('emits nothing for a file outside acceptedFileTypes', async () => {
     await render();
-    await pick(new File([new Uint8Array(10)], 'notes.txt', { type: 'text/plain' }));
+    await pickFiles(new File([new Uint8Array(10)], 'notes.txt', { type: 'text/plain' }));
     expect(emittedNames()).toEqual([]);
   });
 
   it('emits a file inside both limits once', async () => {
     await render();
-    await pick(pdf('ok.pdf', 1000));
+    await pickFiles(pdf('ok.pdf', 1000));
     expect(emittedNames()).toEqual(['ok.pdf']);
   });
 
   it('with multiple, emits the first valid file of this pick, never an earlier one', async () => {
     await render(true);
-    await pick(pdf('first.pdf', 10));
-    await pick(pdf('big.pdf', 1001), pdf('second.pdf', 20));
+    await pickFiles(pdf('first.pdf', 10));
+    await pickFiles(pdf('big.pdf', 1001), pdf('second.pdf', 20));
     expect(emittedNames()).toEqual(['first.pdf', 'second.pdf']);
   });
 
   it('with multiple, emits nothing when every file of this pick is refused', async () => {
     await render(true);
-    await pick(pdf('first.pdf', 10));
-    await pick(pdf('big.pdf', 1001));
+    await pickFiles(pdf('first.pdf', 10));
+    await pickFiles(pdf('big.pdf', 1001));
     expect(emittedNames()).toEqual(['first.pdf']);
   });
 });
@@ -119,22 +123,26 @@ class UploadHostComponent {
   selected: SpiderlyFileSelectEvent[] = [];
 }
 
+function createUploadHost(words: Record<string, string> = {}): ComponentFixture<UploadHostComponent> {
+  TestBed.configureTestingModule({
+    imports: [UploadHostComponent, TranslocoTestingModule.forRoot(translocoTesting(words))],
+    providers: [
+      provideNoopAnimations(),
+      provideHttpClient(),
+      { provide: ValidatorAbstractService, useValue: {} },
+      { provide: SpiderlyMessageService, useValue: {} },
+    ],
+  });
+  return TestBed.createComponent(UploadHostComponent);
+}
+
 // The generated upload posts the event's formData and sets the answer's url as the value
 // (NgDetailsDataGenerator.GetUploadImageMethods).
 describe('SpiderlyFileComponent: the upload sends name and shows the stored file', () => {
   let fixture: ComponentFixture<UploadHostComponent>;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({
-      imports: [UploadHostComponent, TranslocoTestingModule.forRoot(translocoTesting())],
-      providers: [
-        provideNoopAnimations(),
-        provideHttpClient(),
-        { provide: ValidatorAbstractService, useValue: {} },
-        { provide: SpiderlyMessageService, useValue: {} },
-      ],
-    });
-    fixture = TestBed.createComponent(UploadHostComponent);
+    fixture = createUploadHost();
   });
 
   // A whole 1x1 PNG, so the control's getImageDimensions can load it before it emits.
@@ -146,10 +154,7 @@ describe('SpiderlyFileComponent: the upload sends name and shows the stored file
   async function pickPng(): Promise<void> {
     fixture.detectChanges();
     await fixture.whenStable();
-    fixture.debugElement
-      .query(By.directive(FileUpload))
-      .injector.get(FileUpload)
-      .onFileSelect({ type: 'change', target: { files: [new File([onePixelPng], 'IMG_0001.png', { type: 'image/png' })] } });
+    pick(fixture, new File([onePixelPng], 'IMG_0001.png', { type: 'image/png' }));
     for (let i = 0; i < 100 && fixture.componentInstance.selected.length === 0; i++)
       await new Promise((resolve) => setTimeout(resolve, 10));
   }
@@ -186,19 +191,7 @@ describe('SpiderlyFileComponent: its buttons and image have an accessible name',
   let fixture: ComponentFixture<UploadHostComponent>;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({
-      imports: [
-        UploadHostComponent,
-        TranslocoTestingModule.forRoot(translocoTesting({ ChooseFile: 'Choose file', Remove: 'Remove' })),
-      ],
-      providers: [
-        provideNoopAnimations(),
-        provideHttpClient(),
-        { provide: ValidatorAbstractService, useValue: {} },
-        { provide: SpiderlyMessageService, useValue: {} },
-      ],
-    });
-    fixture = TestBed.createComponent(UploadHostComponent);
+    fixture = createUploadHost({ ChooseFile: 'Choose file', Remove: 'Remove' });
   });
 
   async function render(): Promise<HTMLElement> {
@@ -228,10 +221,7 @@ describe('SpiderlyFileComponent: its buttons and image have an accessible name',
 
   it('after a file is picked, names each remove button', async () => {
     await render();
-    fixture.debugElement
-      .query(By.directive(FileUpload))
-      .injector.get(FileUpload)
-      .onFileSelect({ type: 'change', target: { files: [new File([new Uint8Array(10)], 'a.png', { type: 'image/png' })] } });
+    pick(fixture, new File([new Uint8Array(10)], 'a.png', { type: 'image/png' }));
     const root = await render();
 
     expect(ariaLabels(root)).toEqual(['Choose file', 'Remove']);
