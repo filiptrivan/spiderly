@@ -67,6 +67,9 @@ public class MapperGeneratorTests
         }
     }
 
+    // A pure optional M2O source, with no [WithOne] on any entity. Its snapshot pins the M2O mapper
+    // output. The [WithOne] carve-out in IsManyToOneType must not change it. A [Required] M2O emits
+    // the same output today.
     [Fact]
     public Task EntityWithM2OAndDataMapper_EmitsMapperConfigs()
     {

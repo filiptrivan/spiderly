@@ -193,7 +193,7 @@ namespace {{basePartOfNamespace}}.DataMappers
                     property.IsForeignKeyReferenceNav() == false)
                 {
                     // The `!` stops CS8603 where Mapster's Func<TDestination, object> returns a nullable property.
-                    // The generator emits it for every property, as Extensions.AsNullForgivingProjection does. It
+                    // The generator emits it for every property, as NullForgivingPathExtensions.AsNullForgivingProjection does. It
                     // is inert on a non-nullable property and inside the #nullable disable header of an NRT-off
                     // consumer.
                     result.Add($"                .Ignore(dest => dest.{property.Name}!)");
@@ -275,7 +275,7 @@ namespace {{basePartOfNamespace}}.DataMappers
                     // The whole path goes through the helper, nav included — the nav is just the first
                     // intermediate segment, and [DisplayName("Project.Name")] means the tail can walk one too.
                     // Both consumers handle a null chain: Mapster null-checks nested access (see above), EF
-                    // Core LEFT JOINs it. See Extensions.AsNullForgivingProjection.
+                    // Core LEFT JOINs it. See NullForgivingPathExtensions.AsNullForgivingProjection.
                     manyToOneAttributeMappers.Add($".Map(dest => dest.{property.Name}DisplayName, src => src.{$"{property.Name}.{manyToOneEntityDisplayName}".AsNullForgivingProjection()})"); // "dest.TierDisplayName", "src.Tier!.Name"
                 }
 

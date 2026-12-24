@@ -11,11 +11,11 @@ namespace Spiderly.SourceGenerators.Shared
     {
         /// <summary>
         /// Renders a type symbol from a referenced assembly into the same string the in-project
-        /// syntax path produces (<see cref="Extensions.GetBaseType"/> / <c>TypeSyntax.ToString()</c>):
+        /// syntax path produces (<see cref="ClassDeclarationSyntaxExtensions.GetBaseType"/> / <c>TypeSyntax.ToString()</c>):
         /// unqualified name, C# keyword primitives (<c>long</c>, not <c>Int64</c>), generic arguments
         /// intact (<c>BusinessObject&lt;long&gt;</c>, <c>List&lt;Foo&gt;</c>), nullable value types as
         /// <c>long?</c>. Keeping both paths aligned lets everything downstream
-        /// (<see cref="Extensions.GetIdType"/>, <c>ExtractTypeFromGenericType</c>, …) be path-agnostic.
+        /// (<see cref="EntityIdTypeExtensions.GetIdType"/>, <c>ExtractTypeFromGenericType</c>, …) be path-agnostic.
         /// <para>
         /// This replaces the old <c>symbol.ToString().Split('.').Last().Replace("&gt;", "")</c> munging,
         /// which dropped the closing generic bracket (turning <c>BusinessObject&lt;long&gt;</c> into the
