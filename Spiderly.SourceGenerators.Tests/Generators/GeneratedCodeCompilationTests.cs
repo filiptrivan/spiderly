@@ -57,7 +57,7 @@ public class GeneratedCodeCompilationTests
             namespace {{GeneratedCodeCompilationHarness.AppName}}.Business.Entities
             {
                 [SpiderlyEntity]
-                public class TaskComment : BusinessObject<long>
+                public class Memo : BusinessObject<long>
                 {
                     [DisplayName]
                     [Required]
@@ -69,9 +69,9 @@ public class GeneratedCodeCompilationTests
             namespace {{GeneratedCodeCompilationHarness.AppName}}.Business.Services.EntityServices
             {
                 [SpiderlyService]
-                public class TaskCommentService : TaskCommentServiceGenerated
+                public class MemoService : MemoServiceGenerated
                 {
-                    public TaskCommentService(EntityServiceDependencies deps) : base(deps) { }
+                    public MemoService(EntityServiceDependencies deps) : base(deps) { }
                 }
             }
             """;
