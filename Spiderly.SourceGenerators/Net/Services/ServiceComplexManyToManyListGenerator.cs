@@ -12,8 +12,8 @@ namespace Spiderly.SourceGenerators.Net
     internal static class ServiceComplexManyToManyListGenerator
     {
         internal static string GetMethods(
-            SpiderlyClass junctionEntity,
             SpiderlyProperty oneToManyProperty,
+            SpiderlyClass junctionEntity,
             SpiderlyProperty currentSideM2MProperty,
             SpiderlyClass entity,
             List<SpiderlyClass> allEntityClasses)

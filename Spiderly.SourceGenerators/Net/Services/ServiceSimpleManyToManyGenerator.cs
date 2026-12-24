@@ -146,19 +146,14 @@ namespace Spiderly.SourceGenerators.Net
             return lazyLoadSelectedIdsResultDTO;
         }
 
-{{GetSimpleManyToManyUpdateWithLazyTableSelectionMethod(oneToManyProperty, entity, allEntityClasses)}}
+{{GetSimpleManyToManyUpdateWithLazyTableSelectionMethod(oneToManyProperty, extractedPropertyEntity, entity, entityIdType, extractedPropertyEntityIdType)}}
 """;
         }
 
-        private static string? GetSimpleManyToManyUpdateWithLazyTableSelectionMethod(SpiderlyProperty property, SpiderlyClass entity, List<SpiderlyClass> entities)
+        private static string? GetSimpleManyToManyUpdateWithLazyTableSelectionMethod(SpiderlyProperty property, SpiderlyClass extractedPropertyEntity, SpiderlyClass entity, string entityIdType, string extractedPropertyEntityIdType)
         {
             if (property.HasSimpleManyToManyTableLazyLoadAttribute() == false)
                 return null;
-
-            string entityIdType = entity.GetIdType(entities);
-            SpiderlyClass extractedPropertyEntity = entities.Single(x => x.Name == Helpers.ExtractTypeFromGenericType(property.Type)); // Role
-
-            string extractedPropertyEntityIdType = extractedPropertyEntity.GetIdType(entities);
 
             return $$"""
         /// <summary>

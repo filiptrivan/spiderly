@@ -38,18 +38,18 @@ namespace Spiderly.SourceGenerators.Net
 
                     if (oneToManyProperty.HasComplexManyToManyReadonlyTableAttribute())
                     {
-                        result.Add(ServiceComplexManyToManyTableGenerator.GetMethods(extractedPropertyEntity, oneToManyProperty, m2mProperty, entity, allEntityClasses));
+                        result.Add(ServiceComplexManyToManyTableGenerator.GetMethods(oneToManyProperty, extractedPropertyEntity, entity));
                     }
                     else if (oneToManyProperty.HasComplexManyToManyListAttribute())
                     {
-                        result.Add(ServiceComplexManyToManyListGenerator.GetMethods(extractedPropertyEntity, oneToManyProperty, m2mProperty, entity, allEntityClasses));
+                        result.Add(ServiceComplexManyToManyListGenerator.GetMethods(oneToManyProperty, extractedPropertyEntity, m2mProperty, entity, allEntityClasses));
                     }
 
                     continue;
                 }
 
-                // Only the generators past the junction branch above ask the element's id type: a
-                // [ComplexManyToManyList] property's element type IS the junction, which has none.
+                // Past the junction branch: ServiceOneToManyListGenerator and ServiceSimpleManyToManyGenerator
+                // call extractedPropertyEntity.GetIdType, and a [ComplexManyToManyList] junction has no id type.
                 SpiderlyProperty manyToOneProperty = extractedPropertyEntity.GetManyToOnePropertyWithManyAttribute(entity.Name, oneToManyProperty.Name); // Many to one property from the other side
                 SpiderlyProperty? extractedEntityManyToManyProperty = Helpers.GetOppositeManyToManyProperty(oneToManyProperty, extractedPropertyEntity, entity, allEntityClasses);
 
