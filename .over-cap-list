@@ -4,7 +4,6 @@ Spiderly.CLI/Commands/AddNewEntityCommand.cs
 Spiderly.CLI/Commands/AgentSyncCommand.cs
 Spiderly.Shared/Helpers/Helper.cs
 Spiderly.SourceGenerators/Angular/BaseDetails/NgDetailsDataGenerator.cs
-Spiderly.SourceGenerators/Angular/BaseDetails/NgDetailsPropertyBlockGenerator.cs
 Spiderly.SourceGenerators/Net/PaginatedResultGenerator.cs
 Spiderly.SourceGenerators/Shared/SpiderlyClassFactory.cs
 claude-plugins/docs/entity-design/index.md

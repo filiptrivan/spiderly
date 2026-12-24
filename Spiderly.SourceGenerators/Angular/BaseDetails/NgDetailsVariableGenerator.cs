@@ -13,7 +13,7 @@ namespace Spiderly.SourceGenerators.Angular
         {
             StringBuilder sb = new();
 
-            List<PropertyWithContext> contexts = NgDetailsPropertyBlockGenerator.GetAllPropertiesWithContext(entity, entities, customDTOClasses);
+            List<PropertyWithContext> contexts = NgDetailsProperties.GetAllPropertiesWithContext(entity, entities, customDTOClasses);
 
             foreach (PropertyWithContext context in contexts)
             {
@@ -29,11 +29,11 @@ namespace Spiderly.SourceGenerators.Angular
         {
             StringBuilder sb = new();
 
-            List<PropertyWithContext> contexts = NgDetailsPropertyBlockGenerator.GetAllPropertiesWithContext(entity, entities, customDTOClasses);
+            List<PropertyWithContext> contexts = NgDetailsProperties.GetAllPropertiesWithContext(entity, entities, customDTOClasses);
 
             foreach (PropertyWithContext context in contexts.Where(x => x.FormControlName != null))
             {
-                UIControlTypeCodes controlType = NgDetailsPropertyBlockGenerator.GetUIControlType(context.Property);
+                UIControlTypeCodes controlType = NgDetailsControlType.GetUIControlType(context.Property);
 
                 if (controlType == UIControlTypeCodes.Dropdown)
                 {
@@ -132,11 +132,11 @@ namespace Spiderly.SourceGenerators.Angular
         {
             List<string> result = new();
 
-            List<PropertyWithContext> contexts = NgDetailsPropertyBlockGenerator.GetAllPropertiesWithContext(entity, entities, customDTOClasses);
+            List<PropertyWithContext> contexts = NgDetailsProperties.GetAllPropertiesWithContext(entity, entities, customDTOClasses);
 
             foreach (PropertyWithContext context in contexts.Where(x => x.FormControlName != null))
             {
-                UIControlTypeCodes controlType = NgDetailsPropertyBlockGenerator.GetUIControlType(context.Property);
+                UIControlTypeCodes controlType = NgDetailsControlType.GetUIControlType(context.Property);
 
                 if (controlType == UIControlTypeCodes.Autocomplete ||
                     controlType == UIControlTypeCodes.Dropdown ||
