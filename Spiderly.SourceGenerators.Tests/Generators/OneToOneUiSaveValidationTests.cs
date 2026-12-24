@@ -122,7 +122,7 @@ public class OneToOneUiSaveValidationTests
     [Fact]
     public void DependentNav_ResolvesToAutocompleteControl()
     {
-        Assert.Equal(UIControlTypeCodes.Autocomplete, NgDetailsPropertyBlockGenerator.GetUIControlType(DependentNav()));
+        Assert.Equal(UIControlTypeCodes.Autocomplete, NgDetailsControlType.GetUIControlType(DependentNav()));
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public class OneToOneUiSaveValidationTests
     {
         // Must bind to the FK the DTO actually carries (owningTaskItemId), exactly like an M2O —
         // not to the raw nav name (owningTaskItem), which the DTO never exposes.
-        Assert.Equal("owningTaskItemId", NgDetailsPropertyBlockGenerator.GetFormControlName(DependentNav()));
+        Assert.Equal("owningTaskItemId", NgDetailsControlType.GetFormControlName(DependentNav()));
     }
 
     // Issue 1 (table filter) — the dependent's grid column filters as text, like an M2O DisplayName.
