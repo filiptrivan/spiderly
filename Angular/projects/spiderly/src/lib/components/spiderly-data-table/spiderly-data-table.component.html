@@ -246,6 +246,7 @@
                 (onChange)="selectAll($event.checked)"
                 [(ngModel)]="selection.fakeIsAllSelected"
                 [binary]="true"
+                [ariaLabel]="t('spiderly.SelectAllRows')"
               ></p-checkbox>
               <span class="selection-count">({{ rowsSelectedNumber }})</span>
             </div>
@@ -343,6 +344,7 @@
               (onChange)="selection.selectRow(rowData[idField], rowData.index)"
               [ngModel]="selection.isRowSelected(rowData[idField])"
               [binary]="true"
+              [ariaLabel]="t('spiderly.SelectRow')"
             ></p-checkbox>
           </td>
           <ng-container *ngFor="let col of layout.visibleCols; trackBy: layout.colTrackByFn">

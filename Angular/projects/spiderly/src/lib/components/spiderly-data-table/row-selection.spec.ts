@@ -295,3 +295,33 @@ describe('SpiderlyDataTableComponent — shift-click range selection', () => {
     expect(plainPress.defaultPrevented).toBe(false);
   });
 });
+
+// An unnamed checkbox fails axe's `label` rule (WCAG 4.1.2), once per row: a screen reader reads
+// it as a bare "checkbox".
+describe('SpiderlyDataTableComponent — the selection checkboxes have accessible names', () => {
+  const checkboxName = (input: Element | null) => input?.getAttribute('aria-label') ?? '';
+
+  it('names each row checkbox', async () => {
+    const { fixture } = await renderStable(HostWithSelectionComponent);
+    const inputs = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll(
+        'tbody td.selection-cell input.p-checkbox-input',
+      ),
+    );
+
+    expect(inputs.length).toBe(4);
+    for (const input of inputs) {
+      expect(checkboxName(input)).not.toBe('');
+    }
+  });
+
+  it('names the select-all checkbox', async () => {
+    const { fixture } = await renderStable(HostWithServerSelectionComponent);
+    const input = (fixture.nativeElement as HTMLElement).querySelector(
+      'thead input.p-checkbox-input',
+    );
+
+    expect(input).withContext('the select-all checkbox should render').toBeTruthy();
+    expect(checkboxName(input)).not.toBe('');
+  });
+});
