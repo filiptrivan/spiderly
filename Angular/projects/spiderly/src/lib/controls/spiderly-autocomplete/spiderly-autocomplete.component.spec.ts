@@ -8,22 +8,17 @@ import { AutoCompleteSelectEvent } from 'primeng/autocomplete';
 import { SpiderlyFormControl } from '../../components/spiderly-form-control/spiderly-form-control';
 import { ValidatorAbstractService } from '../../services/validator-abstract.service';
 import { translocoTesting } from '../../testing/spec-support.spec';
-import { SpiderlyTextboxComponent } from '../spiderly-textbox/spiderly-textbox.component';
 import { SpiderlyAutocompleteComponent } from './spiderly-autocomplete.component';
 
-// A details page for a person without the save permission calls form.disable().
-// The autocomplete binds its own helper control, so it must copy the disabled state.
+// The autocomplete renders its helper control, not `control`: BaseControl.followDisabledState.
 @Component({
-  template: `
-    <spiderly-textbox [control]="name" label="Name" />
-    <spiderly-autocomplete [control]="product" label="Product" />
-  `,
-  imports: [SpiderlyTextboxComponent, SpiderlyAutocompleteComponent],
+  template: `<spiderly-autocomplete [control]="product" [disabled]="disabled" label="Product" />`,
+  imports: [SpiderlyAutocompleteComponent],
 })
 class HostComponent {
-  name = new SpiderlyFormControl<string>(null);
   product = new SpiderlyFormControl<number>(null);
-  form = new FormGroup({ name: this.name, product: this.product });
+  form = new FormGroup({ product: this.product });
+  disabled = false;
   @ViewChild(SpiderlyAutocompleteComponent) autocomplete: SpiderlyAutocompleteComponent;
 }
 
@@ -56,6 +51,13 @@ describe('SpiderlyAutocompleteComponent disabled state', () => {
   it('is disabled when the form is disabled after the first render', () => {
     fixture.detectChanges();
     host.form.disable();
+    fixture.detectChanges();
+
+    expect(autocompleteInput().disabled).toBeTrue();
+  });
+
+  it('is disabled by its [disabled] input', () => {
+    host.disabled = true;
     fixture.detectChanges();
 
     expect(autocompleteInput().disabled).toBeTrue();

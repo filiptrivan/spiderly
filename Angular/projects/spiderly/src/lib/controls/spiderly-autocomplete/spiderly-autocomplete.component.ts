@@ -1,6 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, inject, Input, OnInit } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, Input, OnInit } from '@angular/core';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import {
@@ -43,8 +42,6 @@ export class SpiderlyAutocompleteComponent
     updateOn: 'change',
   });
 
-  private readonly destroyRef = inject(DestroyRef);
-
   constructor(
     protected override translocoService: TranslocoService,
     private validatorService: ValidatorAbstractService,
@@ -55,18 +52,8 @@ export class SpiderlyAutocompleteComponent
   override ngOnInit() {
     super.ngOnInit();
 
-    // The template binds helperFormControl, not control, so it copies control's disabled state:
-    // a form.disable() (a person without the save permission) leaves no autocomplete editable.
-    if (this.control.disabled) this.helperFormControl.disable({ emitEvent: false });
-    this.control.statusChanges
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((status) => {
-        const disabled = status === 'DISABLED';
-        if (disabled && this.helperFormControl.enabled)
-          this.helperFormControl.disable({ emitEvent: false });
-        else if (!disabled && this.helperFormControl.disabled)
-          this.helperFormControl.enable({ emitEvent: false });
-      });
+    // The template binds helperFormControl, not control.
+    this.followDisabledState(this.helperFormControl);
 
     this.helperFormControl.label = this.control.label;
     this.validatorService.setValidator(

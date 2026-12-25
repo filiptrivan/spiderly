@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
@@ -84,7 +84,6 @@ export class SpiderlyFileComponent extends BaseControl implements OnInit {
   existingFileIsImage: boolean = false;
   existingFileName: string = '';
   @Input() files: File[] = [];
-  private readonly destroyRef = inject(DestroyRef);
 
   constructor(
     protected override translocoService: TranslocoService,
