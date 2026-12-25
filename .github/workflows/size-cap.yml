@@ -1,21 +1,19 @@
 name: Size cap
 
-# The Size cap over the whole tree on each push and pull request, by ci-workflows' reusable
-# size-cap.yml. It catches what .githooks/pre-commit cannot: a commit made with --no-verify, or in a
-# clone without the hooks or without ci-workflows beside it.
+# The Size cap over the whole tree on an outside author's pull request, by ci-workflows' reusable
+# size-cap.yml. The Merge queue's Pre-push check "size cap" judges every other change before it
+# lands. So a push to main runs no Size cap here. A pull request of the owner, a member or a
+# collaborator runs none either (umbrella ADR 0320 decision 7). ci.yml's QUEUE_CHECKED tests the
+# same authors.
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
-
-# No concurrency group that cancels: the next push compares its list with this push's tip, so a
-# cancelled run would leave this push's added lines unjudged.
 
 permissions:
   contents: read
 
 jobs:
   size-cap:
+    if: ${{ !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) }}
     uses: filiptrivan/ci-workflows/.github/workflows/size-cap.yml@main

@@ -11,9 +11,5 @@ import { SpiderlyButtonBaseComponent } from '../spiderly-button-base/spiderly-bu
   imports: [CommonModule, ButtonModule, SplitButtonModule],
 })
 export class SpiderlyButtonComponent extends SpiderlyButtonBaseComponent {
-  // constructor() {
-  //   super();
-
-  // }
   @Input() type: 'button' | 'submit' | 'reset' = 'button';
 }

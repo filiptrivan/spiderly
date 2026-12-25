@@ -38,7 +38,7 @@ namespace Spiderly.SourceGenerators.Shared
             "Namebook",
             "Codebook",
             "SimpleSaveResult",
-            "EditorImageUploadResult",
+            "UploadedFile",
             "BusinessObject",
             "ReadonlyObject",
             "ExcelReportOptions",
@@ -120,7 +120,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (m2mWithManyProperties.Count != 2)
             {
                 throw SpiderlyDiagnostics.Create(
-                    SpiderlyDiagnostics.ManyToManyRequiresExactlyTwoWithMany,
+                    RelationshipDiagnostics.ManyToManyRequiresExactlyTwoWithMany,
                     manyToManyEntity.Location,
                     manyToManyEntity.Name, m2mWithManyProperties.Count);
             }
@@ -202,6 +202,12 @@ namespace Spiderly.SourceGenerators.Shared
             return $"Authorize{entityName}{crudCode}AndThrow";
         }
 
+        /// <summary>The generated authorization method of an upload, which needs the Insert or the Update permission.</summary>
+        public static string GetAuthorizeUploadMethodName(string authorizeEntityMethodFirstPart)
+        {
+            return $"Authorize{authorizeEntityMethodFirstPart}UploadAndThrow";
+        }
+
         public static bool ShouldAuthorizeEntity(SpiderlyClass entity)
         {
             return !entity.HasDoNotAuthorizeAttribute();
@@ -258,7 +264,7 @@ namespace Spiderly.SourceGenerators.Shared
 
         /// <summary>
         /// Properties that need the inline image-upload backend (upload endpoint, authorization,
-        /// validate/optimize hooks, and the typed <c>EditorImageUploadResult</c> API method).
+        /// image check hook, and the typed <c>UploadedFile</c> API method).
         /// Both <see cref="UIControlTypeCodes.Editor"/> and <see cref="UIControlTypeCodes.Markdown"/>
         /// reuse this same pipeline; Markdown inserts the returned URL as <c>![](url)</c>.
         /// </summary>

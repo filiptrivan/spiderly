@@ -115,11 +115,12 @@ Spiderly ships only the three adapters above. Other backends (Cloudinary, Azure 
    ```csharp
    public class MyCustomStorageService : IFileManager
    {
-       public Task<string> UploadFileAsync(...) { /* impl */ }
-       public Task DeleteNonActiveBlobs(...)    { /* impl */ }
-       public Task<string> GetFileDataAsync(string key) { /* impl */ }
-       public Task<string> MoveBlobToEntityPathAsync(...) { /* impl */ }
-       public Task DeleteNonActiveEditorImages(...) { /* impl */ }
+       public Task<string> PutAsync(string key, Stream content) { /* impl */ }
+       public string AddressOf(string key) { /* impl */ }
+       public string? KeyOf(string address) { /* impl */ }
+       public Task<bool> ExistsAsync(string key) { /* one HEAD */ }
+       public Task DeleteAsync(string address) { /* one file, never a listing */ }
+       public Task<string?> GetFileDataAsync(string key) { /* impl */ }
    }
    ```
 
@@ -151,20 +152,28 @@ The source generator detects custom storage attributes by the convention "attrib
 
 ## Upload flow
 
-Generated methods per blob property:
+Generated methods per blob property (Spiderly 21):
 
 ```
-1. Upload{Property}For{Entity}(IFormFile file)         ← Controller endpoint
-2.   → OnBefore{Property}BlobFor{Entity}UploadIsAuthorized(file, id)
-3.   → Helper.ValidateFileSize + Helper.ValidateFileSignature (whitelist + content inspection)
-4.   → OnBefore{Property}BlobFor{Entity}IsUploaded(stream, file, id)
-5.       → For raster image content types (Helper.IsOptimizableImage — image/* except SVG):
-6.           → ValidateImageFor{Property}Of{Entity}(stream, file, id)
-7.           → OptimizeImageFor{Property}Of{Entity}(stream, file, id)
-8.       → Everything else (SVG, video, PDF, …) passes through raw
-9.   → storageService.UploadFileAsync(...)            ← resolved per [*Storage] attribute
-10.  → Returns file key/URL (semantics depend on the adapter)
+1. POST Upload{Property}For{Entity}  (form fields: file, optional name; ?dryRun=true)
+2.   → OnBefore{Property}BlobFor{Entity}UploadIsAuthorized(file)
+3.   → AuthorizationService.Authorize{Property}For{Entity}UploadAndThrow()  ← the Insert OR the Update permission
+4.   → Helper.ValidateUploadedFile (size + [AcceptedFileTypes] whitelist + content inspection)
+5.   → IMediaStore.PutAsync(bytes, MediaColumn, name)   (DryRunPutAsync for ?dryRun=true)
+6.       → the app's size limits, then its Upload rule (MediaStoreOptions.UploadRule; without one the bytes stay)
+7.       → the column's own check: ValidateImageFor{Property}Of{Entity}(bytes), raster pictures only
+8.       → key {prefix}/{slug(name)}-{16 hex of SHA-256}.{ext}, put once, pending Upload record
+9.   → answers UploadedFileDTO { url, width, height }  (width/height null for a file that is no picture)
 ```
+
+The upload reads neither an id nor an extension from the file's name, and stages nothing under `_tmp/`. The address is
+final: the save writes it and moves nothing. The admin's file and editor controls send the form's display name as
+`name`.
+
+The media store is registered by the generated `AddEntityServices` of an app with a blob column. The app opts in to
+Upload records, the holders function, the Upload rule, the size limits and the nightly sweep with
+`spiderly.AddMediaStore<TUploadRecord, TAddressHolders>(options)` and `app.SpiderlyUseMediaSweepRecurringJob()`.
+Without it, uploads still work, with no record and no sweep.
 
 ### File-type validation semantics
 
@@ -173,76 +182,36 @@ Generated methods per blob property:
 - MIME entries (`"image/png"`) must match the declared content type — exactly, or by prefix for type wildcards (`"image/*"`).
 - Extension entries (`".pdf"` — leading dot, no `/`) only widen the UI file picker; always pair them with the MIME type.
 - Binary types are then verified against the stream's **magic bytes** (Mime-Detective), so a spoofed `Content-Type` header is rejected.
-- `image/svg+xml` has no magic bytes — it is validated **structurally** instead: must parse as XML with an `<svg>` root, and active content (script elements, `on*` event attributes, `javascript:` hrefs, `foreignObject`) is rejected. SVG also bypasses the image optimization (step 5) and uploads as-is.
-- A generated upload rejects a file with an HTTP 422 `validation_failed`. It calls `Helper.ValidateUploadedFile`, which throws `SpiderlyValidationException` with the localized message in `fieldErrors` under `/file` (`Helper.UploadedFileFieldPointer`). The message keys: `FileTypeNotAllowed`, `FileContentDoesNotMatchType`, `FileContainsActiveContent`, `FileIsEmpty`, `FileSizeExceeded`.
-- `Helper.ValidateFileSize` and `Helper.ValidateFileSignature` throw `BusinessException` (HTTP 400) when an app's own code calls them. `ValidateFileSize` throws `FileSizeExceeded`, and `ValidateFileSignature` throws the other four keys.
+- `image/svg+xml` has no magic bytes — it is validated **structurally** instead: must parse as XML with an `<svg>` root, and active content (script elements, `on*` event attributes, `javascript:` hrefs, `foreignObject`) is rejected.
+- Every refusal of an upload is an HTTP 422 `validation_failed`, with the localized message in `fieldErrors` under `/file` (`Helper.UploadedFileFieldPointer`): the file check, a size limit, the Upload rule, the column's own check, and a raster picture the image reader cannot read. Never a 500.
+- `Helper.ValidateFileSize` and `Helper.ValidateFileSignature` throw `BusinessException` (HTTP 400) when an app's own code calls them.
 
-Inline editor image uploads (`Upload{Property}ImageFor{Entity}` for `[Editor]`/`[Markdown]` + `[S3PublicStorage]` properties) run the same size + type validation against the property's `[AcceptedFileTypes]`. Raster images are optimized and return their pixel dimensions; SVG uploads as-is and its dimensions are best-effort (`Helper.GetSvgDimensions`: root width/height, then viewBox, else `(0, 0)` — the editor omits width/height attributes when unknown).
+Inline editor image uploads (`Upload{Property}ImageFor{Entity}` for `[Editor]`/`[Markdown]` + `[S3PublicStorage]` properties) take the same path and answer the same `UploadedFileDTO`. An SVG's size is best-effort (`Helper.GetSvgDimensions`: root width/height, then viewBox, else null).
 
-On entity save (Update/Insert):
-
-```
-→ storageService.DeleteNonActiveBlobs(activeKey, entityName, propertyName, entityId)
-```
+On save, the save's file step (`SaveFileStep`) refuses an address that is not on the column's host or lies under a
+`_tmp/` folder ("upload again"), marks each written address used, and after the commit deletes a replaced or deleted
+row's file that no row holds (`IMediaAddressHolders`). A `[RetainReplacedBlobs]` column keeps its replaced files.
 
 ## Upload hooks
 
 Override in your entity service class:
 
 ```csharp
-// Authorization hook — run before upload
-public override async Task OnBeforeMainImageBlobForProductUploadIsAuthorized(
-    IFormFile file, long id)
-{
-    // Custom authorization logic
-}
+// Runs before the upload is authorized; sees only the file.
+public override Task OnBeforeMainImageBlobForProductUploadIsAuthorized(IFormFile file) =>
+    file.Length == 0 ? throw new BusinessException("The file is empty.") : Task.CompletedTask;
 
-// Full preprocessing hook — runs for ALL file types
-public override async Task<byte[]> OnBeforeMainImageBlobForProductIsUploaded(
-    Stream stream, IFormFile file, long id)
+// The column's own check of a raster picture, after the Upload rule. A BusinessException is a 422 at /file.
+public override Task ValidateImageForMainImageOfProduct(byte[] bytes)
 {
-    // For raster images: validate then optimize (SVG/video/PDF pass through raw)
-    if (Helper.IsOptimizableImage(file.ContentType))
-    {
-        await ValidateImageForMainImageOfProduct(stream, file, id);
-        stream.Position = 0;
-        return await OptimizeImageForMainImageOfProduct(stream, file, id);
-    }
-    return await Helper.ReadAllBytesAsync(stream);
-}
-
-// Image validation — check dimensions, format, etc.
-public override async Task ValidateImageForMainImageOfProduct(
-    Stream stream, IFormFile file, long id)
-{
-    await Helper.ValidateImageDimensions(stream, width: 800, height: 600);
-}
-
-// Image optimization — resize, compress, convert format
-public override async Task<byte[]> OptimizeImageForMainImageOfProduct(
-    Stream stream, IFormFile file, long id)
-{
-    return await Helper.OptimizeImage(stream, new Size(800, 600), quality: 80);
+    ImageSize size = ImageReader.Identify(bytes).Size;
+    return size.Width * 9 != size.Height * 16 ? throw new BusinessException("The banner must be 16:9.") : Task.CompletedTask;
 }
 ```
 
-### Helper.OptimizeImage
-
-```csharp
-public static async Task<byte[]> OptimizeImage(
-    Stream originalImageStream,
-    ImageSize? newImageSize = null,  // null = keep original size
-    int quality = 85,           // WebP quality
-    IStringLocalizer? localizer = null
-)
-```
-
-- Decodes JPEG, PNG, WebP or GIF through `ImageReader`, and converts to **WebP lossy** (an animated GIF or WebP stays animated)
-- Resizes to fit within the bounds, aspect ratio kept, not cropped (a smaller image is scaled up)
-- Default quality: 85
-- An image the reader cannot read (damaged, cut off, or in another format) throws `BusinessException` with the key `ImageCannotBeRead`.
-
-`Helper.OptimizeUploadedImage(stream, localizer)` and `Helper.OptimizeUploadedImageWithDimensions(stream, localizer)` are the generated uploads' default optimization. They turn that refusal into a 422 under `/file`.
+With `[ImageWidth(N)]` / `[ImageHeight(N)]` the generated `ValidateImageFor…` checks the exact size
+(`Helper.ValidateUploadedImageDimensions`). A treatment for every upload of the app (a format, metadata removal, an
+upright turn) belongs in the one Upload rule (`MediaStoreOptions.UploadRule`), not in a column hook.
 
 ### Helper.ValidateImageDimensions
 
@@ -257,28 +226,10 @@ public static async Task ValidateImageDimensions(
 
 Throws `BusinessException` (localized, shown to the user) if dimensions don't match exactly, or with the key `ImageCannotBeRead` if the image cannot be read. The generated default, `Helper.ValidateUploadedImageDimensions`, turns it into a 422 under `/file`.
 
-## Cleanup methods
+## Storage keys
 
-### `DeleteNonActiveBlobs`
-
-Called automatically during entity save. Deletes all previously uploaded files for a property except the current active one. Uses file naming prefix to find old files.
-
-### `DeleteNonActiveEditorImages`
-
-For rich text `[Editor]` properties paired with `[S3PublicStorage]`. Extracts `<img>` URLs from HTML, deletes uploaded images that are no longer referenced.
-
-```csharp
-List<string> activeUrls = Helper.ExtractImageUrlsFromHtml(dto.HtmlDescription);
-await _s3PublicStorageService.DeleteNonActiveEditorImages(
-    activeUrls, nameof(Brand), nameof(Brand.HtmlDescription) + "Image", id.ToString());
-```
-
-Only implemented for `S3PublicStorageService`. Other built-in providers throw `NotImplementedException`.
-
-## File naming convention
-
-All providers generate: `{objectId}-{objectType}-{objectProperty}-{GUID}.{extension}`
-
-S3 providers add folder structure: `{objectType}/{objectProperty}/{objectId}/{filename}`
-
-This prefix-based naming enables `DeleteNonActiveBlobs` to find and clean up old files without database tracking.
+The media store keys a file `{prefix}/{slug(name)}-{16 hex of SHA-256}.{ext}`, or `{prefix}/{16 hex}.{ext}` without a
+name (`BlobKeyConventions.BuildContentKey`). `{prefix}` is `{Entity}/{Property}` (an editor's images:
+`{Entity}/{Property}Image`) unless `[…Storage(KeyPrefix = "…")]` sets another. The same bytes and name give the same
+key, so a retry puts no second file. No job lists a bucket: the Upload record and the holders function decide each
+delete.

@@ -1,24 +1,43 @@
 {
+  "installs": "cd Angular && npm ci && cd .. && node tools/cli-test/cli-test.mjs prepare",
   "checks": [
     {
       "name": ".NET tests",
       "fast": false,
-      "command": "dotnet test -c Release",
-      "ci": ["Unit Tests (.NET)"]
+      "command": "trx=\"$(mktemp -d)\" && trap 'rm -rf \"$trx\"' EXIT && node tools/test-times/run.mjs --check \".NET tests\" --suite dotnet-test --trx \"$trx\" -- node \"$CI_WORKFLOWS/failing-items/run.mjs\" --trx \"$trx\" -- dotnet test -c Release --logger trx --results-directory \"$trx\"",
+      "ciWorkflows": true
     },
     {
       "name": "Angular tests",
       "fast": false,
-      "command": "cd Angular && npm ci && npx ng test spiderly --watch=false --browsers=ChromeHeadlessNoSandbox",
+      "command": "cd Angular && { test -x node_modules/.bin/ng || { echo 'no Angular/node_modules: run npm ci in Angular'; exit 127; }; } && node ../tools/test-times/run.mjs --check \"Angular tests\" --suite karma --karma -- node \"$CI_WORKFLOWS/failing-items/run.mjs\" --karma projects/spiderly -- npx ng test spiderly --watch=false --browsers=ChromeHeadlessNoSandbox",
       "browser": true,
-      "ci": ["Unit Tests (Angular)"]
+      "ciWorkflows": true
     },
     {
       "name": "size cap",
       "fast": true,
       "command": "node \"$CI_WORKFLOWS/size-cap/size-cap.mjs\" --base origin/main",
-      "ciWorkflows": true,
-      "ci": ["size-cap / size cap"]
+      "ciWorkflows": true
+    },
+    {
+      "name": "Test CLI Generated Application",
+      "fast": false,
+      "command": "node tools/cli-test/cli-test.mjs run",
+      "docker": true,
+      "reaches": [
+        "^Spiderly\\.(?![^/]*\\.Tests/)[^/]+/",
+        "^Angular/",
+        "^tests/(e2e-fixtures/|test-images\\.json$)",
+        "^tools/cli-test/",
+        "^(Spiderly\\.sln|Directory\\.Build\\.props|Directory\\.Packages\\.props|global\\.json|NuGet\\.config|\\.nvmrc|\\.pre-push-checks\\.json)$"
+      ]
+    },
+    {
+      "name": "workflow policy",
+      "fast": true,
+      "command": "node \"$CI_WORKFLOWS/workflow-policy/pins.mjs\" --root .",
+      "ciWorkflows": true
     }
   ]
 }

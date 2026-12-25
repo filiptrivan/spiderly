@@ -727,7 +727,7 @@
         "component": "SpiderlyEditorComponent",
         "inputs": [
           "uploadImageMethod",
-          "objectId",
+          "name",
           "acceptedFileTypes"
         ]
       },
@@ -735,7 +735,7 @@
         "selector": "spiderly-file",
         "component": "SpiderlyFileComponent",
         "inputs": [
-          "objectId",
+          "name",
           "fileData",
           "acceptedFileTypes",
           "required",
@@ -752,7 +752,7 @@
         "component": "SpiderlyMarkdownComponent",
         "inputs": [
           "uploadImageMethod",
-          "objectId"
+          "name"
         ]
       },
       {

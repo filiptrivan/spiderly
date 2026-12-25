@@ -89,9 +89,9 @@ Either way: add the doc placement in `tools/gen-skill-docs.mjs` (it fails loud i
 
 ## Distribution to spiderly-website
 
-The metadata deliberately carries **no `version` field** — it's decoupled from the release version bump so the byte-diff guard stays stable across `chore: bump version` commits (which the CI guard already skips); consumers stamp the version from the release tag instead.
+The metadata carries **no `version` field**: the `v*` release tag holds the version, and a consumer stamps it from that tag.
 
-On a **stable** release, `release.yml`'s `finalize` job pushes the committed `framework-metadata.json` into `spiderly-website` at `src/lib/framework-metadata.json` (reusing `PAT_TOKEN`, just before the existing develop→master merge so it ships in the same release; `continue-on-error` so a docs-sync hiccup never fails the release). No regeneration is needed in the release — the committed JSON is release-accurate.
+The release pipeline no longer pushes the metadata into `spiderly-website` (umbrella ADR 0309). Umbrella ADR 0309 decision 8 moves the docs site into this repo as `website/`, where it will read the committed `framework-metadata.json`.
 
 ## Roadmap (remaining)
 

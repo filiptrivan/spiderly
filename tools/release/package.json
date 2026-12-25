@@ -1,0 +1,14 @@
+{
+  "name": "spiderly-release",
+  "private": true,
+  "type": "module",
+  "description": "The Package release of each merge to main (umbrella ADR 0309): semantic-release reads the commits since the last v* tag, tags, publishes NuGet and npm, and writes the GitHub release. .github/workflows/release.yml runs it.",
+  "scripts": {
+    "release": "semantic-release"
+  },
+  "devDependencies": {
+    "@semantic-release/exec": "7.1.0",
+    "conventional-changelog-conventionalcommits": "9.3.1",
+    "semantic-release": "25.0.9"
+  }
+}
