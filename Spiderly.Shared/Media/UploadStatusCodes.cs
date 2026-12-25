@@ -1,6 +1,9 @@
+using Spiderly.Shared.Attributes;
+
 namespace Spiderly.Shared.Media
 {
     /// <summary>The status of an <see cref="Interfaces.IUploadRecord"/>.</summary>
+    [SpiderlyEnum]
     public enum UploadStatusCodes
     {
         /// <summary>Put, and no save has written the address yet. The sweep deletes it past its bucket's wait.</summary>

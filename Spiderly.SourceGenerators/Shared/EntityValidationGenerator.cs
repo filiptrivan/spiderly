@@ -38,7 +38,7 @@ namespace Spiderly.SourceGenerators.Shared
                 new List<ClassCategoryCodes> { ClassCategoryCodes.Entities });
 
             var inputs = combined
-                .Combine(PipelineFactory.GetSpiderlyEnumNamesProvider(context.SyntaxProvider))
+                .Combine(PipelineFactory.GetSpiderlyEnumNamesProvider(context))
                 .Combine(PipelineFactory.GetNullableContextProvider(context))
                 .Combine(PipelineFactory.GetPropertyAttributeMapper(context.SyntaxProvider));
 

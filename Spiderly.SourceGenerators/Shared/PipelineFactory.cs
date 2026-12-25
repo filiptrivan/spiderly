@@ -105,20 +105,38 @@ namespace Spiderly.SourceGenerators.Shared
         }
 
         /// <summary>
-        /// Collects the type names of every <c>[SpiderlyEnum]</c>-decorated enum in the current compilation,
-        /// already projected to <see cref="ImmutableArray{T}"/> so consumers don't re-project per <c>Execute</c>.
+        /// Collects the type names of every <c>[SpiderlyEnum]</c>-decorated enum: those of the current compilation and
+        /// those of its referenced assemblies (<see cref="GetReferencedSpiderlyEnumsProvider"/>), already projected to
+        /// <see cref="ImmutableArray{T}"/> so consumers don't re-project per <c>Execute</c>.
         /// Generators that emit code for entity properties feed this into <see cref="SpiderlyClassFactory.GetSpiderlyClasses"/>
         /// so enum-typed properties get <c>SpiderlyProperty.IsEnum = true</c> instead of being misclassified as M2O navigation.
         /// </summary>
-        public static IncrementalValueProvider<ImmutableArray<string>> GetSpiderlyEnumNamesProvider(SyntaxValueProvider syntaxValueProvider)
+        public static IncrementalValueProvider<ImmutableArray<string>> GetSpiderlyEnumNamesProvider(IncrementalGeneratorInitializationContext context)
         {
-            return syntaxValueProvider
+            return context.SyntaxProvider
                 .CreateSyntaxProvider(
                     predicate: static (s, _) => IsEnumSyntaxTargetForGeneration(s),
                     transform: static (ctx, _) => GetEnumSemanticTargetForGeneration(ctx))
                 .Where(static c => c is not null)
                 .Collect()
-                .Select(static (enums, _) => enums.Select(e => e.Identifier.Text).ToImmutableArray());
+                .Combine(GetReferencedSpiderlyEnumsProvider(context))
+                .Select(static (source, _) => source.Left
+                    .Select(e => e.Identifier.Text)
+                    .Concat(source.Right.Select(e => e.Name))
+                    .Distinct()
+                    .ToImmutableArray());
+        }
+
+        /// <summary>
+        /// The <c>[SpiderlyEnum]</c> enums of the referenced assemblies (<see cref="ReferencedAssemblyAnalyzer.GetSpiderlyEnumsFromCompilation"/>).
+        /// A C#-emitting generator writes each one's <see cref="ReferencedSpiderlyEnum.UsingAlias"/>, since its generated
+        /// usings bring in only the app's own enums namespace. The comparer keeps it cached across keystrokes.
+        /// </summary>
+        public static IncrementalValueProvider<ImmutableArray<ReferencedSpiderlyEnum>> GetReferencedSpiderlyEnumsProvider(IncrementalGeneratorInitializationContext context)
+        {
+            return context.CompilationProvider
+                .Select(static (compilation, _) => ReferencedAssemblyAnalyzer.GetSpiderlyEnumsFromCompilation(compilation))
+                .WithComparer(ImmutableArraySequenceComparer<ReferencedSpiderlyEnum>.Instance);
         }
 
         private static bool HasEnumAttribute(EnumDeclarationSyntax enumDeclaration, string attributeName)

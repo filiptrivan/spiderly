@@ -4,6 +4,7 @@ using Spiderly.SourceGenerators.Enums;
 using Spiderly.SourceGenerators.Models;
 using Spiderly.SourceGenerators.Shared;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -51,18 +52,19 @@ namespace Spiderly.SourceGenerators.Angular
             var combined = enumDeclarations.Collect()
                 .Combine(classDeclarations.Collect())
                 .Combine(referencedProjectClasses)
+                .Combine(PipelineFactory.GetReferencedSpiderlyEnumsProvider(context))
                 .Combine(callingProjectDirectory)
                 .Combine(config);
 
             context.RegisterSafeImplementationSourceOutput(combined, static (spc, source) =>
             {
-                var ((((enums, classDeclarations), referencedProjectClasses), callingPath), config) = source;
+                var (((((enums, classDeclarations), referencedProjectClasses), referencedEnums), callingPath), config) = source;
 
-                Execute(enums, classDeclarations, referencedProjectClasses, callingPath, config, spc);
+                Execute(enums, classDeclarations, referencedProjectClasses, referencedEnums, callingPath, config, spc);
             });
         }
 
-        private static void Execute(IList<EnumDeclarationSyntax> currentProjectEnums, IList<ClassDeclarationSyntax> classes, List<SpiderlyClass> referencedProjectClasses, string callingProjectDirectory, SpiderlyConfig config, SourceProductionContext context)
+        private static void Execute(IList<EnumDeclarationSyntax> currentProjectEnums, IList<ClassDeclarationSyntax> classes, List<SpiderlyClass> referencedProjectClasses, ImmutableArray<ReferencedSpiderlyEnum> referencedEnums, string callingProjectDirectory, SpiderlyConfig config, SourceProductionContext context)
         {
             if (currentProjectEnums.Count == 0 && classes.Count == 0)
                 return;
@@ -84,19 +86,43 @@ namespace Spiderly.SourceGenerators.Angular
             string rootPath = callingProjectDirectory.GetRootPath();
             string outputPath = Path.Combine(rootPath, "Frontend", "src", "app", "business", "enums", "enums.generated.ts");
 
-            string result = GetAngularEnums(currentProjectEnums, currentProjectClassEnums, currentProjectEntities);
+            List<(string Name, List<SpiderlyEnumItem> Items)> enumsToEmit = currentProjectEnums
+                .Select(e => (e.Identifier.Text, Helpers.GetEnumItems(e)))
+                .Concat(GetReferencedEnumsUsedByEntities(referencedEnums, currentProjectEntities))
+                .ToList();
+
+            string result = GetAngularEnums(enumsToEmit, currentProjectClassEnums, currentProjectEntities);
 
             SpiderlyTypeScriptEmission.WriteSpiderlyTypeScriptFile(outputPath, result, nameof(NgEnumsGenerator), "the [SpiderlyEnum] enums and classes, and the [SpiderlyEntity] classes for PermissionCodes");
         }
 
+        /// <summary>
+        /// The <c>[SpiderlyEnum]</c> enums of a referenced assembly that a current entity's property uses (for example
+        /// <c>UploadRecord.Status</c> of <c>Spiderly.Shared.Media.UploadStatusCodes</c>). The generated entity imports
+        /// them from this file, as it imports the app's own enums. An unused referenced enum is left out, so every
+        /// app's file does not grow with each enum of Spiderly.
+        /// </summary>
+        private static IEnumerable<(string Name, List<SpiderlyEnumItem> Items)> GetReferencedEnumsUsedByEntities(
+            ImmutableArray<ReferencedSpiderlyEnum> referencedEnums,
+            List<SpiderlyClass> currentProjectEntities)
+        {
+            HashSet<string> usedTypeNames = new(currentProjectEntities
+                .SelectMany(entity => entity.Properties)
+                .Select(property => property.Type.CoreName));
+
+            return referencedEnums
+                .Where(e => usedTypeNames.Contains(e.Name))
+                .Select(e => (e.Name, e.Items));
+        }
+
         private static string GetAngularEnums(
-            IList<EnumDeclarationSyntax> currentProjectEnums,
+            IList<(string Name, List<SpiderlyEnumItem> Items)> enums,
             List<SpiderlyClass> currentProjectClassEnums,
             List<SpiderlyClass> currentProjectEntities)
         {
             // C# enums emit a get{Enum}NamebookList(translocoService) builder that returns Namebook[],
             // so the file needs those imports. Class-based enums don't (they only emit the enum itself).
-            string imports = currentProjectEnums.Count > 0
+            string imports = enums.Count > 0
                 ? """
 import { Namebook } from 'spiderly';
 import { TranslocoService } from '@jsverse/transloco';
@@ -107,27 +133,26 @@ import { marker } from '@jsverse/transloco-keys-manager/marker';
                 : "";
 
             return $$"""
-{{imports}}{{GetAngularEnumsFromCurrentProjectEnums(currentProjectEnums)}}
+{{imports}}{{GetAngularEnumsFromEnums(enums)}}
 {{GetAngularEnumsFromCurrentProjectClassEnums(currentProjectClassEnums, currentProjectEntities)}}
 """;
         }
 
-        private static string GetAngularEnumsFromCurrentProjectEnums(IList<EnumDeclarationSyntax> currentProjectEnums)
+        private static string GetAngularEnumsFromEnums(IList<(string Name, List<SpiderlyEnumItem> Items)> enums)
         {
             StringBuilder sb = new();
 
-            foreach (EnumDeclarationSyntax enume in currentProjectEnums.OrderBy(x => x.Identifier.Text).ToList())
+            foreach ((string enumName, List<SpiderlyEnumItem> enumItems) in enums.OrderBy(x => x.Name).ToList())
             {
-                List<SpiderlyEnumItem> enumItems = Helpers.GetEnumItems(enume);
                 List<string> angularEnumItemNameValuePairs = GetAngularEnumItemNameValuePairs(enumItems);
 
                 sb.AppendLine($$"""
-export enum {{enume.Identifier.Text}}
+export enum {{enumName}}
 {
     {{string.Join("\n\t", angularEnumItemNameValuePairs)}}
 }
 
-{{GetEnumNamebookListFunction(enume.Identifier.Text, enumItems)}}
+{{GetEnumNamebookListFunction(enumName, enumItems)}}
 
 """);
             }

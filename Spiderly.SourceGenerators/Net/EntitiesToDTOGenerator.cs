@@ -35,18 +35,19 @@ namespace Spiderly.SourceGenerators.Net
                 new List<ClassCategoryCodes> { ClassCategoryCodes.Entities });
 
             var combinedWithEnums = combined
-                .Combine(PipelineFactory.GetSpiderlyEnumNamesProvider(context.SyntaxProvider))
+                .Combine(PipelineFactory.GetSpiderlyEnumNamesProvider(context))
+                .Combine(PipelineFactory.GetReferencedSpiderlyEnumsProvider(context))
                 .Combine(PipelineFactory.GetNullableContextProvider(context));
 
             context.RegisterSafeImplementationSourceOutput(combinedWithEnums, static (spc, source) =>
             {
-                var ((combinedSource, enumNames), nullableContext) = source;
+                var (((combinedSource, enumNames), referencedEnums), nullableContext) = source;
                 var ((classes, referencedClasses), config) = combinedSource;
-                Execute(classes, referencedClasses, enumNames, config, nullableContext, spc);
+                Execute(classes, referencedClasses, enumNames, referencedEnums, config, nullableContext, spc);
             });
         }
 
-        private static void Execute(IList<ClassDeclarationSyntax> classes, List<SpiderlyClass> referencedProjectEntities, ImmutableArray<string> spiderlyEnumNames, SpiderlyConfig config, NullableContextOptions nullableContext, SourceProductionContext context)
+        private static void Execute(IList<ClassDeclarationSyntax> classes, List<SpiderlyClass> referencedProjectEntities, ImmutableArray<string> spiderlyEnumNames, ImmutableArray<ReferencedSpiderlyEnum> referencedEnums, SpiderlyConfig config, NullableContextOptions nullableContext, SourceProductionContext context)
         {
             if (classes.Count == 0)
                 return;
@@ -86,7 +87,7 @@ namespace Spiderly.SourceGenerators.Net
             string basePartOfNamespace = Helpers.GetBasePartOfNamespace(namespaceValue);
 
             string result = $$"""
-{{GetUsings(basePartOfNamespace)}}
+{{GetUsings(basePartOfNamespace, referencedEnums)}}
 
 namespace {{basePartOfNamespace}}.DTO
 {
@@ -230,18 +231,20 @@ namespace {{basePartOfNamespace}}.DTO
             return DTObaseType == null ? "" : $": {DTObaseType}";
         }
 
-        private static string GetUsings(string basePartOfNamespace)
+        private static string GetUsings(string basePartOfNamespace, ImmutableArray<ReferencedSpiderlyEnum> referencedEnums)
         {
             // {basePartOfNamespace}.Enums is needed when entity properties are typed as a
             // [SpiderlyEnum]-decorated enum — the DTO emits the enum type by short name and
             // would otherwise fail to resolve. Convention: enums always live under .Enums.
+            // A [SpiderlyEnum] enum of a referenced assembly (Spiderly.Shared.Media.UploadStatusCodes) gets a
+            // using alias instead: it names the one type, so no other type of its namespace can clash with the app's.
             return $$"""
 using Microsoft.AspNetCore.Http;
 using Spiderly.Shared.Attributes.Entity;
 using Spiderly.Shared.DTO;
 using Spiderly.Security.DTO;
 using Spiderly.Shared.Helpers;
-using {{basePartOfNamespace}}.Enums;
+using {{basePartOfNamespace}}.Enums;{{string.Concat(referencedEnums.Select(e => "\n" + e.UsingAlias))}}
 """;
         }
 

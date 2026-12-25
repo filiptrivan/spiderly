@@ -3,6 +3,7 @@ using Spiderly.SourceGenerators.Enums;
 using Spiderly.SourceGenerators.Models;
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 
 namespace Spiderly.SourceGenerators.Shared
@@ -194,6 +195,68 @@ namespace Spiderly.SourceGenerators.Shared
                 return false;
 
             return type.GetAttributes().Any(a => a.AttributeClass?.Name == "SpiderlyEnumAttribute");
+        }
+
+        /// <summary>
+        /// The <c>[SpiderlyEnum]</c> enums of the referenced assemblies, ordered by name. It reads only Spiderly.Shared
+        /// and the assemblies that reference it, since an enum elsewhere cannot carry <c>SpiderlyEnumAttribute</c>.
+        /// It leaves out an enum whose name a type of the current compilation has: the app's own type wins, so the
+        /// generated using alias never hides it.
+        /// The syntax path (<see cref="PipelineFactory.IsEnumSyntaxTargetForGeneration"/>) sees only the enums of the
+        /// current compilation, so an entity property of such an enum read as a navigation (SPIDERLY015).
+        /// </summary>
+        public static ImmutableArray<ReferencedSpiderlyEnum> GetSpiderlyEnumsFromCompilation(Compilation compilation)
+        {
+            List<ReferencedSpiderlyEnum> enums = new();
+
+            foreach (IAssemblySymbol referencedAssembly in compilation.SourceModule.ReferencedAssemblySymbols)
+            {
+                if (!CanDeclareSpiderlyEnum(referencedAssembly))
+                    continue;
+
+                AddSpiderlyEnums(referencedAssembly.GlobalNamespace, enums);
+            }
+
+            ICollection<string> currentTypeNames = compilation.Assembly.TypeNames;
+
+            return enums
+                .Where(e => !currentTypeNames.Contains(e.Name))
+                .OrderBy(e => e.Name)
+                .ThenBy(e => e.Namespace)
+                .ToImmutableArray();
+        }
+
+        private const string SpiderlySharedAssemblyName = "Spiderly.Shared";
+
+        private static bool CanDeclareSpiderlyEnum(IAssemblySymbol assembly)
+        {
+            if (assembly.Name == SpiderlySharedAssemblyName)
+                return true;
+
+            return assembly.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == SpiderlySharedAssemblyName));
+        }
+
+        private static void AddSpiderlyEnums(INamespaceSymbol namespaceSymbol, List<ReferencedSpiderlyEnum> enums)
+        {
+            foreach (INamedTypeSymbol type in namespaceSymbol.GetTypeMembers())
+            {
+                if (type.DeclaredAccessibility != Accessibility.Public || !IsSpiderlyEnumType(type))
+                    continue;
+
+                enums.Add(new ReferencedSpiderlyEnum
+                {
+                    Name = type.Name,
+                    Namespace = GetFullNamespace(type),
+                    Items = type.GetMembers()
+                        .OfType<IFieldSymbol>()
+                        .Where(f => f.HasConstantValue)
+                        .Select(f => new SpiderlyEnumItem { Name = f.Name, Value = f.ConstantValue?.ToString() })
+                        .ToList(),
+                });
+            }
+
+            foreach (INamespaceSymbol nestedNamespace in namespaceSymbol.GetNamespaceMembers())
+                AddSpiderlyEnums(nestedNamespace, enums);
         }
 
         private static List<SpiderlyAttribute> GetAttributesFromReferencedAssemblies(ISymbol symbol)
