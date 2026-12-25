@@ -81,6 +81,29 @@ public sealed class ReferencedSpiderlyEnumTests : IDisposable
         Assert.Contains(enums, e => e.Name == "UploadStatusCodes" && e.Namespace == "Spiderly.Shared.Media");
     }
 
+    /// <summary>Generated code names an enum by its short name, so a name two referenced enums share stays out.</summary>
+    [Fact]
+    public void GetSpiderlyEnumsFromCompilation_LeavesOutANameThatTwoReferencedEnumsShare()
+    {
+        CSharpCompilation other = CSharpCompilation.Create(
+            assemblyName: "Fixture.Warehouse",
+            syntaxTrees: [CSharpSyntaxTree.ParseText("""
+                namespace Fixture.Warehouse
+                {
+                    [Spiderly.Shared.Attributes.SpiderlyEnum]
+                    public enum ShipmentStatusCodes { Stored = 1 }
+                }
+                """)],
+            references: TestMetadataReferences.All,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        Compilation compilation = CSharpCompilation.Create(
+            assemblyName: "TestApp.Business",
+            references: ReferencesWithEnums().Append(other.ToMetadataReference()));
+
+        Assert.DoesNotContain(ReferencedAssemblyAnalyzer.GetSpiderlyEnumsFromCompilation(compilation), e => e.Name == "ShipmentStatusCodes");
+    }
+
     /// <summary>
     /// The DTO is the shape <c>IsEnum</c> decides: an enum property stays one scalar property, and a navigation
     /// gets <c>StatusId</c> and <c>StatusDisplayName</c>. The alias lets the DTO name the enum by its short name.
@@ -98,6 +121,7 @@ public sealed class ReferencedSpiderlyEnumTests : IDisposable
         Assert.Matches(@"public ShipmentStatusCodes\?? Status \{", dto);
         Assert.DoesNotContain("StatusDisplayName", dto);
         Assert.DoesNotContain("StatusId", dto);
+        Assert.DoesNotContain("UploadStatusCodes", dto); // a referenced enum that no entity uses gets no alias
     }
 
     /// <summary>The app's own enum of the same name wins: an alias would make the DTO's type differ from the entity's.</summary>

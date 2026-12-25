@@ -201,7 +201,8 @@ namespace Spiderly.SourceGenerators.Shared
         /// The <c>[SpiderlyEnum]</c> enums of the referenced assemblies, ordered by name. It reads only Spiderly.Shared
         /// and the assemblies that reference it, since an enum elsewhere cannot carry <c>SpiderlyEnumAttribute</c>.
         /// It leaves out an enum whose name a type of the current compilation has: the app's own type wins, so the
-        /// generated using alias never hides it.
+        /// generated using alias never hides it. It also leaves out a name that two referenced enums share, since
+        /// generated code names an enum by its short name and cannot tell which one the entity means.
         /// The syntax path (<see cref="PipelineFactory.IsEnumSyntaxTargetForGeneration"/>) sees only the enums of the
         /// current compilation, so an entity property of such an enum read as a navigation (SPIDERLY015).
         /// </summary>
@@ -221,9 +222,26 @@ namespace Spiderly.SourceGenerators.Shared
 
             return enums
                 .Where(e => !currentTypeNames.Contains(e.Name))
+                .GroupBy(e => e.Name)
+                .Where(sameName => sameName.Count() == 1)
+                .Select(sameName => sameName.Single())
                 .OrderBy(e => e.Name)
-                .ThenBy(e => e.Namespace)
                 .ToImmutableArray();
+        }
+
+        /// <summary>
+        /// The referenced enums that a property of <paramref name="entities"/> uses. A generator emits only these, so
+        /// an app's generated code does not grow with each enum Spiderly adds.
+        /// </summary>
+        public static List<ReferencedSpiderlyEnum> UsedBy(this ImmutableArray<ReferencedSpiderlyEnum> referencedEnums, IEnumerable<SpiderlyClass> entities)
+        {
+            HashSet<string> usedTypeNames = new(entities
+                .SelectMany(entity => entity.Properties)
+                .Select(property => property.Type.CoreName));
+
+            return referencedEnums
+                .Where(e => usedTypeNames.Contains(e.Name))
+                .ToList();
         }
 
         private const string SpiderlySharedAssemblyName = "Spiderly.Shared";

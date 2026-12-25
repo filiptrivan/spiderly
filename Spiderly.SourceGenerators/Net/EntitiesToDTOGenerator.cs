@@ -87,7 +87,7 @@ namespace Spiderly.SourceGenerators.Net
             string basePartOfNamespace = Helpers.GetBasePartOfNamespace(namespaceValue);
 
             string result = $$"""
-{{GetUsings(basePartOfNamespace, referencedEnums)}}
+{{GetUsings(basePartOfNamespace, referencedEnums.UsedBy(currentProjectEntities))}}
 
 namespace {{basePartOfNamespace}}.DTO
 {
@@ -231,7 +231,7 @@ namespace {{basePartOfNamespace}}.DTO
             return DTObaseType == null ? "" : $": {DTObaseType}";
         }
 
-        private static string GetUsings(string basePartOfNamespace, ImmutableArray<ReferencedSpiderlyEnum> referencedEnums)
+        private static string GetUsings(string basePartOfNamespace, List<ReferencedSpiderlyEnum> referencedEnums)
         {
             // {basePartOfNamespace}.Enums is needed when entity properties are typed as a
             // [SpiderlyEnum]-decorated enum — the DTO emits the enum type by short name and

@@ -129,8 +129,9 @@ namespace Spiderly.SourceGenerators.Shared
 
         /// <summary>
         /// The <c>[SpiderlyEnum]</c> enums of the referenced assemblies (<see cref="ReferencedAssemblyAnalyzer.GetSpiderlyEnumsFromCompilation"/>).
-        /// A C#-emitting generator writes each one's <see cref="ReferencedSpiderlyEnum.UsingAlias"/>, since its generated
-        /// usings bring in only the app's own enums namespace. The comparer keeps it cached across keystrokes.
+        /// The DTO, the only generated C# that names an enum property's type, writes the <see cref="ReferencedSpiderlyEnum.UsingAlias"/>
+        /// of each one an entity uses, since its usings bring in only the app's own enums namespace. The Angular enums
+        /// file declares each one an entity uses. The comparer keeps it cached across keystrokes.
         /// </summary>
         public static IncrementalValueProvider<ImmutableArray<ReferencedSpiderlyEnum>> GetReferencedSpiderlyEnumsProvider(IncrementalGeneratorInitializationContext context)
         {

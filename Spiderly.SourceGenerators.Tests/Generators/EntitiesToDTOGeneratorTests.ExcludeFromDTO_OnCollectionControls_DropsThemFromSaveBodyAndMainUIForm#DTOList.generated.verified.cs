@@ -8,7 +8,6 @@ using Spiderly.Shared.DTO;
 using Spiderly.Security.DTO;
 using Spiderly.Shared.Helpers;
 using TestApp.Business.Enums;
-using UploadStatusCodes = Spiderly.Shared.Media.UploadStatusCodes;
 
 namespace TestApp.Business.DTO
 {

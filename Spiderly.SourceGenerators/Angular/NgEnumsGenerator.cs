@@ -88,31 +88,13 @@ namespace Spiderly.SourceGenerators.Angular
 
             List<(string Name, List<SpiderlyEnumItem> Items)> enumsToEmit = currentProjectEnums
                 .Select(e => (e.Identifier.Text, Helpers.GetEnumItems(e)))
-                .Concat(GetReferencedEnumsUsedByEntities(referencedEnums, currentProjectEntities))
+                // A referenced enum that an entity uses: the generated entity imports it from this file.
+                .Concat(referencedEnums.UsedBy(currentProjectEntities).Select(e => (e.Name, e.Items)))
                 .ToList();
 
             string result = GetAngularEnums(enumsToEmit, currentProjectClassEnums, currentProjectEntities);
 
             SpiderlyTypeScriptEmission.WriteSpiderlyTypeScriptFile(outputPath, result, nameof(NgEnumsGenerator), "the [SpiderlyEnum] enums and classes, and the [SpiderlyEntity] classes for PermissionCodes");
-        }
-
-        /// <summary>
-        /// The <c>[SpiderlyEnum]</c> enums of a referenced assembly that a current entity's property uses (for example
-        /// <c>UploadRecord.Status</c> of <c>Spiderly.Shared.Media.UploadStatusCodes</c>). The generated entity imports
-        /// them from this file, as it imports the app's own enums. An unused referenced enum is left out, so every
-        /// app's file does not grow with each enum of Spiderly.
-        /// </summary>
-        private static IEnumerable<(string Name, List<SpiderlyEnumItem> Items)> GetReferencedEnumsUsedByEntities(
-            ImmutableArray<ReferencedSpiderlyEnum> referencedEnums,
-            List<SpiderlyClass> currentProjectEntities)
-        {
-            HashSet<string> usedTypeNames = new(currentProjectEntities
-                .SelectMany(entity => entity.Properties)
-                .Select(property => property.Type.CoreName));
-
-            return referencedEnums
-                .Where(e => usedTypeNames.Contains(e.Name))
-                .Select(e => (e.Name, e.Items));
         }
 
         private static string GetAngularEnums(
