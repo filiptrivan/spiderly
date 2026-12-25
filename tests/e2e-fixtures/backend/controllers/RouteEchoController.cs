@@ -7,7 +7,7 @@ namespace __APP_NAME__.WebAPI.Controllers
     /// <summary>
     /// Its [Route] holds two literal segments and no [controller]. So the backend serves /api/Echo/Route/&lt;Action&gt;,
     /// and not /api/RouteEcho/&lt;Action&gt;. route-echo.spec.ts checks that the generated API service calls the URL
-    /// that the backend serves (NgControllersGenerator.GetControllerUrlPath).
+    /// that the backend serves (NgControllerRoute.GetUrlPath).
     /// </summary>
     [SpiderlyController]
     [ApiController]

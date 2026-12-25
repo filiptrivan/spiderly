@@ -91,6 +91,11 @@ namespace Spiderly.SourceGenerators.Shared
 
             foreach (Diagnostic diagnostic in BlobKeyPrefixValidator.Validate(entitiesForBlobKeys))
                 context.ReportDiagnostic(diagnostic);
+
+            // SPIDERLY034 reports rather than throws for the same reason. A referenced project's
+            // columns were checked when that project built.
+            foreach (Diagnostic diagnostic in UnreadableImageFormatValidator.Validate(currentProjectEntities))
+                context.ReportDiagnostic(diagnostic);
         }
     }
 }

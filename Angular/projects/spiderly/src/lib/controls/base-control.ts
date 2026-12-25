@@ -1,4 +1,6 @@
 import { Component, DestroyRef, ElementRef, Input, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AbstractControl } from '@angular/forms';
 import { TranslocoService } from '@jsverse/transloco';
 import { SpiderlyFormControl } from '../components/spiderly-form-control/spiderly-form-control';
 
@@ -34,8 +36,9 @@ export class BaseControl {
   @Input() showTooltip: boolean = false;
   @Input() tooltipText: string = null;
   @Input() tooltipIcon: string = 'pi pi-info-circle';
+  protected readonly destroyRef = inject(DestroyRef);
   constructor(protected translocoService: TranslocoService) {
-    inject(DestroyRef).onDestroy(() => this._control?.detachHost(this));
+    this.destroyRef.onDestroy(() => this._control?.detachHost(this));
   }
 
   /**
@@ -53,6 +56,22 @@ export class BaseControl {
   ngAfterViewInit() {}
 
   /**
+   * A control whose template binds its own inner form control, not `control`, calls this in
+   * `ngOnInit`. Then `form.disable()` and the `[disabled]` input disable the input it renders too.
+   * It follows `control` until the component is destroyed.
+   */
+  protected followDisabledState(inner: AbstractControl): void {
+    if (this.control.disabled) inner.disable({ emitEvent: false });
+    this.control.statusChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((status) => {
+        const disabled = status === 'DISABLED';
+        if (disabled && inner.enabled) inner.disable({ emitEvent: false });
+        else if (!disabled && inner.disabled) inner.enable({ emitEvent: false });
+      });
+  }
+
+  /**
    * Every control's TEMPLATE renders without a control (`*ngIf="control"`, `control?.errors`,
    * spiderly-file's no-control custom uploads), and this was the one shared read that did not —
    * so an absent control took the whole page down through the label rather than rendering
@@ -67,8 +86,17 @@ export class BaseControl {
     return this.label ?? this.control?.labelForDisplay;
   }
 
+  /**
+   * Whether the component shows its control's error: a client validator's error or a server's
+   * (`BaseFormService.showFieldErrors`), once the control is dirty. The component then shows the
+   * message under its input, and gives its PrimeNG input the `p-invalid` class (styles/shared.scss).
+   */
+  showsError(): boolean {
+    return this.control?.errors != null && this.control.dirty;
+  }
+
   getValidationErrrorMessages() {
-    if (this.control?.errors && this.control?.dirty) {
+    if (this.showsError()) {
       // It should always be one error message for single form control,
       // also i don't need to reassign it to null because it will be shown only when control.valid == false
       return this.control.errors['_'];

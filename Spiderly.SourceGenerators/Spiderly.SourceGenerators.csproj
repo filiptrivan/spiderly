@@ -1,12 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>20.1.0</Version>
     <TargetFramework>netstandard2.0</TargetFramework>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <!-- CS8509 (a switch expression misses a named enum value) is an error.
-         Its use: NgDetailsPropertyBlockGenerator.GetUIStringControlType.
+         Its use: NgDetailsControlType.GetUIStringControlType.
          CS8524 (a switch expression misses an unnamed value, such as (UIControlTypeCodes)17) is off.
          Only a discard arm covers that value, and a discard arm hides CS8509. -->
     <WarningsAsErrors>Nullable;CS8509</WarningsAsErrors>
@@ -60,4 +59,7 @@
     </Target>
     <!-- END HACK -->
 
+  <ItemGroup>
+    <PackageReference Include="MinVer" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

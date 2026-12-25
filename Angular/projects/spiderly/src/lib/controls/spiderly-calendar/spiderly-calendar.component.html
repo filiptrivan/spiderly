@@ -20,6 +20,7 @@
   <p-datepicker
     *ngIf="control"
     [formControl]="usesStringProxy() ? internalControl : control"
+    [class.p-invalid]="showsError()"
     (onBlur)="control.markAsDirty()"
     [dateFormat]="timeOnly ? '' : 'dd.mm.yy.'"
     iconDisplay="input"
@@ -30,7 +31,7 @@
     appendTo="body"
     [fluid]="true"
   />
-  <small *ngIf="control?.errors && control?.dirty" class="spiderly-error-message">
+  <small *ngIf="showsError()" class="spiderly-error-message">
     {{ getValidationErrrorMessages() }}
   </small>
 </div>

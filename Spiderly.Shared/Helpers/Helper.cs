@@ -79,32 +79,6 @@ namespace Spiderly.Shared.Helpers
             return ids1.Except(ids2).Any() || ids2.Except(ids1).Any();
         }
 
-        public static ID GetObjectIdFromFileName<ID>(string fileName) where ID : struct
-        {
-            List<string> parts = fileName.Split('-').ToList();
-
-            if (parts.Count < 2)
-                throw new SecurityViolationException($"Invalid file name format ({fileName}).");
-
-            string idPart = parts[0];
-
-            // Try to convert the string part to the specified struct type
-            if (TypeDescriptor.GetConverter(typeof(ID)).IsValid(idPart))
-                return (ID)TypeDescriptor.GetConverter(typeof(ID)).ConvertFromString(idPart)!; // Non-null: IsValid guarantees the conversion succeeds, and ID is a struct
-
-            throw new InvalidCastException($"Cannot convert '{idPart}' to {typeof(ID)}. Id part can't be null, for new objects it should be 0.");
-        }
-
-        public static string GetFileExtensionFromFileName(string fileName)
-        {
-            List<string> parts = fileName.Split('.').ToList();
-
-            if (parts.Count < 2) // It could be only 2, it's not the same validation as spliting with '-'
-                throw new SecurityViolationException($"Invalid file name format ({fileName}).");
-
-            return parts.Last(); // The file could be .abc.png
-        }
-
         #region SQL Server
 
         public static string? CreateSqlServerConnectionString(string databaseName)
@@ -581,26 +555,6 @@ namespace Spiderly.Shared.Helpers
             return RefuseAtUploadedFile(() => ValidateImageDimensions(imageStream, width, height, localizer));
         }
 
-        /// <summary>
-        /// Optimizes a generated upload's posted image (<see cref="OptimizeImage"/>). An image that cannot be
-        /// read is a 422 at <see cref="UploadedFileFieldPointer"/>, as <see cref="ValidateUploadedFile"/>'s is.
-        /// </summary>
-        public static Task<byte[]> OptimizeUploadedImage(Stream imageStream, IStringLocalizer? localizer = null)
-        {
-            return RefuseAtUploadedFile(() => OptimizeImage(imageStream, localizer: localizer));
-        }
-
-        /// <summary>
-        /// Optimizes a generated editor upload's posted image (<see cref="OptimizeImageWithDimensions"/>). An image
-        /// that cannot be read is a 422 at <see cref="UploadedFileFieldPointer"/>, as <see cref="ValidateUploadedFile"/>'s is.
-        /// </summary>
-        public static Task<(byte[] Bytes, int Width, int Height)> OptimizeUploadedImageWithDimensions(
-            Stream imageStream,
-            IStringLocalizer? localizer = null)
-        {
-            return RefuseAtUploadedFile(() => OptimizeImageWithDimensions(imageStream, localizer: localizer));
-        }
-
         private static Task RefuseAtUploadedFile(Func<Task> check)
         {
             return RefuseAtUploadedFile(async () =>
@@ -652,8 +606,8 @@ namespace Spiderly.Shared.Helpers
         };
 
         /// <summary>
-        /// True for content types the generated <c>OnBefore*IsUploaded</c> hook may route through
-        /// image validation/optimization — raster <c>image/*</c> types only. SVG is an image
+        /// True for raster <c>image/*</c> types, the ones whose size the image reader reads: a generated
+        /// upload runs its column's image check (<c>ValidateImageFor…</c>) only for these. SVG is an image
         /// content type but a vector text format the image reader cannot decode; it must pass through raw
         /// (its safety is enforced by <see cref="ValidateFileSignature"/>'s XML content validation).
         /// </summary>
@@ -662,51 +616,6 @@ namespace Spiderly.Shared.Helpers
             return contentType != null
                 && contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
                 && !contentType.Equals(SvgMimeType, StringComparison.OrdinalIgnoreCase);
-        }
-
-        /// <summary>
-        /// Returns <paramref name="fileName"/> with its extension corrected to match what the
-        /// bytes actually are. Blob keys and Content-Type are derived from the file name, but the
-        /// optimize hooks may transcode the content (rasters → WebP by default, anything a
-        /// consumer override produces) — this keeps the stored key honest without trusting what
-        /// the hook was expected to do. Detection is by magic bytes; when the content is
-        /// undetectable, or the current extension is already valid for the detected type
-        /// (<c>.jpg</c> for JPEG must not churn to <c>.jpeg</c>), the name is returned unchanged.
-        /// </summary>
-        public static string AlignExtensionWithContent(string fileName, byte[] content, string? declaredContentType = null)
-        {
-            // SVG is a text format with NO magic bytes, so detection can only see the generic XML
-            // (or plain-text) shape underneath it — "aligning" renames logo.svg to logo.xml, which
-            // is then served as text/xml and stops rendering in an <img>. ValidateFileSignature
-            // carves SVG out for exactly this reason and validates it structurally instead.
-            if (SvgMimeType.Equals(declaredContentType, StringComparison.OrdinalIgnoreCase))
-                return fileName;
-
-            // Inspect a bounded HEAD of the content, not the whole array: Mime-Detective's stream
-            // reader buffers up to its 10 MB MaxFileSize regardless of input size, so inspecting a
-            // 300 KB image cost a 10 MB LOH allocation (measured 2,3 ms; 50 ms for a video) to read
-            // bytes that all sit in the first few hundred. 64 KB clears every signature offset in
-            // the default pack (the largest, ISO, is at 32769). A format whose signature sits past
-            // the window is simply not detected, and an undetected type keeps the original name.
-            var results = FileSignatures.Inspector.Inspect(content, 0, Math.Min(content.Length, 65536));
-
-            string currentExtension = GetFileExtensionFromFileName(fileName);
-
-            // ANY match that already agrees with the name wins. Container formats match several
-            // definitions at once — an .avif is also a generic ISO ftyp, a .docx is also a .zip —
-            // so trusting only the first would rename a specific format to its generic parent.
-            if (results.Any(r => !r.Definition.File.Extensions.IsDefaultOrEmpty
-                    && r.Definition.File.Extensions.Contains(currentExtension, StringComparer.OrdinalIgnoreCase)))
-                return fileName;
-
-            ImmutableArray<string> detectedExtensions = results
-                .Select(r => r.Definition.File.Extensions)
-                .FirstOrDefault(e => !e.IsDefaultOrEmpty);
-
-            if (detectedExtensions.IsDefaultOrEmpty)
-                return fileName;
-
-            return Path.ChangeExtension(fileName, detectedExtensions[0]);
         }
 
         /// <summary>

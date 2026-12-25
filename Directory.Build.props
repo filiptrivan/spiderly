@@ -6,4 +6,18 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
+
+  <!-- A release is a v* tag that semantic-release makes. MinVer reads it as the version of the five packed
+       projects, each of which references MinVer (umbrella ADR 0309). Between tags a build gets the next
+       patch with a prerelease label. -->
+  <PropertyGroup>
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+  </PropertyGroup>
+
+  <!-- Each project keeps a packages.lock.json of every package it restores, direct and transitive, with its hash.
+       A restore writes it: commit it with the change to Directory.Packages.props. A restore in locked mode fails on a
+       lock file that differs. So a check run that restores before it cuts the network tests the pinned packages. -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
 </Project>

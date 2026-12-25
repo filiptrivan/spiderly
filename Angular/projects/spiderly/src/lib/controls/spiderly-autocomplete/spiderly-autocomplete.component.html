@@ -11,6 +11,7 @@
       *ngIf="control"
       [id]="label"
       [formControl]="helperFormControl"
+      [class.p-invalid]="showsError()"
       [placeholder]="placeholder"
       [suggestions]="options"
       (completeMethod)="search($event)"
@@ -28,7 +29,7 @@
       [lazy]="true"
       optionLabel="displayName"
     ></p-autocomplete>
-    <small *ngIf="control?.errors && control?.dirty" class="spiderly-error-message">
+    <small *ngIf="showsError()" class="spiderly-error-message">
       {{ getValidationErrrorMessages() }}
     </small>
   </div>

@@ -1,36 +1,26 @@
 using System.Linq;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 
 namespace Spiderly.Shared.Helpers
 {
     /// <summary>
-    /// Provider-neutral conventions for constructing and inspecting blob storage keys.
-    /// Keys follow <c>{KeyPrefix}/{ObjectId}/{FileName}</c>, where <c>{KeyPrefix}</c> defaults to
-    /// <c>{EntityName}/{PropertyName}</c> and is overridable per property via
-    /// <c>[…Storage(KeyPrefix = "…")]</c>, and <c>{FileName}</c> is either
-    /// <c>{Slug}-{suffix}.{ext}</c> when the entity supplies a descriptive name (keys are
-    /// public, indexed URLs — the slug is the descriptive signal, the random suffix is what makes
-    /// per-upload immutable caching safe) or <c>{BlobGuid}.{ext}</c> when it doesn't. Inserts
-    /// (objectId "0" or empty) route through the <c>{KeyPrefix}/_tmp/{UploadGuid}/</c> staging
-    /// prefix until the entity is saved and the blob is promoted — descriptive names apply at
-    /// promotion, never in staging (no trusted entity exists yet).
-    /// <para>
-    /// Naming POLICY — slug folding, length cap, suffix length — is <see cref="BlobKeyOptions"/>,
-    /// so a consumer can correct or replace it. The path STRUCTURE above is not configurable:
-    /// cleanup and staging promotion scope by listing <c>{KeyPrefix}/{ObjectId}/</c>, so changing
-    /// it would break blob deletion rather than merely renaming things.
-    /// </para>
+    /// Provider-neutral conventions for blob storage keys. The media store's key is
+    /// <see cref="BuildContentKey"/>: <c>{KeyPrefix}/{slug}-{16 hex}.{ext}</c>, where <c>{KeyPrefix}</c> defaults to
+    /// <c>{EntityName}/{PropertyName}</c> and is overridable per property via <c>[…Storage(KeyPrefix = "…")]</c>.
+    /// Naming policy (slug folding, length cap) is <see cref="BlobKeyOptions"/>.
     /// </summary>
     public static class BlobKeyConventions
     {
-        public const string StagingSegment = "_tmp";
+        /// <summary>
+        /// The folder Spiderly before 21 staged a new row's upload in, <c>{KeyPrefix}/_tmp/{guid}/</c>. Its files are
+        /// no longer moved by a save, so a save refuses such an address (<see cref="IsRetiredStagingKey"/>).
+        /// </summary>
+        private const string RetiredStagingSegment = "_tmp";
 
         /// <summary>
-        /// Folds an arbitrary descriptive name (an entity slug, a raw display name, anything a
-        /// consumer's <c>GetBlobDescriptiveName…</c> hook returns) into a key-safe ASCII slug:
+        /// Folds an arbitrary descriptive name (an upload's <c>name</c>, such as a row's display name) into a key-safe ASCII slug:
         /// lowercase, digits and dashes only, diacritics transliterated (<c>š→s</c>, <c>ü→u</c>,
         /// plus <see cref="BlobKeyOptions.Transliterations"/>), separator runs collapsed, and
         /// capped at <see cref="BlobKeyOptions.MaxSlugLength"/> on a word boundary. Returns
@@ -91,77 +81,58 @@ namespace Spiderly.Shared.Helpers
                 : $"{entityName}/{propertyName}";
 
         /// <summary>
-        /// Builds the storage key for an upload. With a usable <paramref name="descriptiveName"/>
-        /// the file segment is <c>{slug}-{suffix}.{ext}</c>; without one it is <c>{Guid}.{ext}</c>.
-        /// Staging ids route to the <c>_tmp</c> prefix and never carry a descriptive name (see
-        /// class docs). Pass <paramref name="options"/> to override naming policy; omitting it
-        /// uses <see cref="BlobKeyOptions.Default"/>.
+        /// The hex characters of the SHA-256 in a content key (<see cref="BuildContentKey"/>): 64 bits, so two
+        /// different files of one prefix and name share a key about once in 2^32 files.
         /// </summary>
-        public static string BuildKey(string fileName, string keyPrefix, string objectId, string? descriptiveName = null, BlobKeyOptions? options = null)
-        {
-            string extension = Helper.GetFileExtensionFromFileName(fileName);
-
-            return IsStagingObjectId(objectId)
-                ? $"{keyPrefix}/{StagingSegment}/{Guid.NewGuid()}/{Guid.NewGuid()}.{extension}"
-                : $"{keyPrefix}/{objectId}/{BuildFileSegment(descriptiveName, options)}.{extension}";
-        }
-
-        public static bool IsStagingObjectId(string objectId) =>
-            string.IsNullOrEmpty(objectId) || objectId == "0";
-
-        public static bool IsStagingKey(string key, string keyPrefix) =>
-            !string.IsNullOrEmpty(key)
-            && key.StartsWith($"{keyPrefix}/{StagingSegment}/", StringComparison.Ordinal);
+        public const int ContentHashLength = 16;
 
         /// <summary>
-        /// The whole promotion decision for an <see cref="Interfaces.IFileManager"/> adapter:
-        /// returns the permanent-path key for a staged upload, or <c>null</c> when the move
-        /// should be skipped (key already permanent, or no real object id yet).
-        /// <para>
-        /// <paramref name="resolveDescriptiveName"/> is awaited ONLY when a promotion is actually
-        /// due — that ordering is the whole reason it is a factory rather than a value, since
-        /// resolving it is typically a database query, and every save of an entity with a blob
-        /// property calls this. Adapters must call this rather than hand-rolling the guard, or
-        /// they silently pay that query on every save.
-        /// </para>
+        /// The key of the media store (<c>IMediaStore.PutAsync</c>): <c>{keyPrefix}/{slug}-{16 hex}.{extension}</c>,
+        /// or <c>{keyPrefix}/{16 hex}.{extension}</c> when <paramref name="name"/> gives no slug. The hex is the start of
+        /// <paramref name="sha256Hex"/>, the hash of the stored bytes, so the same bytes and name give the same key, and
+        /// new bytes a new key (the immutable cache stays right). It holds no row id and no <c>_tmp</c>. The slug is
+        /// <see cref="SlugifyDescriptiveName"/>'s, under <paramref name="options"/>.
         /// </summary>
-        public static async Task<string?> TryBuildPromotedKeyAsync(
-            string currentKey,
-            string keyPrefix,
-            string objectId,
-            Func<Task<string>>? resolveDescriptiveName,
-            BlobKeyOptions? options = null)
+        /// <param name="keyPrefix">The column's prefix.</param>
+        /// <param name="name">Text for a readable key, such as the row's display name, or null.</param>
+        /// <param name="sha256Hex">The lower-case hex SHA-256 of the stored bytes.</param>
+        /// <param name="extension">The stored format's extension, without its dot.</param>
+        /// <param name="options">The slug options; <see cref="BlobKeyOptions.Default"/> when null.</param>
+        public static string BuildContentKey(string keyPrefix, string? name, string sha256Hex, string extension, BlobKeyOptions? options = null)
         {
-            if (IsStagingObjectId(objectId) || !IsStagingKey(currentKey, keyPrefix))
+            ArgumentException.ThrowIfNullOrWhiteSpace(keyPrefix);
+            ArgumentException.ThrowIfNullOrWhiteSpace(extension);
+            if (sha256Hex == null || sha256Hex.Length < ContentHashLength)
+                throw new ArgumentException($"The hash must hold at least {ContentHashLength} hex characters.", nameof(sha256Hex));
+
+            string hash = sha256Hex[..ContentHashLength];
+            string? slug = SlugifyDescriptiveName(name, options);
+            string fileSegment = slug == null ? hash : $"{slug}-{hash}";
+
+            return $"{keyPrefix.TrimEnd('/')}/{fileSegment}.{extension}";
+        }
+
+        /// <summary>
+        /// Whether <paramref name="key"/> lies in a <c>_tmp</c> folder, where Spiderly before 21 staged a new row's
+        /// upload. A save refuses it with "upload again".
+        /// </summary>
+        public static bool IsRetiredStagingKey(string key)
+        {
+            ArgumentNullException.ThrowIfNull(key);
+            return key.Split('/').SkipLast(1).Contains(RetiredStagingSegment, StringComparer.Ordinal);
+        }
+
+        /// <summary>
+        /// The key of an address of a storage whose address is its key (a private bucket, the disk): the address
+        /// itself, or null for a URL, a rooted path or a path that leaves the storage (<c>..</c>).
+        /// </summary>
+        public static string? KeyOfKeyAddress(string address)
+        {
+            ArgumentNullException.ThrowIfNull(address);
+            if (address.Length == 0 || address.Contains("://", StringComparison.Ordinal) || address.StartsWith('/') || address.StartsWith('\\'))
                 return null;
 
-            string? descriptiveName = resolveDescriptiveName == null ? null : await resolveDescriptiveName();
-
-            return TryBuildPromotedKey(currentKey, keyPrefix, objectId, out string? newKey, descriptiveName, options)
-                ? newKey
-                : null;
-        }
-
-        /// <summary>
-        /// Returns <c>true</c> and emits the permanent-path key when the current key is a
-        /// staged upload that needs promotion. Returns <c>false</c> (leaving <paramref name="newKey"/>
-        /// null) when the move should be skipped — either because the key is already permanent
-        /// or because no real object id is available yet. Promotion is where a staged upload
-        /// first meets its saved entity, so this is where the descriptive name lands in the key.
-        /// </summary>
-        public static bool TryBuildPromotedKey(string currentKey, string keyPrefix, string objectId, [NotNullWhen(true)] out string? newKey, string? descriptiveName = null, BlobKeyOptions? options = null)
-        {
-            if (string.IsNullOrEmpty(currentKey)
-                || IsStagingObjectId(objectId)
-                || !IsStagingKey(currentKey, keyPrefix))
-            {
-                newKey = null;
-                return false;
-            }
-
-            string extension = Helper.GetFileExtensionFromFileName(currentKey);
-            newKey = $"{keyPrefix}/{objectId}/{BuildFileSegment(descriptiveName, options)}.{extension}";
-            return true;
+            return address.Split('/', '\\').Contains("..") ? null : address;
         }
 
         /// <summary>
@@ -184,35 +155,9 @@ namespace Spiderly.Shared.Helpers
         }
 
         /// <summary>
-        /// The extensionless file segment: slug plus an 8-char random suffix, or a bare GUID when
-        /// no usable descriptive name exists. The random part is load-bearing either way — blobs
-        /// are served with <c>Cache-Control: immutable</c>, so every upload must mint a new key
-        /// or replaced content would be cached stale for up to a year.
-        /// </summary>
-        private static string BuildFileSegment(string? descriptiveName, BlobKeyOptions? options)
-        {
-            options ??= BlobKeyOptions.Default;
-
-            string? slug = SlugifyDescriptiveName(descriptiveName, options);
-
-            // No usable name still needs a unique segment, so the GUID path ignores the suffix
-            // setting entirely — a consumer turning the suffix off is opting out of cache-busting
-            // for NAMED keys, not asking for colliding ones.
-            if (slug == null)
-                return Guid.NewGuid().ToString();
-
-            int suffixLength = Math.Clamp(options.UniquenessSuffixLength, 0, 32);
-
-            return suffixLength == 0
-                ? slug
-                : $"{slug}-{Guid.NewGuid().ToString("N")[..suffixLength]}";
-        }
-
-        /// <summary>
         /// The only thing enforced on a custom <see cref="BlobKeyOptions.Slugifier"/>'s output:
-        /// it must stay a single path segment. Either separator would move the blob outside the
-        /// prefix that cleanup and staging promotion list — which deletes files rather than
-        /// renaming them — and on disk-backed storage a <c>..</c> segment escapes the root
+        /// it must stay a single path segment. Either separator would move the blob outside its
+        /// column's prefix, and on disk-backed storage a <c>..</c> segment escapes the root
         /// entirely. Everything else is the consumer's business.
         /// </summary>
         private static string? SanitizeCustomSlug(string? slug)

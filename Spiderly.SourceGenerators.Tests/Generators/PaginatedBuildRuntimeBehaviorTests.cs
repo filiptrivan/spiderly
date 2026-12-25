@@ -18,8 +18,22 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// behavior and is the dangerous one: an unknown filter key returned UNFILTERED results the caller
 /// would treat as filtered.
 /// </summary>
-public class PaginatedBuildRuntimeBehaviorTests
+public class PaginatedBuildRuntimeBehaviorTests : IClassFixture<PaginatedBuildRuntimeBehaviorTests.WarmedProbe>
 {
+    /// <summary>
+    /// Warms the Build probe (<see cref="GeneratedBuildRuntimeHarness"/>) before the first test of this class.
+    /// <see cref="GeneratedSaveProbeCollection"/> does the same for the save probe, and its summary gives the reason.
+    /// Measured 2026-12-24, this class run alone: with no warm-up, its first test took 4 s.
+    /// Each other test took under 0.11 s.
+    /// </summary>
+    public sealed class WarmedProbe : IAsyncLifetime
+    {
+        // Any valid filter and row: only the compile and the warm-up matter here. A failure throws, so it fails the class.
+        public Task InitializeAsync() => RunBuildAsync(new FilterDTO { Rows = 10 }, ("A", 1));
+
+        public Task DisposeAsync() => Task.CompletedTask;
+    }
+
     [Fact]
     public async Task UnknownSortField_ThrowsBusinessExceptionNamingFieldAndSortableFields()
     {

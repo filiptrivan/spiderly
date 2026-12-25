@@ -229,7 +229,8 @@ export class BaseFormService {
    * Shows each field error of a refused save (a 422 `validation_failed`) under the control at its
    * JSON Pointer, with a red border. Then it scrolls to and focuses the first one on the page.
    * Call it in the save's error callback, with the form group that built the request body.
-   * An error stays until the person edits its control, or until {@link clearFieldErrors}.
+   * An error stays while its control holds the refused value (`SpiderlyFormControl.showFieldError`),
+   * or until {@link clearFieldErrors}.
    * An error goes to the toast when no Spiderly control component shows its control on the page.
    * When the form holds that control, the toast starts with the control's label.
    *
@@ -257,11 +258,7 @@ export class BaseFormService {
         return;
       }
 
-      // '_' is the key that each control component shows (BaseControl.getValidationErrrorMessages).
-      control.setErrors({
-        _: fieldErrors.messagesAt(pointer).join(' '),
-        [SERVER_ERROR_KEY]: true,
-      });
+      control.showFieldError(fieldErrors.messagesAt(pointer).join(' '));
       control.markAsDirty();
       fieldErrors.claim(pointer);
       shown.push(host);
@@ -279,8 +276,8 @@ export class BaseFormService {
       Object.values(control.controls).forEach((child: AbstractControl) =>
         this.clearFieldErrors(child),
       );
-    } else if (control.errors?.[SERVER_ERROR_KEY]) {
-      control.updateValueAndValidity();
+    } else if (control instanceof SpiderlyFormControl) {
+      control.clearFieldError();
     }
   };
 
@@ -401,9 +398,6 @@ export class BaseFormService {
 
   //#endregion
 }
-
-/** Marks an error that came from the server, so {@link BaseFormService.clearFieldErrors} finds it. */
-const SERVER_ERROR_KEY = 'server';
 
 /** Scrolls to the first of `hosts` in page order, and focuses it. */
 const focusFirst = (hosts: BaseControl[]): void => {

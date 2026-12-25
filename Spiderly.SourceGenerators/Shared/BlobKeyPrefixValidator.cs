@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Spiderly.SourceGenerators.Models;
-using Spiderly.SourceGenerators.Net;
 
 namespace Spiderly.SourceGenerators.Shared
 {
@@ -12,11 +11,11 @@ namespace Spiderly.SourceGenerators.Shared
     /// unlike the per-entity validators it emits two different KINDS of finding and must be able
     /// to report several: <c>SPIDERLY030</c> (Error — a prefix that loses files) and
     /// <c>SPIDERLY031</c> (Warning — a prefix that merely departs from house style). See
-    /// <see cref="SpiderlyDiagnostics.InvalidBlobKeyPrefix"/> for why those are separate ids.
+    /// <see cref="BlobDiagnostics.InvalidBlobKeyPrefix"/> for why those are separate ids.
     /// <para>
     /// The which-path-does-a-custom-prefix-bind-to rule is NOT re-derived here: it is
-    /// <see cref="Extensions.GetEffectiveKeyPrefix"/>, shared with
-    /// <see cref="ServiceSaveGenerator.GetBlobKeyPrefixExpression"/>. A second spelling of it made
+    /// <see cref="BlobPropertyExtensions.GetEffectiveKeyPrefix"/>, shared with
+    /// <see cref="BlobKeyPrefixExpression.ForBlob"/>. A second spelling of it made
     /// the validator pass while the generator emitted a different prefix — a guard that stops
     /// guarding without failing, which is worse than no guard.
     /// </para>
@@ -28,7 +27,7 @@ namespace Spiderly.SourceGenerators.Shared
         /// bar: it permits uppercase, underscores and dots (all legal keys everywhere Spiderly
         /// stores blobs) and rejects only what genuinely breaks — whitespace and non-ASCII would
         /// percent-encode in the public URL, and an empty segment means a leading, trailing or
-        /// doubled slash, which changes the key depth that cleanup lists by.
+        /// doubled slash, an empty path segment in every key.
         /// <para>
         /// Not <c>RegexOptions.Compiled</c>: measured, compiling costs ~10,9 ms of Reflection.Emit
         /// at first use against ~0,3 ms interpreted, and saves ~3,6 µs per validation run —
@@ -76,7 +75,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (!UsableAsKeyPrefix.IsMatch(prefix))
             {
                 diagnostics.Add(Diagnostic.Create(
-                    SpiderlyDiagnostics.InvalidBlobKeyPrefix, location,
+                    BlobDiagnostics.InvalidBlobKeyPrefix, location,
                     prefix, entity.Name, property.Name,
                     "unusable as a storage key. Use slash-separated segments of ASCII letters, digits, '.', '_' or '-' — no whitespace, no non-ASCII (it would percent-encode in the public URL), and no leading, trailing or doubled slash."));
                 return;
@@ -88,18 +87,18 @@ namespace Spiderly.SourceGenerators.Shared
             if (prefix.Split('/').Any(segment => segment.All(c => c == '.')))
             {
                 diagnostics.Add(Diagnostic.Create(
-                    SpiderlyDiagnostics.InvalidBlobKeyPrefix, location,
+                    BlobDiagnostics.InvalidBlobKeyPrefix, location,
                     prefix, entity.Name, property.Name,
                     "contains a '.' or '..' path segment. Disk-backed storage resolves the prefix as a real directory, so a traversal segment would delete files outside the storage root during cleanup."));
                 return;
             }
 
-            if (prefix.Split('/').Any(segment => segment == BlobKeyConventionsMirror.StagingSegment))
+            if (prefix.Split('/').Any(segment => segment == BlobKeyConventionsMirror.RetiredStagingSegment))
             {
                 diagnostics.Add(Diagnostic.Create(
-                    SpiderlyDiagnostics.InvalidBlobKeyPrefix, location,
+                    BlobDiagnostics.InvalidBlobKeyPrefix, location,
                     prefix, entity.Name, property.Name,
-                    $"uses the reserved '{BlobKeyConventionsMirror.StagingSegment}' segment, which marks not-yet-promoted uploads. A prefix containing it makes permanent blobs read as staged."));
+                    $"uses the reserved '{BlobKeyConventionsMirror.RetiredStagingSegment}' segment, where Spiderly before 21 staged uploads. A save refuses every address under it."));
                 return;
             }
 
@@ -114,7 +113,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (departures.Count > 0)
             {
                 diagnostics.Add(Diagnostic.Create(
-                    SpiderlyDiagnostics.UnconventionalBlobKeyPrefix, location,
+                    BlobDiagnostics.UnconventionalBlobKeyPrefix, location,
                     prefix, entity.Name, property.Name, string.Join(" and ", departures)));
             }
         }
@@ -134,10 +133,10 @@ namespace Spiderly.SourceGenerators.Shared
                     if (first == second || first.StartsWith($"{second}/") || second.StartsWith($"{first}/"))
                     {
                         diagnostics.Add(Diagnostic.Create(
-                            SpiderlyDiagnostics.InvalidBlobKeyPrefix,
+                            BlobDiagnostics.InvalidBlobKeyPrefix,
                             secondProperty.Location ?? secondEntity.Location,
                             second, secondEntity.Name, secondProperty.Name,
-                            $"collides with prefix '{first}' of '{firstEntity.Name}.{firstProperty.Name}'. Prefixes are the cleanup/staging listing scope, so each must be unique and none may be a path-parent of another."));
+                            $"collides with prefix '{first}' of '{firstEntity.Name}.{firstProperty.Name}'. A prefix names where its column's files live, so each must be unique and none may be a path-parent of another."));
 
                         return; // one collision per build is enough to act on; more would be noise
                     }
@@ -148,11 +147,11 @@ namespace Spiderly.SourceGenerators.Shared
         /// <summary>
         /// The source generator is a dependency-free netstandard2.0 analyzer and cannot reference
         /// <c>Spiderly.Shared</c>, so the one constant it needs from
-        /// <c>BlobKeyConventions</c> is mirrored here. Keep the two in step.
+        /// <c>BlobKeyConventions</c> (its private <c>RetiredStagingSegment</c>) is mirrored here. Keep the two in step.
         /// </summary>
         private static class BlobKeyConventionsMirror
         {
-            public const string StagingSegment = "_tmp";
+            public const string RetiredStagingSegment = "_tmp";
         }
     }
 }
