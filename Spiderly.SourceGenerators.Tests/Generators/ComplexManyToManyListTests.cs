@@ -104,7 +104,7 @@ public class ComplexManyToManyListTests
         // (RegisterSafeImplementationSourceOutput); one inside a pipeline Select stage still lands in
         // Exception. Both are worth asserting.
         Assert.Null(result.Exception);
-        Assert.DoesNotContain(result.Diagnostics, x => x.Id == SpiderlyDiagnostics.GeneratorFaulted.Id);
+        Assert.DoesNotContain(result.Diagnostics, x => x.Id == SafeSourceOutput.GeneratorFaulted.Id);
         // "No fault" would also hold for a generator that silently emitted nothing.
         Assert.NotEmpty(result.GeneratedSources);
     }

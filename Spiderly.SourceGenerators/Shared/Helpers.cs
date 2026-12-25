@@ -120,7 +120,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (m2mWithManyProperties.Count != 2)
             {
                 throw SpiderlyDiagnostics.Create(
-                    SpiderlyDiagnostics.ManyToManyRequiresExactlyTwoWithMany,
+                    RelationshipDiagnostics.ManyToManyRequiresExactlyTwoWithMany,
                     manyToManyEntity.Location,
                     manyToManyEntity.Name, m2mWithManyProperties.Count);
             }

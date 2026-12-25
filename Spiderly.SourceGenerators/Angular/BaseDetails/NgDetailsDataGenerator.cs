@@ -103,7 +103,7 @@ namespace Spiderly.SourceGenerators.Angular
         /// <summary>
         /// Emits the client-side option population for enum dropdown properties (e.g.
         /// <c>this.severityOptionsForAnnouncement = getAnnouncementSeverityCodesNamebookList(this.translocoService);</c>).
-        /// Enums render as a dropdown via <see cref="NgDetailsPropertyBlockGenerator.GetUIControlType"/> and get an
+        /// Enums render as a dropdown via <see cref="NgDetailsControlType.GetUIControlType"/> and get an
         /// <c>optionsFor{Entity}</c> variable, but — unlike FK dropdowns — they have no backend list endpoint; their
         /// options come from the generated TS enum, so they need their own population path (FK populate gates on the
         /// explicit <c>[UIControlType("Dropdown")]</c> attribute, which an enum never carries).
@@ -115,7 +115,7 @@ namespace Spiderly.SourceGenerators.Angular
             // No explicit ordered-O2M recursion here (unlike the FK populate): GetEnumDropdownContexts already
             // flattens nested properties, and an enum's option list is scope-independent (the same global list
             // regardless of which nested form group binds it), so there's nothing per-scope to recurse for.
-            foreach (PropertyWithContext context in NgDetailsPropertyBlockGenerator.GetEnumDropdownContexts(entity, entities, customDTOClasses))
+            foreach (PropertyWithContext context in NgDetailsProperties.GetEnumDropdownContexts(entity, entities, customDTOClasses))
             {
                 result.Add($$"""
             this.{{context.Property.Name.FirstCharToLower()}}OptionsFor{{context.Entity.Name}} = get{{context.Property.Type.CoreName}}NamebookList(this.translocoService);
@@ -129,11 +129,11 @@ namespace Spiderly.SourceGenerators.Angular
         {
             List<string> result = new();
 
-            List<PropertyWithContext> contexts = NgDetailsPropertyBlockGenerator.GetAllPropertiesWithContext(entity, entities, customDTOClasses);
+            List<PropertyWithContext> contexts = NgDetailsProperties.GetAllPropertiesWithContext(entity, entities, customDTOClasses);
 
             foreach (PropertyWithContext context in contexts.Where(x => x.FormControlName != null))
             {
-                UIControlTypeCodes controlType = NgDetailsPropertyBlockGenerator.GetUIControlType(context.Property);
+                UIControlTypeCodes controlType = NgDetailsControlType.GetUIControlType(context.Property);
 
                 if (controlType == UIControlTypeCodes.Autocomplete ||
                     controlType == UIControlTypeCodes.MultiAutocomplete)
@@ -166,7 +166,7 @@ namespace Spiderly.SourceGenerators.Angular
                     continue;
                 }
 
-                UIControlTypeCodes controlType = NgDetailsPropertyBlockGenerator.GetUIControlType(property);
+                UIControlTypeCodes controlType = NgDetailsControlType.GetUIControlType(property);
 
                 if (controlType == UIControlTypeCodes.File)
                 {
@@ -203,7 +203,7 @@ namespace Spiderly.SourceGenerators.Angular
                     continue;
                 }
 
-                UIControlTypeCodes controlType = NgDetailsPropertyBlockGenerator.GetUIControlType(property);
+                UIControlTypeCodes controlType = NgDetailsControlType.GetUIControlType(property);
 
                 if (controlType == UIControlTypeCodes.File)
                 {
@@ -329,7 +329,7 @@ namespace Spiderly.SourceGenerators.Angular
 
                 foreach (SpiderlyProperty m2mProp in childEntity.GetComplexManyToManyListProperties())
                 {
-                    string orderedFormArray = NgDetailsPropertyBlockGenerator.GetOrderedOneToManyFormArray(entity, orderedProp, isFromOrderedOneToMany);
+                    string orderedFormArray = NgDetailsNestedFormBlockGenerator.GetOrderedOneToManyFormArray(entity, orderedProp, isFromOrderedOneToMany);
 
                     formGroupInitialValues.Add($$"""
                     {{orderedFormArray}}.formGroupInitialValues = {

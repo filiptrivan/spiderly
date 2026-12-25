@@ -31,7 +31,7 @@ namespace Spiderly.SourceGenerators.Net
                     if (m2mProperty == null)
                     {
                         throw SpiderlyDiagnostics.Create(
-                            SpiderlyDiagnostics.OneToManyMissingM2MWithMany,
+                            RelationshipDiagnostics.OneToManyMissingM2MWithMany,
                             oneToManyProperty.Location ?? entity.Location,
                             entity.Name);
                     }

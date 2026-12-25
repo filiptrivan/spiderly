@@ -20,7 +20,7 @@ namespace Spiderly.SourceGenerators.Shared
 
                 // SPIDERLY022 — self-referential 1-1 unsupported
                 if (targetTypeName == entity.Name)
-                    throw SpiderlyDiagnostics.Create(SpiderlyDiagnostics.OneToOneSelfReferential,
+                    throw SpiderlyDiagnostics.Create(RelationshipDiagnostics.OneToOneSelfReferential,
                         nav.Location ?? entity.Location, entity.Name, nav.Name);
 
                 SpiderlyClass principal = allEntities.FirstOrDefault(c => c.Name == targetTypeName);
@@ -34,17 +34,17 @@ namespace Spiderly.SourceGenerators.Shared
 
                     // SPIDERLY020 — declared inverse nav must exist and be single-valued of this entity's type
                     if (inverse == null || inverse.Type.Name != entity.Name)
-                        throw SpiderlyDiagnostics.Create(SpiderlyDiagnostics.OneToOneInverseNavNotFound,
+                        throw SpiderlyDiagnostics.Create(RelationshipDiagnostics.OneToOneInverseNavNotFound,
                             nav.Location ?? entity.Location, inverseName, entity.Name, nav.Name, principal.Name);
 
                     // SPIDERLY019 — both sides carry [WithOne]
                     if (inverse.HasWithOneAttribute())
-                        throw SpiderlyDiagnostics.Create(SpiderlyDiagnostics.OneToOneOnBothSides,
+                        throw SpiderlyDiagnostics.Create(RelationshipDiagnostics.OneToOneOnBothSides,
                             nav.Location ?? entity.Location, entity.Name, nav.Name, principal.Name, inverse.Name);
 
                     // SPIDERLY021 — [Required] on the principal-side nav is unenforceable
                     if (inverse.IsEffectivelyRequired())
-                        throw SpiderlyDiagnostics.Create(SpiderlyDiagnostics.OneToOneRequiredOnPrincipal,
+                        throw SpiderlyDiagnostics.Create(RelationshipDiagnostics.OneToOneRequiredOnPrincipal,
                             inverse.Location ?? principal.Location, principal.Name, inverse.Name);
                 }
             }
