@@ -139,8 +139,8 @@ public class SpiderlyExceptionHandlerTests
     }
 
     /// <summary>
-    /// The generated deletes end in these two methods. They delete with <c>ExecuteDeleteAsync</c>, which runs
-    /// no <c>SaveChanges</c>, so EF Core throws the provider's exception with no <see cref="DbUpdateException"/> around it.
+    /// The generated deletes end in these two methods. Both throw the bare shape that
+    /// <see cref="SpiderlyExceptionClassifier.GetDbConstraintErrorCode"/> describes.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -155,11 +155,10 @@ public class SpiderlyExceptionHandlerTests
         await context.SaveChangesAsync();
         ServiceBase service = new(context, new PassthroughStringLocalizer());
 
-        Exception? exception = await Record.ExceptionAsync(() => deleteList
+        SqliteException exception = await Assert.ThrowsAsync<SqliteException>(() => deleteList
             ? service.DeleteEntitiesAsync<Company, long>([1])
             : service.DeleteEntityAsync<Company, long>(1));
 
-        Assert.NotNull(exception);
         await AssertForeignKeyViolationAsync(exception);
     }
 
