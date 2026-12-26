@@ -37,7 +37,10 @@ namespace Spiderly.Shared.Tests
             new object[] { new DbUpdateException("update failed", new Microsoft.Data.Sqlite.SqliteException("UNIQUE constraint failed: Book.Isbn", 19, 2067)), LogLevel.Information },
             new object[] { DbUpdate("23503"), LogLevel.Warning }, // foreign_key_violation
             // SQLite foreign key violation (SQLITE_CONSTRAINT_FOREIGNKEY): the same 409.
-            new object[] { new DbUpdateException("update failed", new Microsoft.Data.Sqlite.SqliteException("FOREIGN KEY constraint failed", 19, 787)), LogLevel.Warning },
+            new object[] { new DbUpdateException("update failed", SqliteForeignKey()), LogLevel.Warning },
+            // The same two with no DbUpdateException around them: see GetDbConstraintErrorCode.
+            new object[] { Postgres("23503"), LogLevel.Warning },
+            new object[] { SqliteForeignKey(), LogLevel.Warning },
         };
 
         public static IEnumerable<object[]> ReportableExceptions => new List<object[]>
@@ -45,6 +48,7 @@ namespace Spiderly.Shared.Tests
             new object[] { new SecurityViolationException("File content mismatch") },
             new object[] { new InvalidOperationException("Synchronous operations are disallowed") },
             new object[] { DbUpdate("42P01") }, // undefined_table — a real bug, not a constraint
+            new object[] { Postgres("42P01") },
             new object[] { new DbUpdateException("fail", new InvalidOperationException("boom")) },
         };
 
@@ -65,6 +69,12 @@ namespace Spiderly.Shared.Tests
         }
 
         private static DbUpdateException DbUpdate(string sqlState) =>
-            new("update failed", new PostgresException("dup", "ERROR", "ERROR", sqlState));
+            new("update failed", Postgres(sqlState));
+
+        private static PostgresException Postgres(string sqlState) =>
+            new("dup", "ERROR", "ERROR", sqlState);
+
+        private static Microsoft.Data.Sqlite.SqliteException SqliteForeignKey() =>
+            new("FOREIGN KEY constraint failed", 19, 787);
     }
 }

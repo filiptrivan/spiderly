@@ -47,7 +47,7 @@ namespace Spiderly.Shared.Exceptions
             DbUpdateConcurrencyException => LogLevel.Warning,
             // The handler answers a unique violation as a SpiderlyValidationException (a 422), so it logs as one.
             DbUpdateException dbUpdate when UniqueViolation.Is(dbUpdate) => LogLevel.Information,
-            DbUpdateException dbUpdate when GetDbConstraintErrorCode(dbUpdate) != null => LogLevel.Warning,
+            _ when GetDbConstraintErrorCode(exception) != null => LogLevel.Warning,
             _ => LogLevel.Error,
         };
 
@@ -64,26 +64,30 @@ namespace Spiderly.Shared.Exceptions
         public static bool IsExpected(Exception exception) => GetLogLevel(exception) < LogLevel.Error;
 
         /// <summary>
-        /// Maps a <see cref="DbUpdateException"/> to the matching <see cref="ApiErrorCodes"/> when its inner
-        /// exception is a recognized foreign-key constraint violation (PostgreSQL, SQL Server or SQLite); returns
-        /// <c>null</c> for any other database failure. The single detector used both to classify the log level
-        /// above and to build the 409 response body in <see cref="SpiderlyExceptionHandler"/>. A unique
-        /// violation is a 422 field error instead: <see cref="UniqueViolation"/>.
+        /// Maps a recognized foreign-key constraint violation (PostgreSQL, SQL Server or SQLite) to the matching
+        /// <see cref="ApiErrorCodes"/>; returns <c>null</c> for any other exception. It takes both shapes: the
+        /// <see cref="DbUpdateException"/> that <c>SaveChanges</c> throws around the provider's exception, and the
+        /// bare provider's exception that <c>ExecuteDelete</c> and <c>ExecuteUpdate</c> throw. The single
+        /// detector used both to classify the log level above and to build the 409 response body in
+        /// <see cref="SpiderlyExceptionHandler"/>. A unique violation is a 422 field error instead:
+        /// <see cref="UniqueViolation"/>.
         /// </summary>
-        public static string? GetDbConstraintErrorCode(DbUpdateException exception)
+        public static string? GetDbConstraintErrorCode(Exception exception)
         {
+            Exception? databaseError = exception is DbUpdateException ? exception.InnerException : exception;
+
             // SQL Server ships no named-constant class for this (unlike Npgsql's PostgresErrorCodes), so keep the int.
             const int sqlServerForeignKey = 547;
             // SQLITE_CONSTRAINT_FOREIGNKEY, an extended code. An int, as UniqueViolation keeps SQLite's unique codes.
             const int sqliteConstraintForeignKey = 787;
 
-            if (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+            if (databaseError is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
                 return ApiErrorCodes.ForeignKeyViolation;
 
-            if (exception.InnerException is SqlException { Number: sqlServerForeignKey })
+            if (databaseError is SqlException { Number: sqlServerForeignKey })
                 return ApiErrorCodes.ForeignKeyViolation;
 
-            if (exception.InnerException is SqliteException { SqliteExtendedErrorCode: sqliteConstraintForeignKey })
+            if (databaseError is SqliteException { SqliteExtendedErrorCode: sqliteConstraintForeignKey })
                 return ApiErrorCodes.ForeignKeyViolation;
 
             return null;
