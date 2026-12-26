@@ -357,13 +357,18 @@ export function ReflectProp(target: any, propertyKey: string) {
   Reflect.defineMetadata(PROPS_KEY, [...props, propertyKey], target);
 }
 
+/** `width` and `height` are both absent for a picture the browser cannot decode (a TIFF in Chrome). */
 export function getImageDimensions(
   file: File,
-): Promise<{ width: number; height: number }> {
+): Promise<{ width?: number; height?: number }> {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
       resolve({ width: img.width, height: img.height });
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = () => {
+      resolve({ width: undefined, height: undefined });
       URL.revokeObjectURL(img.src);
     };
     img.src = URL.createObjectURL(file);
