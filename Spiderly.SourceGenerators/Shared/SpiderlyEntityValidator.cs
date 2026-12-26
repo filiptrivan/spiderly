@@ -48,7 +48,7 @@ namespace Spiderly.SourceGenerators.Shared
             foreach (SpiderlyProperty property in entity.Properties)
             {
                 if (property.FindMaxFileSizeAttribute() is { Int32Value: null })
-                    throw SpiderlyDiagnostics.Create(SpiderlyDiagnostics.InvalidMaxFileSize,
+                    throw SpiderlyDiagnostics.Create(BlobDiagnostics.InvalidMaxFileSize,
                         property.Location ?? entity.Location, property.EntityName ?? entity.Name, property.Name);
             }
         }

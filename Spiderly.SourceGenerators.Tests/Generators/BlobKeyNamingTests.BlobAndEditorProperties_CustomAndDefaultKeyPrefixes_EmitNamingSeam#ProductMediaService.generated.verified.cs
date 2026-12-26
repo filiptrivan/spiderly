@@ -37,6 +37,10 @@ namespace TestApp.Business.Services
     {
         protected readonly EntityServiceDependencies _deps;
         private readonly S3PublicStorageService _s3PublicStorageService;
+        /// <summary>The save's file step, resolved when a save or a delete uses it.</summary>
+        private global::Spiderly.Shared.Media.SaveFileStep _saveFileStep => _deps.ServiceProvider.GetRequiredService<global::Spiderly.Shared.Media.SaveFileStep>();
+        /// <summary>The media store, resolved when an upload uses it.</summary>
+        private global::Spiderly.Shared.Interfaces.IMediaStore _mediaStore => _deps.ServiceProvider.GetRequiredService<global::Spiderly.Shared.Interfaces.IMediaStore>();
 
 
         public ProductMediaServiceGenerated(EntityServiceDependencies deps) : base(deps.Context, deps.Localizer)
@@ -295,6 +299,11 @@ namespace TestApp.Business.Services
                 await AuthorizeProductMediaSaveAsync(saveBodyDTO.ProductMediaDTO, authorizeUpdate, authorizeInsert);
 
             await NormalizeAndValidateProductMediaSaveBodyAsync(saveBodyDTO);
+            if (saveBodyDTO.ProductMediaDTO != null)
+            {
+                ProductMediaDTO dto = saveBodyDTO.ProductMediaDTO;
+                await CheckProductMediaFileAddressesAsync(dto, dto.Id > 0 ? await _deps.Context.DbSet<ProductMedia>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == dto.Id) : null);
+            }
         }
 
         /// <summary>
@@ -505,15 +514,23 @@ namespace TestApp.Business.Services
 
                 await AuthorizeProductMediaSaveAsync(dto, authorizeUpdate, authorizeInsert);
 
+                string currentUrl = null;
+                string currentThumbnailUrl = null;
+                string currentHtmlDescription = null;
                 if (dto.Id > 0)
                 {
                     poco = await GetInstanceAsync<ProductMedia, long>(dto.Id, dto.Version);
+                    currentUrl = poco.Url;
+                    currentThumbnailUrl = poco.ThumbnailUrl;
+                    currentHtmlDescription = poco.HtmlDescription;
+                    await CheckProductMediaFileAddressesAsync(dto, poco);
                     await OnBeforeProductMediaUpdate(poco, dto);
                     dto.Adapt(poco, Mapper.ProductMediaDTOToEntityConfig());
                     dbSet.Update(poco);
                 }
                 else
                 {
+                    await CheckProductMediaFileAddressesAsync(dto, null);
                     poco = dto.Adapt<ProductMedia>(Mapper.ProductMediaDTOToEntityConfig());
                     await OnBeforeProductMediaInsert(poco, dto);
                     await dbSet.AddAsync(poco);
@@ -523,48 +540,32 @@ namespace TestApp.Business.Services
 
                 await _deps.Context.SaveChangesAsync();
 
-                bool anyBlobMoved = false;
-                if (!string.IsNullOrEmpty(poco.Url))
-                {
-                    string movedUrl = await _s3PublicStorageService.MoveBlobToEntityPathAsync(poco.Url, "products", poco.Id.ToString(), () => GetBlobDescriptiveNameForUrlOfProductMedia(poco.Id));
-                    if (movedUrl != poco.Url)
-                    {
-                        poco.Url = movedUrl;
-                        dto.Url = movedUrl;
-                        anyBlobMoved = true;
-                    }
-                }
-                if (!string.IsNullOrEmpty(poco.ThumbnailUrl))
-                {
-                    string movedThumbnailUrl = await _s3PublicStorageService.MoveBlobToEntityPathAsync(poco.ThumbnailUrl, nameof(ProductMedia) + "/" + nameof(ProductMedia.ThumbnailUrl), poco.Id.ToString(), () => GetBlobDescriptiveNameForThumbnailUrlOfProductMedia(poco.Id));
-                    if (movedThumbnailUrl != poco.ThumbnailUrl)
-                    {
-                        poco.ThumbnailUrl = movedThumbnailUrl;
-                        dto.ThumbnailUrl = movedThumbnailUrl;
-                        anyBlobMoved = true;
-                    }
-                }
-                if (!string.IsNullOrEmpty(poco.HtmlDescription))
-                {
-                    string movedHtmlDescription = await _s3PublicStorageService.MoveBlobToEntityPathAsync(poco.HtmlDescription, nameof(ProductMedia) + "/" + nameof(ProductMedia.HtmlDescription), poco.Id.ToString(), () => GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(poco.Id));
-                    if (movedHtmlDescription != poco.HtmlDescription)
-                    {
-                        poco.HtmlDescription = movedHtmlDescription;
-                        dto.HtmlDescription = movedHtmlDescription;
-                        anyBlobMoved = true;
-                    }
-                }
-                if (anyBlobMoved) await _deps.Context.SaveChangesAsync();
+                await _saveFileStep.WrittenAsync(currentUrl, poco.Url);
+                _saveFileStep.Replaced(_s3PublicStorageService, currentUrl, poco.Url);
+                await _saveFileStep.WrittenAsync(currentThumbnailUrl, poco.ThumbnailUrl);
+                _saveFileStep.Replaced(_s3PublicStorageService, currentThumbnailUrl, poco.ThumbnailUrl);
 
-                await _s3PublicStorageService.DeleteNonActiveBlobs(dto.Url, "products", poco.Id.ToString());
-                await _s3PublicStorageService.DeleteNonActiveBlobs(dto.ThumbnailUrl, nameof(ProductMedia) + "/" + nameof(ProductMedia.ThumbnailUrl), poco.Id.ToString());
-                await _s3PublicStorageService.DeleteNonActiveBlobs(dto.HtmlDescription, nameof(ProductMedia) + "/" + nameof(ProductMedia.HtmlDescription), poco.Id.ToString());
-
-                List<string> activeHtmlDescriptionImageUrls = Helper.ExtractImageUrlsFromHtml(dto.HtmlDescription);
-                await _s3PublicStorageService.DeleteNonActiveEditorImages(activeHtmlDescriptionImageUrls, "products-description", poco.Id.ToString());
+                await _saveFileStep.EditorWrittenAsync(_s3PublicStorageService, currentHtmlDescription, poco.HtmlDescription);
             });
 
             return poco;
+        }
+
+        /// <summary>
+        /// The check of the save's file step for each blob column of a ProductMedia whose address changes: it must be
+        /// on its storage's host and outside a retired <c>_tmp/</c> folder, and an address with no Upload record must
+        /// answer a HEAD. A save and its dry run
+        /// call it. A refusal throws a SpiderlyValidationException (a 422).
+        /// </summary>
+        /// <param name="dto">The ProductMediaDTO the save writes.</param>
+        /// <param name="current">The stored row, or null for a new row.</param>
+        protected async Task CheckProductMediaFileAddressesAsync(ProductMediaDTO dto, ProductMedia current)
+        {
+            FieldErrors fieldErrors = new FieldErrors();
+            string dtoPointer = JsonPointer.Child("", nameof(ProductMediaSaveBodyDTO.ProductMediaDTO));
+            await _saveFileStep.CheckAsync(_s3PublicStorageService, current?.Url, dto.Url, JsonPointer.Child(dtoPointer, nameof(ProductMediaDTO.Url)), fieldErrors);
+            await _saveFileStep.CheckAsync(_s3PublicStorageService, current?.ThumbnailUrl, dto.ThumbnailUrl, JsonPointer.Child(dtoPointer, nameof(ProductMediaDTO.ThumbnailUrl)), fieldErrors);
+            fieldErrors.ThrowIfAny();
         }
 
         private async Task AuthorizeProductMediaSaveAsync(ProductMediaDTO dto, bool authorizeUpdate, bool authorizeInsert)
@@ -613,428 +614,214 @@ namespace TestApp.Business.Services
         protected virtual Task OnBeforeProductMediaInsert(ProductMedia productMedia, ProductMediaDTO productMediaDTO) => Task.CompletedTask;
 
         /// <summary>
-        /// Uploads a blob/file for the Url property of ProductMedia.
-        /// Automatically optimizes images before upload. The entity ID is extracted from the filename.
+        /// Uploads a file for the Url column of ProductMedia. The media store passes it through the app's
+        /// Upload rule and puts it at its final address, <c>{prefix}/{slug(name)}-{hash}.{ext}</c>. A save then writes
+        /// the answer's address in the column. The file's name is never read.
         /// </summary>
-        /// <param name="file">The file to upload</param>
-        /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
-        /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageForUrlOfProductMedia</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
-        /// <returns>The filename in storage, or an empty string for a dry run</returns>
-        public virtual async Task<string> UploadUrlForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
+        /// <param name="file">The posted file.</param>
+        /// <param name="name">Text for a readable address, such as the row's display name; null for the hash alone.</param>
+        /// <param name="authorize">Whether the caller needs the Insert or the Update permission of ProductMedia.</param>
+        /// <param name="dryRun">When true, the upload runs every check and answers the address it would get, and puts no file.</param>
+        /// <returns>The address, and the picture's width and height (null for a file that is no raster picture).</returns>
+        public virtual async Task<UploadedFileDTO> UploadUrlForProductMedia(IFormFile file, string name, bool authorize, bool dryRun = false)
         {
-            long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
+            await OnBeforeUrlBlobForProductMediaUploadIsAuthorized(file);
 
-            await OnBeforeUrlBlobForProductMediaUploadIsAuthorized(file, id);
-
-            if (id > 0 && authorizeUpdate)
-            {
-                await _deps.AuthorizationService.AuthorizeUrlForProductMediaUpdateAndThrow(id);
-            }
-            else if (authorizeInsert)
-            {
-                await _deps.AuthorizationService.AuthorizeUrlForProductMediaInsertAndThrow();
-            }
+            if (authorize)
+                await _deps.AuthorizationService.AuthorizeUrlForProductMediaUploadAndThrow();
 
             await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
-            string fileName;
 
+            byte[] bytes;
             using (Stream stream = file.OpenReadStream())
             {
-                if (dryRun)
-                {
-                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (Helper.IsOptimizableImage(file.ContentType))
-                        await ValidateImageForUrlOfProductMedia(stream, file, id);
-
-                    return string.Empty;
-                }
-
-                byte[] byteArray = await OnBeforeUrlBlobForProductMediaIsUploaded(stream, file, id);
-
-                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForUrlOfProductMedia(id) : string.Empty;
-
-                // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
-                // storage key's extension + Content-Type are derived from this name.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
-
-                using (Stream updatedStream = new MemoryStream(byteArray))
-                {
-                    fileName = await _s3PublicStorageService.UploadFileAsync(uploadFileName, "products", id.ToString(), updatedStream, descriptiveName);
-                }
+                bytes = await Helper.ReadAllBytesAsync(stream);
             }
 
-            return fileName;
+            global::Spiderly.Shared.Media.MediaColumn column = new("products", typeof(S3PublicStorageService), new[] { "image/*" }, (stored, mediaType, _) => Helper.IsOptimizableImage(mediaType) ? ValidateImageForUrlOfProductMedia(stored) : Task.CompletedTask);
+            global::Spiderly.Shared.Media.StoredMedia media = dryRun
+                ? await _mediaStore.DryRunPutAsync(bytes, column, name)
+                : await _mediaStore.PutAsync(bytes, column, name);
+
+            return new UploadedFileDTO { Url = media.Address, Width = media.Width, Height = media.Height };
         }
 
         /// <summary>
-        /// Optional descriptive name for blobs uploaded to the Url property. When it returns a
-        /// non-empty value, the value is slugified and becomes the human/SEO-readable part of the storage
-        /// key (<c>{prefix}/{id}/{slug}-{suffix}.{ext}</c>); the default (empty) keeps the GUID-only key.
-        /// Called with the owning entity's id on direct upload (id &gt; 0) and lazily at staged-blob
-        /// promotion — typically overridden to return the entity's (or its parent's) slug or display name.
-        /// </summary>
-        /// <example>
-        /// <code>
-        /// public override async Task&lt;string&gt; GetBlobDescriptiveNameForUrlOfProductMedia(long id) =>
-        ///     await _context.DbSet&lt;ProductMedia&gt;().Where(x => x.Id == id).Select(x => x.Name).SingleAsync();
-        /// </code>
-        /// </example>
-        public virtual Task<string> GetBlobDescriptiveNameForUrlOfProductMedia(long id) => Task.FromResult(string.Empty);
-
-        /// <summary>
-        /// Lifecycle hook called before blob upload is authorized. It sees only the file: a refusal of the
-        /// ProductMedia it belongs to goes in ValidateProductMediaAsync, which the save runs.
+        /// Lifecycle hook called before the upload of a Url file is authorized. It sees only the file: a
+        /// refusal of the ProductMedia it belongs to goes in ValidateProductMediaAsync, which the save runs.
         /// </summary>
         /// <param name="file">The file being uploaded</param>
-        /// <param name="id">The entity ID</param>
-        public virtual Task OnBeforeUrlBlobForProductMediaUploadIsAuthorized (IFormFile file, long id) => Task.CompletedTask;
-
-        /// <summary>
-        /// Lifecycle hook called before blob is uploaded to storage.
-        /// Default implementation validates and optimizes images. Override to customize file processing.
-        /// </summary>
-        /// <param name="stream">The file stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        /// <returns>Processed file bytes</returns>
-        public virtual async Task<byte[]> OnBeforeUrlBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
-        {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
-            {
-                await ValidateImageForUrlOfProductMedia(stream, file, id);
-                stream.Position = 0;
-                return await OptimizeImageForUrlOfProductMedia(stream, file, id);
-            }
-            else
-            {
-                return await Helper.ReadAllBytesAsync(stream);
-            }
-        }
-
-        /// <summary>
-        /// Validates image dimensions and other constraints for the Url property.
-        /// Override to customize validation logic (e.g., different dimension requirements, aspect ratio checks).
-        /// </summary>
-        /// <param name="stream">The image stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        public virtual Task ValidateImageForUrlOfProductMedia(Stream stream, IFormFile file, long id) => Task.CompletedTask;
-
-        /// <summary>
-        /// Optimizes the image for the Url property.
-        /// Override to customize optimization (e.g., different quality, resizing, format conversion).
-        /// </summary>
-        /// <param name="stream">The image stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        /// <returns>Optimized image bytes</returns>
-        public virtual async Task<byte[]> OptimizeImageForUrlOfProductMedia(Stream stream, IFormFile file, long id)
-        {
-            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
-        }
-
-        /// <summary>
-        /// Uploads a blob/file for the ThumbnailUrl property of ProductMedia.
-        /// Automatically optimizes images before upload. The entity ID is extracted from the filename.
-        /// </summary>
-        /// <param name="file">The file to upload</param>
-        /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
-        /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageForThumbnailUrlOfProductMedia</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
-        /// <returns>The filename in storage, or an empty string for a dry run</returns>
-        public virtual async Task<string> UploadThumbnailUrlForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
-        {
-            long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
-
-            await OnBeforeThumbnailUrlBlobForProductMediaUploadIsAuthorized(file, id);
-
-            if (id > 0 && authorizeUpdate)
-            {
-                await _deps.AuthorizationService.AuthorizeThumbnailUrlForProductMediaUpdateAndThrow(id);
-            }
-            else if (authorizeInsert)
-            {
-                await _deps.AuthorizationService.AuthorizeThumbnailUrlForProductMediaInsertAndThrow();
-            }
-
-            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
-            string fileName;
-
-            using (Stream stream = file.OpenReadStream())
-            {
-                if (dryRun)
-                {
-                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (Helper.IsOptimizableImage(file.ContentType))
-                        await ValidateImageForThumbnailUrlOfProductMedia(stream, file, id);
-
-                    return string.Empty;
-                }
-
-                byte[] byteArray = await OnBeforeThumbnailUrlBlobForProductMediaIsUploaded(stream, file, id);
-
-                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForThumbnailUrlOfProductMedia(id) : string.Empty;
-
-                // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
-                // storage key's extension + Content-Type are derived from this name.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
-
-                using (Stream updatedStream = new MemoryStream(byteArray))
-                {
-                    fileName = await _s3PublicStorageService.UploadFileAsync(uploadFileName, nameof(ProductMedia) + "/" + nameof(ProductMedia.ThumbnailUrl), id.ToString(), updatedStream, descriptiveName);
-                }
-            }
-
-            return fileName;
-        }
-
-        /// <summary>
-        /// Optional descriptive name for blobs uploaded to the ThumbnailUrl property. When it returns a
-        /// non-empty value, the value is slugified and becomes the human/SEO-readable part of the storage
-        /// key (<c>{prefix}/{id}/{slug}-{suffix}.{ext}</c>); the default (empty) keeps the GUID-only key.
-        /// Called with the owning entity's id on direct upload (id &gt; 0) and lazily at staged-blob
-        /// promotion — typically overridden to return the entity's (or its parent's) slug or display name.
-        /// </summary>
         /// <example>
         /// <code>
-        /// public override async Task&lt;string&gt; GetBlobDescriptiveNameForThumbnailUrlOfProductMedia(long id) =>
-        ///     await _context.DbSet&lt;ProductMedia&gt;().Where(x => x.Id == id).Select(x => x.Name).SingleAsync();
+        /// public override Task OnBeforeUrlBlobForProductMediaUploadIsAuthorized(IFormFile file) =&gt;
+        ///     file.Length == 0 ? throw new BusinessException("The file is empty.") : Task.CompletedTask;
         /// </code>
         /// </example>
-        public virtual Task<string> GetBlobDescriptiveNameForThumbnailUrlOfProductMedia(long id) => Task.FromResult(string.Empty);
+        public virtual Task OnBeforeUrlBlobForProductMediaUploadIsAuthorized(IFormFile file) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before blob upload is authorized. It sees only the file: a refusal of the
-        /// ProductMedia it belongs to goes in ValidateProductMediaAsync, which the save runs.
+        /// The Url column's own check of a raster picture, after the app's Upload rule, in an upload and its
+        /// dry run. A <c>BusinessException</c> refuses the picture with a 422 at <c>/file</c>. Override it for a check of
+        /// this column only, such as an aspect ratio.
         /// </summary>
-        /// <param name="file">The file being uploaded</param>
-        /// <param name="id">The entity ID</param>
-        public virtual Task OnBeforeThumbnailUrlBlobForProductMediaUploadIsAuthorized (IFormFile file, long id) => Task.CompletedTask;
-
-        /// <summary>
-        /// Lifecycle hook called before blob is uploaded to storage.
-        /// Default implementation validates and optimizes images. Override to customize file processing.
-        /// </summary>
-        /// <param name="stream">The file stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        /// <returns>Processed file bytes</returns>
-        public virtual async Task<byte[]> OnBeforeThumbnailUrlBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
-        {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
-            {
-                await ValidateImageForThumbnailUrlOfProductMedia(stream, file, id);
-                stream.Position = 0;
-                return await OptimizeImageForThumbnailUrlOfProductMedia(stream, file, id);
-            }
-            else
-            {
-                return await Helper.ReadAllBytesAsync(stream);
-            }
-        }
-
-        /// <summary>
-        /// Validates image dimensions and other constraints for the ThumbnailUrl property.
-        /// Override to customize validation logic (e.g., different dimension requirements, aspect ratio checks).
-        /// </summary>
-        /// <param name="stream">The image stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        public virtual Task ValidateImageForThumbnailUrlOfProductMedia(Stream stream, IFormFile file, long id) => Task.CompletedTask;
-
-        /// <summary>
-        /// Optimizes the image for the ThumbnailUrl property.
-        /// Override to customize optimization (e.g., different quality, resizing, format conversion).
-        /// </summary>
-        /// <param name="stream">The image stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        /// <returns>Optimized image bytes</returns>
-        public virtual async Task<byte[]> OptimizeImageForThumbnailUrlOfProductMedia(Stream stream, IFormFile file, long id)
-        {
-            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
-        }
-
-        /// <summary>
-        /// Uploads a blob/file for the HtmlDescription property of ProductMedia.
-        /// Automatically optimizes images before upload. The entity ID is extracted from the filename.
-        /// </summary>
-        /// <param name="file">The file to upload</param>
-        /// <param name="authorizeUpdate">Whether to perform authorization check for Update operation</param>
-        /// <param name="authorizeInsert">Whether to perform authorization check for Insert operation</param>
-        /// <param name="dryRun">When true, the upload authorizes and checks the file (an image also through <c>ValidateImageForHtmlDescriptionOfProductMedia</c>), then stops: it runs no <c>OnBefore…</c> hook and stores no file</param>
-        /// <returns>The filename in storage, or an empty string for a dry run</returns>
-        public virtual async Task<string> UploadHtmlDescriptionForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
-        {
-            long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
-
-            await OnBeforeHtmlDescriptionBlobForProductMediaUploadIsAuthorized(file, id);
-
-            if (id > 0 && authorizeUpdate)
-            {
-                await _deps.AuthorizationService.AuthorizeHtmlDescriptionForProductMediaUpdateAndThrow(id);
-            }
-            else if (authorizeInsert)
-            {
-                await _deps.AuthorizationService.AuthorizeHtmlDescriptionForProductMediaInsertAndThrow();
-            }
-
-            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
-            string fileName;
-
-            using (Stream stream = file.OpenReadStream())
-            {
-                if (dryRun)
-                {
-                    // OnBefore hooks hold writes only, so a dry run stops before them and runs only the image check.
-                    if (Helper.IsOptimizableImage(file.ContentType))
-                        await ValidateImageForHtmlDescriptionOfProductMedia(stream, file, id);
-
-                    return string.Empty;
-                }
-
-                byte[] byteArray = await OnBeforeHtmlDescriptionBlobForProductMediaIsUploaded(stream, file, id);
-
-                string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(id) : string.Empty;
-
-                // The optimize hook may have transcoded the bytes (rasters -> WebP by default), and the
-                // storage key's extension + Content-Type are derived from this name.
-                string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
-
-                using (Stream updatedStream = new MemoryStream(byteArray))
-                {
-                    fileName = await _s3PublicStorageService.UploadFileAsync(uploadFileName, nameof(ProductMedia) + "/" + nameof(ProductMedia.HtmlDescription), id.ToString(), updatedStream, descriptiveName);
-                }
-            }
-
-            return fileName;
-        }
-
-        /// <summary>
-        /// Optional descriptive name for blobs uploaded to the HtmlDescription property. When it returns a
-        /// non-empty value, the value is slugified and becomes the human/SEO-readable part of the storage
-        /// key (<c>{prefix}/{id}/{slug}-{suffix}.{ext}</c>); the default (empty) keeps the GUID-only key.
-        /// Called with the owning entity's id on direct upload (id &gt; 0) and lazily at staged-blob
-        /// promotion — typically overridden to return the entity's (or its parent's) slug or display name.
-        /// </summary>
+        /// <param name="bytes">The picture's bytes as the media store stores them.</param>
         /// <example>
         /// <code>
-        /// public override async Task&lt;string&gt; GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(long id) =>
-        ///     await _context.DbSet&lt;ProductMedia&gt;().Where(x => x.Id == id).Select(x => x.Name).SingleAsync();
+        /// public override Task ValidateImageForUrlOfProductMedia(byte[] bytes) =&gt;
+        ///     ImageReader.Identify(bytes).Size.Width &lt; 600 ? throw new BusinessException("The picture is too narrow.") : Task.CompletedTask;
         /// </code>
         /// </example>
-        public virtual Task<string> GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(long id) => Task.FromResult(string.Empty);
+        public virtual Task ValidateImageForUrlOfProductMedia(byte[] bytes) => Task.CompletedTask;
 
         /// <summary>
-        /// Lifecycle hook called before blob upload is authorized. It sees only the file: a refusal of the
-        /// ProductMedia it belongs to goes in ValidateProductMediaAsync, which the save runs.
+        /// Uploads a file for the ThumbnailUrl column of ProductMedia. The media store passes it through the app's
+        /// Upload rule and puts it at its final address, <c>{prefix}/{slug(name)}-{hash}.{ext}</c>. A save then writes
+        /// the answer's address in the column. The file's name is never read.
         /// </summary>
-        /// <param name="file">The file being uploaded</param>
-        /// <param name="id">The entity ID</param>
-        public virtual Task OnBeforeHtmlDescriptionBlobForProductMediaUploadIsAuthorized (IFormFile file, long id) => Task.CompletedTask;
-
-        /// <summary>
-        /// Lifecycle hook called before blob is uploaded to storage.
-        /// Default implementation validates and optimizes images. Override to customize file processing.
-        /// </summary>
-        /// <param name="stream">The file stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        /// <returns>Processed file bytes</returns>
-        public virtual async Task<byte[]> OnBeforeHtmlDescriptionBlobForProductMediaIsUploaded (Stream stream, IFormFile file, long id)
+        /// <param name="file">The posted file.</param>
+        /// <param name="name">Text for a readable address, such as the row's display name; null for the hash alone.</param>
+        /// <param name="authorize">Whether the caller needs the Insert or the Update permission of ProductMedia.</param>
+        /// <param name="dryRun">When true, the upload runs every check and answers the address it would get, and puts no file.</param>
+        /// <returns>The address, and the picture's width and height (null for a file that is no raster picture).</returns>
+        public virtual async Task<UploadedFileDTO> UploadThumbnailUrlForProductMedia(IFormFile file, string name, bool authorize, bool dryRun = false)
         {
-            if (Helper.IsOptimizableImage(file.ContentType)) // rasters only — SVG can't go through the image reader, it passes through raw
-            {
-                await ValidateImageForHtmlDescriptionOfProductMedia(stream, file, id);
-                stream.Position = 0;
-                return await OptimizeImageForHtmlDescriptionOfProductMedia(stream, file, id);
-            }
-            else
-            {
-                return await Helper.ReadAllBytesAsync(stream);
-            }
-        }
+            await OnBeforeThumbnailUrlBlobForProductMediaUploadIsAuthorized(file);
 
-        /// <summary>
-        /// Validates image dimensions and other constraints for the HtmlDescription property.
-        /// Override to customize validation logic (e.g., different dimension requirements, aspect ratio checks).
-        /// </summary>
-        /// <param name="stream">The image stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        public virtual Task ValidateImageForHtmlDescriptionOfProductMedia(Stream stream, IFormFile file, long id) => Task.CompletedTask;
-
-        /// <summary>
-        /// Optimizes the image for the HtmlDescription property.
-        /// Override to customize optimization (e.g., different quality, resizing, format conversion).
-        /// </summary>
-        /// <param name="stream">The image stream</param>
-        /// <param name="file">The form file</param>
-        /// <param name="id">The entity ID</param>
-        /// <returns>Optimized image bytes</returns>
-        public virtual async Task<byte[]> OptimizeImageForHtmlDescriptionOfProductMedia(Stream stream, IFormFile file, long id)
-        {
-            return await Helper.OptimizeUploadedImage(stream, _deps.Localizer);
-        }
-
-        /// <summary>
-        /// Uploads an image of the HtmlDescription editor of ProductMedia, optimized, and answers its URL and size.
-        /// </summary>
-        /// <param name="dryRun">When true, the upload authorizes, checks the file and measures the image, then stops: it stores no file and answers an empty URL</param>
-        public virtual async Task<EditorImageUploadResultDTO> UploadHtmlDescriptionImageForProductMedia(IFormFile file, bool authorizeUpdate, bool authorizeInsert, bool dryRun = false)
-        {
-            long id = Helper.GetObjectIdFromFileName<long>(file.FileName);
-
-            if (id > 0 && authorizeUpdate)
-            {
-                await _deps.AuthorizationService.AuthorizeHtmlDescriptionImageForProductMediaUpdateAndThrow(id);
-            }
-            else if (authorizeInsert)
-            {
-                await _deps.AuthorizationService.AuthorizeHtmlDescriptionImageForProductMediaInsertAndThrow();
-            }
+            if (authorize)
+                await _deps.AuthorizationService.AuthorizeThumbnailUrlForProductMediaUploadAndThrow();
 
             await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
-            string imageUrl = string.Empty;
-            int imageWidth;
-            int imageHeight;
 
+            byte[] bytes;
             using (Stream stream = file.OpenReadStream())
             {
-                byte[] byteArray;
-
-                if (Helper.IsOptimizableImage(file.ContentType))
-                {
-                    (byteArray, imageWidth, imageHeight) = await Helper.OptimizeUploadedImageWithDimensions(stream, _deps.Localizer);
-                }
-                else
-                {
-                    // SVG: no image decode — upload as-is; intrinsic size best-effort (0,0 when unknown)
-                    (imageWidth, imageHeight) = Helper.GetSvgDimensions(stream);
-                    byteArray = await Helper.ReadAllBytesAsync(stream);
-                }
-
-                if (!dryRun)
-                {
-                    string descriptiveName = id > 0 ? await GetBlobDescriptiveNameForHtmlDescriptionOfProductMedia(id) : string.Empty;
-
-                    // Rasters were just transcoded to WebP — the key's extension + Content-Type follow the bytes.
-                    string uploadFileName = Helper.AlignExtensionWithContent(file.FileName, byteArray, file.ContentType);
-
-                    using (Stream updatedStream = new MemoryStream(byteArray))
-                    {
-                        imageUrl = await _s3PublicStorageService.UploadFileAsync(uploadFileName, "products-description", id.ToString(), updatedStream, descriptiveName);
-                    }
-                }
+                bytes = await Helper.ReadAllBytesAsync(stream);
             }
 
-            return new EditorImageUploadResultDTO
+            global::Spiderly.Shared.Media.MediaColumn column = new(nameof(ProductMedia) + "/" + nameof(ProductMedia.ThumbnailUrl), typeof(S3PublicStorageService), new[] { "image/*" }, (stored, mediaType, _) => Helper.IsOptimizableImage(mediaType) ? ValidateImageForThumbnailUrlOfProductMedia(stored) : Task.CompletedTask);
+            global::Spiderly.Shared.Media.StoredMedia media = dryRun
+                ? await _mediaStore.DryRunPutAsync(bytes, column, name)
+                : await _mediaStore.PutAsync(bytes, column, name);
+
+            return new UploadedFileDTO { Url = media.Address, Width = media.Width, Height = media.Height };
+        }
+
+        /// <summary>
+        /// Lifecycle hook called before the upload of a ThumbnailUrl file is authorized. It sees only the file: a
+        /// refusal of the ProductMedia it belongs to goes in ValidateProductMediaAsync, which the save runs.
+        /// </summary>
+        /// <param name="file">The file being uploaded</param>
+        /// <example>
+        /// <code>
+        /// public override Task OnBeforeThumbnailUrlBlobForProductMediaUploadIsAuthorized(IFormFile file) =&gt;
+        ///     file.Length == 0 ? throw new BusinessException("The file is empty.") : Task.CompletedTask;
+        /// </code>
+        /// </example>
+        public virtual Task OnBeforeThumbnailUrlBlobForProductMediaUploadIsAuthorized(IFormFile file) => Task.CompletedTask;
+
+        /// <summary>
+        /// The ThumbnailUrl column's own check of a raster picture, after the app's Upload rule, in an upload and its
+        /// dry run. A <c>BusinessException</c> refuses the picture with a 422 at <c>/file</c>. Override it for a check of
+        /// this column only, such as an aspect ratio.
+        /// </summary>
+        /// <param name="bytes">The picture's bytes as the media store stores them.</param>
+        /// <example>
+        /// <code>
+        /// public override Task ValidateImageForThumbnailUrlOfProductMedia(byte[] bytes) =&gt;
+        ///     ImageReader.Identify(bytes).Size.Width &lt; 600 ? throw new BusinessException("The picture is too narrow.") : Task.CompletedTask;
+        /// </code>
+        /// </example>
+        public virtual Task ValidateImageForThumbnailUrlOfProductMedia(byte[] bytes) => Task.CompletedTask;
+
+        /// <summary>
+        /// Uploads a file for the HtmlDescription column of ProductMedia. The media store passes it through the app's
+        /// Upload rule and puts it at its final address, <c>{prefix}/{slug(name)}-{hash}.{ext}</c>. A save then writes
+        /// the answer's address in the column. The file's name is never read.
+        /// </summary>
+        /// <param name="file">The posted file.</param>
+        /// <param name="name">Text for a readable address, such as the row's display name; null for the hash alone.</param>
+        /// <param name="authorize">Whether the caller needs the Insert or the Update permission of ProductMedia.</param>
+        /// <param name="dryRun">When true, the upload runs every check and answers the address it would get, and puts no file.</param>
+        /// <returns>The address, and the picture's width and height (null for a file that is no raster picture).</returns>
+        public virtual async Task<UploadedFileDTO> UploadHtmlDescriptionForProductMedia(IFormFile file, string name, bool authorize, bool dryRun = false)
+        {
+            await OnBeforeHtmlDescriptionBlobForProductMediaUploadIsAuthorized(file);
+
+            if (authorize)
+                await _deps.AuthorizationService.AuthorizeHtmlDescriptionForProductMediaUploadAndThrow();
+
+            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+
+            byte[] bytes;
+            using (Stream stream = file.OpenReadStream())
             {
-                Url = imageUrl,
-                Width = imageWidth,
-                Height = imageHeight,
-            };
+                bytes = await Helper.ReadAllBytesAsync(stream);
+            }
+
+            global::Spiderly.Shared.Media.MediaColumn column = new(nameof(ProductMedia) + "/" + nameof(ProductMedia.HtmlDescription), typeof(S3PublicStorageService), new[] { "image/*" }, (stored, mediaType, _) => Helper.IsOptimizableImage(mediaType) ? ValidateImageForHtmlDescriptionOfProductMedia(stored) : Task.CompletedTask);
+            global::Spiderly.Shared.Media.StoredMedia media = dryRun
+                ? await _mediaStore.DryRunPutAsync(bytes, column, name)
+                : await _mediaStore.PutAsync(bytes, column, name);
+
+            return new UploadedFileDTO { Url = media.Address, Width = media.Width, Height = media.Height };
+        }
+
+        /// <summary>
+        /// Lifecycle hook called before the upload of a HtmlDescription file is authorized. It sees only the file: a
+        /// refusal of the ProductMedia it belongs to goes in ValidateProductMediaAsync, which the save runs.
+        /// </summary>
+        /// <param name="file">The file being uploaded</param>
+        /// <example>
+        /// <code>
+        /// public override Task OnBeforeHtmlDescriptionBlobForProductMediaUploadIsAuthorized(IFormFile file) =&gt;
+        ///     file.Length == 0 ? throw new BusinessException("The file is empty.") : Task.CompletedTask;
+        /// </code>
+        /// </example>
+        public virtual Task OnBeforeHtmlDescriptionBlobForProductMediaUploadIsAuthorized(IFormFile file) => Task.CompletedTask;
+
+        /// <summary>
+        /// The HtmlDescription column's own check of a raster picture, after the app's Upload rule, in an upload and its
+        /// dry run. A <c>BusinessException</c> refuses the picture with a 422 at <c>/file</c>. Override it for a check of
+        /// this column only, such as an aspect ratio.
+        /// </summary>
+        /// <param name="bytes">The picture's bytes as the media store stores them.</param>
+        /// <example>
+        /// <code>
+        /// public override Task ValidateImageForHtmlDescriptionOfProductMedia(byte[] bytes) =&gt;
+        ///     ImageReader.Identify(bytes).Size.Width &lt; 600 ? throw new BusinessException("The picture is too narrow.") : Task.CompletedTask;
+        /// </code>
+        /// </example>
+        public virtual Task ValidateImageForHtmlDescriptionOfProductMedia(byte[] bytes) => Task.CompletedTask;
+
+        /// <summary>
+        /// Uploads a file for the HtmlDescription column of ProductMedia. The media store passes it through the app's
+        /// Upload rule and puts it at its final address, <c>{prefix}/{slug(name)}-{hash}.{ext}</c>. A save then writes
+        /// the answer's address in the column. The file's name is never read.
+        /// </summary>
+        /// <param name="file">The posted file.</param>
+        /// <param name="name">Text for a readable address, such as the row's display name; null for the hash alone.</param>
+        /// <param name="authorize">Whether the caller needs the Insert or the Update permission of ProductMedia.</param>
+        /// <param name="dryRun">When true, the upload runs every check and answers the address it would get, and puts no file.</param>
+        /// <returns>The address, and the picture's width and height (null for a file that is no raster picture).</returns>
+        public virtual async Task<UploadedFileDTO> UploadHtmlDescriptionImageForProductMedia(IFormFile file, string name, bool authorize, bool dryRun = false)
+        {
+            if (authorize)
+                await _deps.AuthorizationService.AuthorizeHtmlDescriptionImageForProductMediaUploadAndThrow();
+
+            await Helper.ValidateUploadedFile(file, 20000000, new[] { "image/*" }, _deps.Localizer);
+
+            byte[] bytes;
+            using (Stream stream = file.OpenReadStream())
+            {
+                bytes = await Helper.ReadAllBytesAsync(stream);
+            }
+
+            global::Spiderly.Shared.Media.MediaColumn column = new("products-description", typeof(S3PublicStorageService), new[] { "image/*" }, null);
+            global::Spiderly.Shared.Media.StoredMedia media = dryRun
+                ? await _mediaStore.DryRunPutAsync(bytes, column, name)
+                : await _mediaStore.PutAsync(bytes, column, name);
+
+            return new UploadedFileDTO { Url = media.Address, Width = media.Width, Height = media.Height };
         }
 
         #endregion
@@ -1076,6 +863,13 @@ namespace TestApp.Business.Services
                     await _deps.Context.SaveChangesAsync();
 
                 List<long> listForDelete_1 = id.StructToList();
+
+                // The files of the deleted rows go after the commit, unless a row holds them.
+                foreach (var files in await _deps.Context.DbSet<ProductMedia>().AsNoTracking().Where(x => listForDelete_1.Contains(x.Id)).Select(x => new { x.Url, x.ThumbnailUrl }).ToListAsync())
+                {
+                    _saveFileStep.RowDeleted(_s3PublicStorageService, files.Url);
+                    _saveFileStep.RowDeleted(_s3PublicStorageService, files.ThumbnailUrl);
+                }
 
 
 
@@ -1128,6 +922,13 @@ namespace TestApp.Business.Services
                 // flush them and WithTransactionAsync's clean-tracker guard would throw.
                 if (_deps.Context.ChangeTracker.HasChanges())
                     await _deps.Context.SaveChangesAsync();
+
+                // The files of the deleted rows go after the commit, unless a row holds them.
+                foreach (var files in await _deps.Context.DbSet<ProductMedia>().AsNoTracking().Where(x => listForDelete_1.Contains(x.Id)).Select(x => new { x.Url, x.ThumbnailUrl }).ToListAsync())
+                {
+                    _saveFileStep.RowDeleted(_s3PublicStorageService, files.Url);
+                    _saveFileStep.RowDeleted(_s3PublicStorageService, files.ThumbnailUrl);
+                }
 
 
 

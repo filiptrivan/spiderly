@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using Spiderly.SourceGenerators.Enums;
 using Spiderly.SourceGenerators.Models;
 using Spiderly.SourceGenerators.Shared;
@@ -11,14 +12,14 @@ namespace Spiderly.SourceGenerators.Net
     /// </summary>
     internal static class ControllerSaveGenerator
     {
-        internal static string GetSaveMethods(SpiderlyClass entity)
+        internal static string GetSaveMethods(SpiderlyClass entity, NullableContextOptions nullableContext)
         {
             return $$"""
 {{GetSaveControllerMethod(entity)}}
 
-{{string.Join("\n\n", GetUploadBlobControllerMethods(entity))}}
+{{string.Join("\n\n", GetUploadBlobControllerMethods(entity, nullableContext))}}
 
-{{string.Join("\n\n", GetUploadEditorImageControllerMethods(entity))}}
+{{string.Join("\n\n", GetUploadEditorImageControllerMethods(entity, nullableContext))}}
 """;
         }
 
@@ -53,7 +54,7 @@ namespace Spiderly.SourceGenerators.Net
 """;
         }
 
-        private static List<string> GetUploadBlobControllerMethods(SpiderlyClass entity)
+        private static List<string> GetUploadBlobControllerMethods(SpiderlyClass entity, NullableContextOptions nullableContext)
         {
             List<string> result = new();
 
@@ -62,17 +63,18 @@ namespace Spiderly.SourceGenerators.Net
             foreach (SpiderlyProperty property in blobProperies)
             {
                 result.Add($$"""
-        // FT: You can't upload and delete on every request because you can delete the old image for the user when he refreshes the page
         /// <summary>
-        /// Uploads a {{property.Name}} file for {{entity.Name}}. With <c>?dryRun=true</c> it checks the file and
-        /// stores nothing: 200 with an empty body, or 422 with the refusal at <c>/file</c>.
+        /// Uploads a {{property.Name}} file for {{entity.Name}} and answers <c>{ url, width, height }</c>. The form's
+        /// <c>name</c> field, such as the row's display name, makes the address readable. With <c>?dryRun=true</c> it
+        /// checks the file and puts nothing: 200 with the address a real upload gets, or 422 with the refusal at
+        /// <c>/file</c>.
         /// </summary>
         [HttpPost]
         [AuthGuard]
         [EnableRateLimiting(SpiderlyRateLimitPolicies.BlobUpload)]{{GetUploadRequestSizeLimitAttribute(property)}}
-        public virtual async Task<string> Upload{{property.Name}}For{{entity.Name}}([FromForm] IFormFile file, [FromQuery] bool dryRun = false) // FT: It doesn't work without interface
+        public virtual async Task<UploadedFileDTO> Upload{{property.Name}}For{{entity.Name}}([FromForm] IFormFile file, [FromForm] string{{nullableContext.NullableSuffix()}} name = null, [FromQuery] bool dryRun = false)
         {
-            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}For{{entity.Name}}(file, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, dryRun);
+            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}For{{entity.Name}}(file, name, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, dryRun);
         }
 """
 );
@@ -81,7 +83,7 @@ namespace Spiderly.SourceGenerators.Net
             return result;
         }
 
-        private static List<string> GetUploadEditorImageControllerMethods(SpiderlyClass entity)
+        private static List<string> GetUploadEditorImageControllerMethods(SpiderlyClass entity, NullableContextOptions nullableContext)
         {
             List<string> result = new();
 
@@ -91,15 +93,16 @@ namespace Spiderly.SourceGenerators.Net
             {
                 result.Add($$"""
         /// <summary>
-        /// Uploads a {{property.Name}} image for {{entity.Name}}. With <c>?dryRun=true</c> it checks and measures the
-        /// image and stores nothing: 200 with an empty URL, or 422 with the refusal at <c>/file</c>.
+        /// Uploads a {{property.Name}} image for {{entity.Name}} and answers <c>{ url, width, height }</c>. The form's
+        /// <c>name</c> field makes the address readable. With <c>?dryRun=true</c> it checks and measures the image and
+        /// puts nothing: 200 with the address a real upload gets, or 422 with the refusal at <c>/file</c>.
         /// </summary>
         [HttpPost]
         [AuthGuard]
         [EnableRateLimiting(SpiderlyRateLimitPolicies.BlobUpload)]{{GetUploadRequestSizeLimitAttribute(property)}}
-        public virtual async Task<EditorImageUploadResultDTO> Upload{{property.Name}}ImageFor{{entity.Name}}([FromForm] IFormFile file, [FromQuery] bool dryRun = false)
+        public virtual async Task<UploadedFileDTO> Upload{{property.Name}}ImageFor{{entity.Name}}([FromForm] IFormFile file, [FromForm] string{{nullableContext.NullableSuffix()}} name = null, [FromQuery] bool dryRun = false)
         {
-            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}ImageFor{{entity.Name}}(file, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, dryRun);
+            return await _serviceProvider.GetRequiredService<{{entity.Name}}ServiceGenerated>().Upload{{property.Name}}ImageFor{{entity.Name}}(file, name, {{Helpers.GetShouldAuthorizeEntityString(entity)}}, dryRun);
         }
 """);
             }

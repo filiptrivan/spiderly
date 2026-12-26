@@ -4,18 +4,9 @@ using Spiderly.SourceGenerators.Tests.Infrastructure;
 namespace Spiderly.SourceGenerators.Tests.Generators;
 
 /// <summary>
-/// Pins the blob-key naming seam in generated entity services:
-/// <list type="bullet">
-/// <item><c>KeyPrefix</c> on a storage attribute replaces the default
-/// <c>{Entity}/{Property}</c> key prefix at every storage call site (upload, cleanup,
-/// staged-blob promotion, editor images).</item>
-/// <item>Every blob/editor property gets an overridable
-/// <c>GetBlobDescriptiveNameFor{Prop}Of{Entity}</c> hook, called eagerly on direct upload
-/// (id &gt; 0) and lazily at staged-blob promotion.</item>
-/// <item>The upload file name is re-aligned with the optimized bytes
-/// (<c>Helper.AlignExtensionWithContent</c>) so the key extension and Content-Type describe
-/// what is actually stored, not what the admin picked.</item>
-/// </list>
+/// Pins the blob-key naming seam in generated entity services: <c>KeyPrefix</c> on a storage
+/// attribute replaces the default <c>{Entity}/{Property}</c> key prefix of the column the upload
+/// hands the media store (<c>MediaColumn</c>), for a blob column and an editor column's images.
 /// </summary>
 public class BlobKeyNamingTests
 {

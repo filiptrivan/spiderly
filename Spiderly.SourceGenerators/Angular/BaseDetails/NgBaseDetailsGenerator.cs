@@ -57,7 +57,7 @@ namespace Spiderly.SourceGenerators.Angular
                 new List<ClassCategoryCodes> { ClassCategoryCodes.Entities, ClassCategoryCodes.DTO });
 
             var inputs = combined
-                .Combine(PipelineFactory.GetSpiderlyEnumNamesProvider(context.SyntaxProvider))
+                .Combine(PipelineFactory.GetSpiderlyEnumNamesProvider(context))
                 .Combine(PipelineFactory.GetPropertyAttributeMapper(context.SyntaxProvider));
 
             context.RegisterSafeImplementationSourceOutput(inputs, static (spc, source) =>

@@ -9,19 +9,14 @@ using Xunit;
 namespace Spiderly.SourceGenerators.Tests.Generators;
 
 /// <summary>
-/// Generated pagination must always produce a totally-ordered query. PostgreSQL returns
-/// Skip/Take pages of an unordered query in arbitrary heap/plan order, so an admin table
-/// with no active sort shows arbitrary rows first, and rows can repeat or vanish across
-/// pages. Build must fall back to Id DESC when MultiSortMeta is empty, and append Id DESC
-/// as a tie-breaker after user sorts (sorting by a non-unique column has the same
-/// page-shuffling problem). M2M junctions have no Id, so they get no fallback.
-/// (Regression: an unsorted admin category table surfaced arbitrary high-Id rows first.)
+/// The generated <c>Build</c> in the shapes that <see cref="PaginatedBuildRuntimeBehaviorTests"/> does not
+/// run: the keyless M2M junction, and project shapes that once faulted the generator. Build's Id DESC fallback and
+/// tie-breaker run there (<c>NoClientSort_OrdersByIdDescending</c>, <c>ClientSort_AppliesWithIdDescTieBreaker</c>).
+/// A keyless junction gets no Id fallback: <c>ComplexManyToManyListCompilationTests</c> compiles this generator's
+/// output for one, and an <c>x.Id</c> sort there fails with CS1061.
 /// </summary>
 public class PaginatedResultGeneratorTests
 {
-    private const string FallbackSort =
-        "query = query.ApplySort(x => x.Id, ascending: false, isFirst: filterDTO.MultiSortMeta == null || filterDTO.MultiSortMeta.Count == 0);";
-
     private const string Source = """
         using System.Collections.Generic;
 
@@ -62,19 +57,6 @@ public class PaginatedResultGeneratorTests
             }
         }
         """;
-
-    [Fact]
-    public void Build_AlwaysAppliesIdFallbackOrdering_ForBusinessObjectEntities()
-    {
-        Assert.Contains(FallbackSort, BuildMethodOf("Item"));
-        Assert.Contains(FallbackSort, BuildMethodOf("Warehouse"));
-    }
-
-    [Fact]
-    public void Build_OmitsIdFallback_ForM2MJunctionWithoutId()
-    {
-        Assert.DoesNotContain("ApplySort(x => x.Id", BuildMethodOf("ItemWarehouse"));
-    }
 
     /// <summary>
     /// Unknown filter/sort fields throw a 400 via <c>PaginationErrors</c> instead of silently no-opping

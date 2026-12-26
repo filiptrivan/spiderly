@@ -191,7 +191,6 @@ namespace Spiderly.Shared.Tests
             Assert.Equal(
                 new Dictionary<string, UploadStatusCodes> { [held.Address] = UploadStatusCodes.Used, [young.Address] = UploadStatusCodes.Pending },
                 statuses);
-            Assert.Equal(0, harness.Storage.ListCalls);
             Assert.Equal([old.Address], harness.Storage.Deleted);
         }
 

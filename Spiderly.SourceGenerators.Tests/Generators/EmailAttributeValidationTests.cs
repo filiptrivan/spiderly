@@ -19,7 +19,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// <see cref="NoConsecutiveDotsValidator{T}"/>). The snapshot shows the emitted server rule; the runtime
 /// tests run the generated validator, so the rule is proven to refuse, not only to be written.
 /// </summary>
-public class EmailAttributeValidationTests
+public class EmailAttributeValidationTests(EmailAttributeValidationTests.EmittedProbe probe) : IClassFixture<EmailAttributeValidationTests.EmittedProbe>
 {
     private const string EntityName = "EmailProbeContact";
 
@@ -42,7 +42,16 @@ public class EmailAttributeValidationTests
         }
         """;
 
-    private static readonly Lazy<Assembly> Emitted = new(() => GeneratedCodeCompilationHarness.EmitAndLoad(Source));
+    /// <summary>
+    /// The generated DTO and its validation rules, compiled once for the class before its first test, as
+    /// <see cref="GeneratedSaveProbeCollection"/> does. Measured 2026-12-23 on the Factory box, the class run alone:
+    /// the first runtime test took 4 s with the compile and 53 ms without it.
+    /// </summary>
+    public sealed class EmittedProbe
+    {
+        internal Assembly Assembly { get; } =
+            GeneratedCodeCompilationHarness.EmitAndLoadWith([new EntitiesToDTOGenerator(), new FluentValidationGenerator()], Source);
+    }
 
     [Fact]
     public Task EmailProperty_EmitsNoConsecutiveDotsAfterEmailAddress()
@@ -93,12 +102,12 @@ public class EmailAttributeValidationTests
         Assert.Contains(@"const emailAddressRule = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && !value.includes('..');", file);
     }
 
-    private static ValidationResult Validate(string email)
+    private ValidationResult Validate(string email)
     {
         string ns = $"{GeneratedCodeCompilationHarness.AppName}.Business";
-        Type dtoType = Emitted.Value.GetType($"{ns}.DTO.{EntityName}DTO")
+        Type dtoType = probe.Assembly.GetType($"{ns}.DTO.{EntityName}DTO")
             ?? throw new InvalidOperationException($"{EntityName}DTO not found in the emitted assembly.");
-        Type rulesType = Emitted.Value.GetType($"{ns}.ValidationRules.{EntityName}DTOValidationRules")
+        Type rulesType = probe.Assembly.GetType($"{ns}.ValidationRules.{EntityName}DTOValidationRules")
             ?? throw new InvalidOperationException($"{EntityName}DTOValidationRules not found in the emitted assembly.");
 
         object dto = Activator.CreateInstance(dtoType)!;

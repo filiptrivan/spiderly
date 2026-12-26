@@ -14,7 +14,7 @@
       [accept]="acceptedFileTypesCommaSeparated"
       [maxFileSize]="maxFileSize"
       (onSelect)="filesSelected($event)"
-      [class]="control?.invalid && control?.dirty ? 'control-error-border' : ''"
+      [class]="showsError() ? 'control-error-border' : ''"
     >
       <ng-template
         pTemplate="header"
@@ -31,6 +31,7 @@
               [disabled]="disabled"
               (onClick)="choose($event, chooseCallback)"
               icon="pi pi-upload"
+              [ariaLabel]="t('spiderly.ChooseFile')"
               [rounded]="true"
               [outlined]="true"
             />
@@ -49,7 +50,7 @@
               style="justify-content: center; overflow: hidden"
             >
               <div *ngIf="existingFileIsImage" class="image-container">
-                <img [src]="existingFileUrl" />
+                <img [src]="existingFileUrl" [alt]="existingFileName || getTranslatedLabel()" />
               </div>
               <div *ngIf="!existingFileIsImage">
                 <i class="pi pi-file" style="margin-right: 4px"></i>
@@ -58,6 +59,7 @@
               <spiderly-button
                 [disabled]="disabled"
                 icon="pi pi-times"
+                [ariaLabel]="t('spiderly.Remove')"
                 (onClick)="removeExistingFile()"
                 [outlined]="true"
                 [rounded]="true"
@@ -88,6 +90,7 @@
               <spiderly-button
                 [disabled]="disabled"
                 icon="pi pi-times"
+                [ariaLabel]="t('spiderly.Remove')"
                 (onClick)="fileRemoved(removeFileCallback, index)"
                 [outlined]="true"
                 [rounded]="true"

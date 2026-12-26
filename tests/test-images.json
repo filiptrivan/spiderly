@@ -1,0 +1,4 @@
+{
+  "postgres": "postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58",
+  "verdaccio": "verdaccio/verdaccio:6@sha256:f403915a0c8b3e943cb81ca590c265baf6b5ca016d8e83233b7f53a66a99423b"
+}

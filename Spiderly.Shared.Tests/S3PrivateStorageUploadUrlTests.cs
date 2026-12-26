@@ -18,7 +18,7 @@ namespace Spiderly.Shared.Tests
         private const string AccessKey = "test-access-key";
         private const string SecretKey = "test-secret-key";
         private const string Bucket = "warranty-receipts";
-        private const string Key = "garancije/_tmp/0b1c/receipt.jpg";
+        private const string Key = "garancije/0b1c/receipt.jpg";
         private const string ContentType = "image/jpeg";
         private const long Size = 48_213;
 

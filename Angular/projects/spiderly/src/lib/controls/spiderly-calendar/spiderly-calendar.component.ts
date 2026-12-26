@@ -43,19 +43,11 @@ export class SpiderlyCalendarComponent extends BaseControl implements OnInit, On
     if (!this.usesStringProxy() || !this.control) return;
 
     this.applyFromOuter(this.control.value);
-    if (this.control.disabled) this.internalControl.disable({ emitEvent: false });
+    this.followDisabledState(this.internalControl);
 
     this.subscriptions.push(
       this.control.valueChanges.subscribe((v) => {
         if (!this.syncing) this.applyFromOuter(v);
-      })
-    );
-    this.subscriptions.push(
-      this.control.statusChanges.subscribe((status) => {
-        if (status === 'DISABLED' && this.internalControl.enabled)
-          this.internalControl.disable({ emitEvent: false });
-        else if (status !== 'DISABLED' && this.internalControl.disabled)
-          this.internalControl.enable({ emitEvent: false });
       })
     );
     this.subscriptions.push(

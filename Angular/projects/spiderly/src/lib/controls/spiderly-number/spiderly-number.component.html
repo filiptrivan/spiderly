@@ -6,6 +6,7 @@
   <p-inputNumber
     *ngIf="control"
     [formControl]="control"
+    [class.p-invalid]="showsError()"
     [id]="control.label"
     (onBlur)="control.markAsDirty()"
     [prefix]="prefix"
@@ -15,7 +16,7 @@
     buttonLayout="horizontal"
     [maxFractionDigits]="maxFractionDigits"
   />
-  <small *ngIf="control?.errors && control?.dirty" class="spiderly-error-message">
+  <small *ngIf="showsError()" class="spiderly-error-message">
     {{ getValidationErrrorMessages() }}
   </small>
 </div>

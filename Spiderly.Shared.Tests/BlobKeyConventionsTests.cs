@@ -4,14 +4,16 @@ using Spiderly.Shared.Helpers;
 namespace Spiderly.Shared.Tests
 {
     /// <summary>
-    /// Pins the descriptive-name slugifier that feeds blob key construction
-    /// (<see cref="BlobKeyConventions"/>). Blob keys are public, indexed URLs, so whatever a
-    /// consumer's <c>GetBlobDescriptiveName…</c> hook returns — an already-clean slug, a raw
-    /// product name, a name with diacritics — must come out as a key-safe ASCII slug or as
-    /// <c>null</c> (meaning "no descriptive segment", never an empty/broken key part).
+    /// Pins the slugifier and the content key of the media store (<see cref="BlobKeyConventions"/>).
+    /// Blob keys are public, indexed URLs, so whatever an upload's <c>name</c> holds — an
+    /// already-clean slug, a raw product name, a name with diacritics — must come out as a
+    /// key-safe ASCII slug or as <c>null</c> (meaning "no descriptive segment", never an
+    /// empty/broken key part).
     /// </summary>
     public class BlobKeyConventionsTests
     {
+        private const string Hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
         [Theory]
         [InlineData("bosch-gsb-13-re", "bosch-gsb-13-re")] // already-clean slug passes through
         [InlineData("Bosch GSB 13 RE", "bosch-gsb-13-re")] // raw display name
@@ -41,50 +43,6 @@ namespace Spiderly.Shared.Tests
             Assert.Null(BlobKeyConventions.SlugifyDescriptiveName(input));
         }
 
-        [Theory]
-        [InlineData("bosch-gsb-13-re", @"^proizvodi/84512/bosch-gsb-13-re-[0-9a-f]{8}\.jpg$")] // slug + short per-upload suffix
-        [InlineData("Bosch GSB 13 RE", @"^proizvodi/84512/bosch-gsb-13-re-[0-9a-f]{8}\.jpg$")] // raw name is slugified
-        [InlineData(null, @"^proizvodi/84512/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$")] // no name → today's GUID key
-        [InlineData("!!!", @"^proizvodi/84512/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$")] // unusable name falls back to GUID
-        public void BuildKey_ComposesPrefixIdAndDescriptiveName(string? descriptiveName, string expectedPattern)
-        {
-            string key = BlobKeyConventions.BuildKey("photo.jpg", "proizvodi", "84512", descriptiveName);
-
-            Assert.Matches(expectedPattern, key);
-        }
-
-        [Fact]
-        public void BuildKey_StagingIdRoutesToStagingPrefixAndIgnoresDescriptiveName()
-        {
-            // Staged uploads exist before the entity does, so no descriptive name can be trusted
-            // yet; the slug is applied at promotion instead.
-            string key = BlobKeyConventions.BuildKey("photo.jpg", "proizvodi", "0", "bosch-gsb-13-re");
-
-            Assert.Matches(@"^proizvodi/_tmp/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$", key);
-        }
-
-        [Fact]
-        public void TryBuildPromotedKey_AppliesDescriptiveNameAtPromotion()
-        {
-            string stagingKey = $"proizvodi/_tmp/{Guid.NewGuid()}/{Guid.NewGuid()}.jpg";
-
-            bool promoted = BlobKeyConventions.TryBuildPromotedKey(
-                stagingKey, "proizvodi", "84512", out string? newKey, "Bosch GSB 13 RE");
-
-            Assert.True(promoted);
-            Assert.Matches(@"^proizvodi/84512/bosch-gsb-13-re-[0-9a-f]{8}\.jpg$", newKey);
-        }
-
-        [Fact]
-        public void TryBuildPromotedKey_LeavesPermanentKeysAlone()
-        {
-            bool promoted = BlobKeyConventions.TryBuildPromotedKey(
-                "proizvodi/84512/bosch-gsb-13-re-3f9a21c4.jpg", "proizvodi", "84512", out string? newKey, "bosch-gsb-13-re");
-
-            Assert.False(promoted);
-            Assert.Null(newKey);
-        }
-
         [Fact]
         public void SlugifyDescriptiveName_CapsLengthWithoutTrailingDash()
         {
@@ -102,13 +60,13 @@ namespace Spiderly.Shared.Tests
         [Fact]
         public void TheCapKeepsARunawayHookReturnStorable()
         {
-            // What the cap is actually FOR. A consumer hook can return anything — pointing it at
-            // an HTML description is an easy mistake — and without a bound the upload FAILS
+            // What the cap is actually FOR. An upload's name can be anything — sending an HTML
+            // description is an easy mistake — and without a bound the upload FAILS
             // rather than looking ugly: the file segment is one filesystem component (255 bytes)
             // and an S3 key is capped at 1024. Assert the produced segment stays storable.
             string runaway = string.Join(" ", Enumerable.Repeat("opis proizvoda", 5000)); // ~70k chars
 
-            string key = BlobKeyConventions.BuildKey("photo.jpg", "proizvodi", "84512", runaway);
+            string key = BlobKeyConventions.BuildContentKey("proizvodi", runaway, Hash, "jpg");
             string fileSegment = key.Split('/').Last();
 
             Assert.True(fileSegment.Length <= 255, $"file segment is {fileSegment.Length} bytes — a filesystem will reject it");
@@ -156,37 +114,6 @@ namespace Spiderly.Shared.Tests
         }
 
         [Fact]
-        public async Task TryBuildPromotedKeyAsync_ResolvesTheDescriptiveNameOnlyWhenPromoting()
-        {
-            // The factory is typically a DB query and every save of a blob-carrying entity calls
-            // this, so a no-promotion save must never invoke it. This is the invariant the three
-            // adapters used to hand-copy as a pre-guard.
-            int resolveCalls = 0;
-            Task<string> Resolve() { resolveCalls++; return Task.FromResult("Bosch GSB 13 RE"); }
-
-            string? skipped = await BlobKeyConventions.TryBuildPromotedKeyAsync(
-                "proizvodi/84512/already-permanent-3f9a21c4.jpg", "proizvodi", "84512", Resolve);
-
-            Assert.Null(skipped);
-            Assert.Equal(0, resolveCalls);
-
-            string? promoted = await BlobKeyConventions.TryBuildPromotedKeyAsync(
-                $"proizvodi/_tmp/{Guid.NewGuid()}/{Guid.NewGuid()}.jpg", "proizvodi", "84512", Resolve);
-
-            Assert.Matches(@"^proizvodi/84512/bosch-gsb-13-re-[0-9a-f]{8}\.jpg$", promoted);
-            Assert.Equal(1, resolveCalls);
-        }
-
-        [Fact]
-        public async Task TryBuildPromotedKeyAsync_WithoutAFactoryFallsBackToTheGuidKey()
-        {
-            string? promoted = await BlobKeyConventions.TryBuildPromotedKeyAsync(
-                $"proizvodi/_tmp/{Guid.NewGuid()}/{Guid.NewGuid()}.jpg", "proizvodi", "84512", null);
-
-            Assert.Matches(@"^proizvodi/84512/[0-9a-f-]{36}\.jpg$", promoted);
-        }
-
-        [Fact]
         public void Transliterations_AreCorrectableByAConsumer()
         {
             // The defaults are one region's conventions and they conflict with others: đ is the
@@ -216,13 +143,12 @@ namespace Spiderly.Shared.Tests
         [Fact]
         public void Slugifier_CannotBreakTheKeyStructureWithASlash()
         {
-            // A slash would add a path segment, putting the blob outside the prefix that cleanup
-            // and staging promotion list — that deletes files rather than renaming them.
+            // A slash would add a path segment, putting the blob outside its column's prefix.
             BlobKeyOptions nested = new() { Slugifier = _ => "brand/model" };
 
-            string key = BlobKeyConventions.BuildKey("photo.jpg", "products", "84512", "anything", nested);
+            string key = BlobKeyConventions.BuildContentKey("products", "anything", Hash, "jpg", nested);
 
-            Assert.Matches(@"^products/84512/brand-model-[0-9a-f]{8}\.jpg$", key);
+            Assert.Equal("products/brand-model-0123456789abcdef.jpg", key);
         }
 
         [Theory]
@@ -231,45 +157,40 @@ namespace Spiderly.Shared.Tests
         [InlineData("../escape", "..-escape")] // folds to one literal segment — no longer traversal
         public void Slugifier_OutputCannotIntroduceAPathSegment(string custom, string expectedSlug)
         {
-            BlobKeyOptions options = new() { Slugifier = _ => custom, UniquenessSuffixLength = 0 };
+            BlobKeyOptions options = new() { Slugifier = _ => custom };
 
-            Assert.Equal($"products/84512/{expectedSlug}.jpg",
-                BlobKeyConventions.BuildKey("photo.jpg", "products", "84512", "anything", options));
+            Assert.Equal($"products/{expectedSlug}-0123456789abcdef.jpg",
+                BlobKeyConventions.BuildContentKey("products", "anything", Hash, "jpg", options));
         }
 
         [Fact]
-        public void Slugifier_ReturningOnlyDots_FallsBackToTheGuidKey()
+        public void Slugifier_ReturningOnlyDots_FallsBackToTheHashAlone()
         {
             // ".." names a relative directory rather than a file, so it cannot be the segment.
             BlobKeyOptions options = new() { Slugifier = _ => ".." };
 
-            Assert.Matches(@"^products/84512/[0-9a-f-]{36}\.jpg$",
-                BlobKeyConventions.BuildKey("photo.jpg", "products", "84512", "anything", options));
+            Assert.Equal("products/0123456789abcdef.jpg",
+                BlobKeyConventions.BuildContentKey("products", "anything", Hash, "jpg", options));
         }
 
         [Fact]
-        public void MaxSlugLength_AndSuffixLength_AreConfigurable()
+        public void MaxSlugLength_IsConfigurable()
         {
-            BlobKeyOptions tight = new() { MaxSlugLength = 20, UniquenessSuffixLength = 4 };
+            BlobKeyOptions tight = new() { MaxSlugLength = 20 };
 
-            string key = BlobKeyConventions.BuildKey(
-                "photo.jpg", "products", "84512", "Akumulatorska udarna busilica odvijac", tight);
+            string key = BlobKeyConventions.BuildContentKey("products", "Akumulatorska udarna busilica odvijac", Hash, "jpg", tight);
 
-            Assert.Matches(@"^products/84512/akumulatorska-udarna-[0-9a-f]{4}\.jpg$", key);
+            Assert.Equal("products/akumulatorska-udarna-0123456789abcdef.jpg", key);
         }
 
-        [Fact]
-        public void UniquenessSuffixLength_Zero_ProducesDeterministicNamedKeys()
+        [Theory]
+        [InlineData("products/_tmp/0b1c/9f2e.jpg", true)] // the staging folder of Spiderly before 21
+        [InlineData("_tmp/9f2e.jpg", true)]
+        [InlineData("products/_tmp.jpg", false)] // a file named so, not a folder
+        [InlineData("products/red-drill-0123456789abcdef.jpg", false)]
+        public void IsRetiredStagingKey_FindsAKeyInATmpFolder(string key, bool expected)
         {
-            // For consumers who bust caches another way. Opting out must not also make the
-            // no-descriptive-name path collide, so that path keeps its full GUID.
-            BlobKeyOptions deterministic = new() { UniquenessSuffixLength = 0 };
-
-            Assert.Equal("products/84512/bosch-gsb-13-re.jpg",
-                BlobKeyConventions.BuildKey("photo.jpg", "products", "84512", "Bosch GSB 13 RE", deterministic));
-
-            Assert.Matches(@"^products/84512/[0-9a-f-]{36}\.jpg$",
-                BlobKeyConventions.BuildKey("photo.jpg", "products", "84512", null, deterministic));
+            Assert.Equal(expected, BlobKeyConventions.IsRetiredStagingKey(key));
         }
 
         [Theory]

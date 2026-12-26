@@ -11,14 +11,14 @@
     *ngIf="control"
     [formControl]="control"
     [readonly]="control.disabled"
-    [class]="control.invalid && control.dirty ? 'control-error-border' : ''"
+    [class]="showsError() ? 'control-error-border' : ''"
     [id]="control.label"
     [placeholder]="placeholder"
     (click)="onClick()"
     (onInit)="onEditorInit($event)"
     [style]="{ height: '320px' }"
   ></p-editor>
-  <small *ngIf="control?.errors && control?.dirty" class="spiderly-error-message">
+  <small *ngIf="showsError()" class="spiderly-error-message">
     {{ getValidationErrrorMessages() }}
   </small>
 </div>

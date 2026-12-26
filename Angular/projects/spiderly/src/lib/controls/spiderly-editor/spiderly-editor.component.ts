@@ -6,7 +6,7 @@ import { CommonModule } from '@angular/common';
 import { TranslocoService } from '@jsverse/transloco';
 import { Editor, EditorModule, EditorInitEvent } from 'primeng/editor';
 import { Observable } from 'rxjs';
-import { EditorImageUploadResult } from '../../entities/editor-image-upload-result';
+import { UploadedFile, buildUploadFormData } from '../../entities/uploaded-file';
 
 @Component({
   selector: 'spiderly-editor',
@@ -23,8 +23,9 @@ import { EditorImageUploadResult } from '../../entities/editor-image-upload-resu
 export class SpiderlyEditorComponent extends BaseControl implements OnInit {
   @ViewChild(Editor) editor: Editor;
 
-  @Input() uploadImageMethod: (formData: FormData) => Observable<EditorImageUploadResult>;
-  @Input() objectId: number = 0;
+  @Input() uploadImageMethod: (formData: FormData) => Observable<UploadedFile>;
+  /** The form's display name, sent as the upload's `name` so the image's address is readable. */
+  @Input() name: string | null = null;
   /** Mirrors the entity property's [AcceptedFileTypes] so the picker matches what the server validates. */
   @Input() acceptedFileTypes: string[];
 
@@ -54,10 +55,9 @@ export class SpiderlyEditorComponent extends BaseControl implements OnInit {
     input.onchange = async () => {
       const file = input.files[0];
       if (file) {
-        const formData = new FormData();
-        formData.append('file', file, `${this.objectId}-${file.name}`);
+        const formData = buildUploadFormData(file, this.name);
 
-        this.uploadImageMethod(formData).subscribe((result: EditorImageUploadResult) => {
+        this.uploadImageMethod(formData).subscribe((result: UploadedFile) => {
           const range = quill.getSelection(true);
           quill.insertEmbed(range.index, 'image', result.url);
           // Quill 2's built-in Image blot recognizes width/height as native attributes,

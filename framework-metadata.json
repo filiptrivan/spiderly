@@ -550,7 +550,8 @@
     },
     {
       "name": "getImageDimensions",
-      "signature": "getImageDimensions(file: File): Promise<{ width: number; height: number }>"
+      "signature": "getImageDimensions(file: File): Promise<{ width?: number; height?: number }>",
+      "description": "`width` and `height` are both absent for a picture the browser cannot decode (a TIFF in Chrome)."
     },
     {
       "name": "getMimeTypeForFileName",
@@ -727,7 +728,7 @@
         "component": "SpiderlyEditorComponent",
         "inputs": [
           "uploadImageMethod",
-          "objectId",
+          "name",
           "acceptedFileTypes"
         ]
       },
@@ -735,7 +736,7 @@
         "selector": "spiderly-file",
         "component": "SpiderlyFileComponent",
         "inputs": [
-          "objectId",
+          "name",
           "fileData",
           "acceptedFileTypes",
           "required",
@@ -752,7 +753,7 @@
         "component": "SpiderlyMarkdownComponent",
         "inputs": [
           "uploadImageMethod",
-          "objectId"
+          "name"
         ]
       },
       {

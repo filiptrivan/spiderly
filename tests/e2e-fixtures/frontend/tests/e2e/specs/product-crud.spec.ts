@@ -114,13 +114,15 @@ test.describe('Product CRUD Operations', () => {
       {
         headers: { Authorization: `Bearer ${accessToken}` },
         multipart: {
-          file: { name: '0-test.mp4', mimeType: 'video/mp4', buffer: mp4Fixture },
+          file: { name: 'test.mp4', mimeType: 'video/mp4', buffer: mp4Fixture },
         },
       }
     );
     expect(response.ok()).toBeTruthy();
-    const blobName = await response.text();
-    expect(blobName).toBeTruthy();
+    // The upload answers { url, width, height }; a video has no width or height.
+    const uploaded = await response.json();
+    expect(uploaded.url).toMatch(/\/[0-9a-f]{16}\.mp4$/);
+    expect(uploaded.width ?? null).toBeNull();
   });
 
   test('should reject PNG content when Content-Type claims video/mp4', async ({ request }) => {
@@ -136,7 +138,7 @@ test.describe('Product CRUD Operations', () => {
       {
         headers: { Authorization: `Bearer ${accessToken}` },
         multipart: {
-          file: { name: '0-fake.mp4', mimeType: 'video/mp4', buffer: pngBytes },
+          file: { name: 'fake.mp4', mimeType: 'video/mp4', buffer: pngBytes },
         },
       }
     );
@@ -148,7 +150,7 @@ test.describe('Product CRUD Operations', () => {
     const response = await request.post(`${API_BASE_URL}/api/Product/UploadVideoUrlForProduct`, {
       headers: { Authorization: `Bearer ${accessToken}`, 'Accept-Language': 'en' },
       multipart: {
-        file: { name: '0-oversized.mp4', mimeType: 'video/mp4', buffer: Buffer.concat([mp4Fixture], 2_000_001) },
+        file: { name: 'oversized.mp4', mimeType: 'video/mp4', buffer: Buffer.concat([mp4Fixture], 2_000_001) },
       },
     });
 
@@ -169,12 +171,12 @@ test.describe('Product CRUD Operations', () => {
     const response = await request.post(`${API_BASE_URL}/api/Product/UploadLargeVideoUrlForProduct`, {
       headers: { Authorization: `Bearer ${accessToken}` },
       multipart: {
-        file: { name: '0-large.mp4', mimeType: 'video/mp4', buffer: video },
+        file: { name: 'large.mp4', mimeType: 'video/mp4', buffer: video },
       },
     });
 
     expect(response.status()).toBe(200);
-    expect(await response.text()).toBeTruthy();
+    expect((await response.json()).url).toMatch(/\.mp4$/);
   });
 
   test('should delete product via API', async ({ request }) => {

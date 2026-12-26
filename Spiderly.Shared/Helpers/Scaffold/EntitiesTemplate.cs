@@ -3,7 +3,7 @@ using Spiderly.Shared.Classes;
 namespace Spiderly.Shared.Helpers.Scaffold
 {
     /// <summary>
-    /// The entity classes of <c>Backend/{AppName}.Business/Entities/</c>: the security entities and the outbox row.
+    /// The entity classes of <c>Backend/{AppName}.Business/Entities/</c>: the security entities, the outbox row and the Upload record.
     /// </summary>
     internal static class EntitiesTemplate
     {
@@ -16,6 +16,7 @@ namespace Spiderly.Shared.Helpers.Scaffold
             new SpiderlyFile { Name = "UserRole.cs", Data = GetUserRoleCsData(appName) },
             new SpiderlyFile { Name = "UserExternalLogin.cs", Data = GetUserExternalLoginCsData(appName) },
             new SpiderlyFile { Name = "OutboxMessage.cs", Data = GetOutboxMessageCsData(appName) },
+            new SpiderlyFile { Name = "UploadRecord.cs", Data = GetUploadRecordCsData(appName) },
         };
 
         private static string GetUserCsData(string appName)
@@ -247,6 +248,49 @@ namespace {{appName}}.Business.Entities
         public DateTime? LeasedUntil { get; set; }
 
         public long? DismissedByUserId { get; set; }
+    }
+}
+""";
+        }
+
+        private static string GetUploadRecordCsData(string appName)
+        {
+            return $$"""
+using Microsoft.EntityFrameworkCore;
+using Spiderly.Shared.Attributes.Entity;
+using Spiderly.Shared.BaseEntities;
+using Spiderly.Shared.Interfaces;
+using Spiderly.Shared.Media;
+using System.ComponentModel.DataAnnotations;
+
+namespace {{appName}}.Business.Entities
+{
+    // The Upload record: one row for each address the media store put. Spiderly writes it, and the nightly
+    // sweep deletes a record and its file that stay pending past their bucket's wait. The app registers it
+    // with spiderly.AddMediaStore; an app that does not call AddMediaStore still uploads.
+    [SpiderlyEntity]
+    [Index(nameof(Address), IsUnique = true)]
+    public class UploadRecord : BusinessObject<long>, IUploadRecord
+    {
+        [Required]
+        [StringLength(1000, MinimumLength = 1)]
+        public string Address { get; set; } = null!;
+
+        [Required]
+        [StringLength(64, MinimumLength = 64)]
+        public string Hash { get; set; } = null!;
+
+        [Required]
+        [StringLength(100, MinimumLength = 1)]
+        public string Bucket { get; set; } = null!;
+
+        public long? UploadedBy { get; set; }
+
+        [Required]
+        public DateTime UploadedAt { get; set; }
+
+        [Required]
+        public UploadStatusCodes Status { get; set; }
     }
 }
 """;

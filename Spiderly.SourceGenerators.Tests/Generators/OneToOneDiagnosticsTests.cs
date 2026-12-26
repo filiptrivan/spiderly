@@ -21,7 +21,7 @@ public class OneToOneDiagnosticsTests
 {
     private static void AssertEmits(string expectedId, string source)
     {
-        GeneratorDriver driver = GeneratorTestHarness.Run<EntityValidationGenerator>(source);
+        GeneratorDriver driver = GeneratorTestHarness.Run<EntityValidationGenerator>(source, references: TestMetadataReferences.CoreLibOnly);
         ImmutableArray<Diagnostic> diagnostics = driver.GetRunResult().Diagnostics;
 
         Assert.Contains(diagnostics, d => d.Id == expectedId);

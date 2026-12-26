@@ -121,13 +121,7 @@ namespace {{basePartOfNamespace}}.Services
             StringBuilder sb = new();
 
             foreach (SpiderlyProperty property in Helpers.GetBlobProperties(entity.Properties))
-            {
-                sb.AppendLine($$"""
-{{GetAuthorizeEntityMethod($"{property.Name}For{entity.Name}", entity, CrudCodes.Update, $"{entityIdType} {entity.Name.FirstCharToLower()}Id")}} // Blob update
-
-{{GetAuthorizeEntityMethod($"{property.Name}For{entity.Name}", entity, CrudCodes.Insert, $"")}} // Blob insert, the id will always be 0, so we don't need to pass it.
-""");
-            }
+                sb.AppendLine(GetAuthorizeUploadMethod($"{property.Name}For{entity.Name}", entity));
 
             return sb.ToString();
         }
@@ -136,18 +130,25 @@ namespace {{basePartOfNamespace}}.Services
         {
             StringBuilder sb = new();
 
-            List<SpiderlyProperty> editorProperties = Helpers.GetEditorImageProperties(entity.Properties);
-
-            foreach (SpiderlyProperty property in editorProperties)
-            {
-                sb.AppendLine($$"""
-{{GetAuthorizeEntityMethod($"{property.Name}ImageFor{entity.Name}", entity, CrudCodes.Update, $"{entityIdType} {entity.Name.FirstCharToLower()}Id")}} // Editor image update
-
-{{GetAuthorizeEntityMethod($"{property.Name}ImageFor{entity.Name}", entity, CrudCodes.Insert, $"")}} // Editor image insert
-""");
-            }
+            foreach (SpiderlyProperty property in Helpers.GetEditorImageProperties(entity.Properties))
+                sb.AppendLine(GetAuthorizeUploadMethod($"{property.Name}ImageFor{entity.Name}", entity));
 
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// The check of a generated upload: the Insert or the Update permission of the entity. An upload names no row,
+        /// so it serves a new row and an existing one alike.
+        /// </summary>
+        private static string GetAuthorizeUploadMethod(string authorizeEntityMethodFirstPart, SpiderlyClass entity)
+        {
+            return $$"""
+        public virtual async Task {{Helpers.GetAuthorizeUploadMethodName(authorizeEntityMethodFirstPart)}}()
+        {
+            if (await IsAuthorizedAsync(PermissionCodes.{{CrudCodes.Insert}}{{entity.Name}}) == false && await IsAuthorizedAsync(PermissionCodes.{{CrudCodes.Update}}{{entity.Name}}) == false)
+                throw new UnauthorizedException(_localizer["UnauthorizedAccessExceptionMessage"]);
+        }
+""";
         }
 
         private static string GetAuthorizeEntityMethod(
@@ -187,6 +188,7 @@ using Spiderly.Shared.Authorization;
 using Spiderly.Shared.Extensions;
 using Spiderly.Shared.Interfaces;
 using Spiderly.Shared.Helpers;
+using Spiderly.Shared.Exceptions;
 """;
         }
     }

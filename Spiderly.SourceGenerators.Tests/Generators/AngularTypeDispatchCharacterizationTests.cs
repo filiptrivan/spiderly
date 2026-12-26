@@ -101,7 +101,7 @@ public class AngularTypeDispatchCharacterizationTests
     [InlineData("byte", UIControlTypeCodes.Integer)]
     [InlineData("Guid", UIControlTypeCodes.None)]
     public void GetUIControlType(string type, UIControlTypeCodes expected)
-        => Assert.Equal(expected, NgDetailsPropertyBlockGenerator.GetUIControlType(Prop(type)));
+        => Assert.Equal(expected, NgDetailsControlType.GetUIControlType(Prop(type)));
 
     [Theory]
     [InlineData("string", "text")]

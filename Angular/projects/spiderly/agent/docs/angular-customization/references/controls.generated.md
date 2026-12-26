@@ -12,9 +12,9 @@ Every control also accepts the shared `BaseControl` inputs: `control`, `controlV
 | `spiderly-checkbox` | `SpiderlyCheckboxComponent` | `fakeLabel`, `initializeToFalse`, `inlineLabel` |
 | `spiderly-colorpicker` | `SpiderlyColorPickerComponent` | `showInputTextField` |
 | `spiderly-dropdown` | `SpiderlyDropdownComponent` | `isBooleanPicker` |
-| `spiderly-editor` | `SpiderlyEditorComponent` | `uploadImageMethod`, `objectId`, `acceptedFileTypes` |
-| `spiderly-file` | `SpiderlyFileComponent` | `objectId`, `fileData`, `acceptedFileTypes`, `required`, `multiple`, `isUrlFileData`, `imageWidth`, `imageHeight`, `maxFileSize`, `files` |
-| `spiderly-markdown` | `SpiderlyMarkdownComponent` | `uploadImageMethod`, `objectId` |
+| `spiderly-editor` | `SpiderlyEditorComponent` | `uploadImageMethod`, `name`, `acceptedFileTypes` |
+| `spiderly-file` | `SpiderlyFileComponent` | `name`, `fileData`, `acceptedFileTypes`, `required`, `multiple`, `isUrlFileData`, `imageWidth`, `imageHeight`, `maxFileSize`, `files` |
+| `spiderly-markdown` | `SpiderlyMarkdownComponent` | `uploadImageMethod`, `name` |
 | `spiderly-multiautocomplete` | `SpiderlyMultiAutocompleteComponent` | — |
 | `spiderly-multiselect` | `SpiderlyMultiSelectComponent` | — |
 | `spiderly-number` | `SpiderlyNumberComponent` | `prefix`, `showButtons`, `decimal`, `maxFractionDigits` |

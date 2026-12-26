@@ -18,6 +18,7 @@
     *ngIf="control"
     [id]="label"
     [formControl]="control"
+    [class.p-invalid]="showsError()"
     [placeholder]="placeholder"
     [options]="options"
     optionLabel="displayName"
@@ -28,7 +29,7 @@
     [fluid]="true"
     appendTo="body"
   />
-  <small *ngIf="control?.errors && control?.dirty" class="spiderly-error-message">
+  <small *ngIf="showsError()" class="spiderly-error-message">
     {{ getValidationErrrorMessages() }}
   </small>
 </div>

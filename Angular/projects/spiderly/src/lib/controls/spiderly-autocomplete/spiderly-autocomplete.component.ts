@@ -52,6 +52,9 @@ export class SpiderlyAutocompleteComponent
   override ngOnInit() {
     super.ngOnInit();
 
+    // The template binds helperFormControl, not control.
+    this.followDisabledState(this.helperFormControl);
+
     this.helperFormControl.label = this.control.label;
     this.validatorService.setValidator(
       this.helperFormControl,

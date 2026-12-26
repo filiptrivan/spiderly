@@ -7,6 +7,7 @@
     *ngIf="control"
     [id]="label"
     [formControl]="control"
+    [class.p-invalid]="showsError()"
     [options]="options"
     optionLabel="displayName"
     optionValue="id"
@@ -19,7 +20,7 @@
   <!-- [virtualScroll]="true" FT: I think that this is not doing anything, check -->
   <!-- (onFilter)="search($event)" FT: While they don't implement lazy load like here: https://github.com/yelhouti/primeng/blob/8.0.0-rc2/src/app/components/multiselect/multiselect.ts
     we need to use this and dropdown control only on the client -->
-  <small *ngIf="control?.errors && control?.dirty" class="spiderly-error-message">
+  <small *ngIf="showsError()" class="spiderly-error-message">
     {{ getValidationErrrorMessages() }}
   </small>
 </div>

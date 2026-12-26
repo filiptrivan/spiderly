@@ -12,6 +12,7 @@ import { SchemaAwareConstructor } from '../../entities/base-entity';
 import { Namebook } from '../../entities/namebook';
 import { BaseFormService } from '../../services/base-form.service';
 import { BaseEntity } from './../../entities/base-entity';
+import type { BaseControl } from '../../controls/base-control';
 
 export interface SpiderlyValidatorFn extends ValidatorFn {
   hasNotEmptyRule?: boolean;
@@ -31,7 +32,7 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
   public parentClassName: string;
   public type: string; // number, Date, string, Namebook[], number[]...
   private _spiderlyValidator: SpiderlyValidatorFn | null;
-  private readonly hosts = new Set<HTMLElement>();
+  private readonly hosts = new Set<BaseControl>();
 
   constructor(
     value: any,
@@ -48,29 +49,64 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
     return super.getRawValue() as T;
   }
 
-  /** @internal A Spiderly control component (`BaseControl`) that renders this control registers its element. */
-  attachHost(host: HTMLElement): void {
+  /** @internal A Spiderly control component that renders this control registers itself. */
+  attachHost(host: BaseControl): void {
     this.hosts.add(host);
   }
 
   /** @internal */
-  detachHost(host: HTMLElement): void {
+  detachHost(host: BaseControl): void {
     this.hosts.delete(host);
   }
 
   /**
-   * The element of the Spiderly control component that shows this control on the page, or null
-   * when none does. A component in a hidden tab or a closed panel has no layout box, so it does not count.
+   * The Spiderly control component that shows this control on the page, or null when none does.
+   * A component in a hidden tab or a closed panel has no layout box, so it does not count.
    */
-  get hostOnScreen(): HTMLElement | null {
+  get hostOnScreen(): BaseControl | null {
     for (const host of this.hosts) {
-      if (host.getClientRects().length > 0) return host;
+      if (host.element.getClientRects().length > 0) return host;
     }
     return null;
   }
 
+  /**
+   * @internal The server's message for the value it refused (`BaseFormService.showFieldErrors`).
+   * It stays while the control holds that value, so a blur that writes the same value again keeps it.
+   * It goes at the first change of the value, or at {@link clearFieldError}.
+   */
+  showFieldError(message: string): void {
+    this.fieldError = { message, refusedValue: this.value };
+    // setErrors, not updateValueAndValidity: a shown error is no change of the value, so no valueChanges.
+    this.setErrors(this.validator(this));
+  }
+
+  /** @internal Removes the server's message, and runs the control's own validators again. */
+  clearFieldError(): void {
+    if (this.fieldError == null) return;
+    this.fieldError = null;
+    this.updateValueAndValidity();
+  }
+
+  private fieldError: { message: string; refusedValue: unknown } | null = null;
+
+  // Angular runs `this.validator` at each updateValueAndValidity (AbstractControl._runValidator), so
+  // the server's message is a validator too. Errors put with setErrors alone go at the next run.
   public override get validator(): SpiderlyValidatorFn | null {
-    return this._spiderlyValidator;
+    if (this.fieldError == null) return this._spiderlyValidator;
+
+    return (control) => {
+      const ownErrors = this._spiderlyValidator?.(control) ?? null;
+      if (this.fieldError == null) return ownErrors;
+
+      if (!sameValue(control.value, this.fieldError.refusedValue)) {
+        this.fieldError = null;
+        return ownErrors;
+      }
+
+      // '_' is the key that each control component shows (BaseControl.getValidationErrrorMessages).
+      return { ...ownErrors, _: this.fieldError.message };
+    };
   }
 
   public override set validator(validator: SpiderlyValidatorFn | null) {
@@ -78,6 +114,10 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
     this.setValidators(validator);
   }
 }
+
+/** Whether two control values are the same: a number, a string, a Date, or a list of them or of Namebooks. */
+const sameValue = (a: unknown, b: unknown): boolean =>
+  Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b);
 
 type SpiderlyControlsOfType<TValue> = {
   [P in keyof TValue]: TValue[P] extends (infer U)[]

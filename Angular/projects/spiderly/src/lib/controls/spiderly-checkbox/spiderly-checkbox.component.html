@@ -14,13 +14,14 @@
     <p-checkbox
       *ngIf="control"
       [formControl]="control"
+      [class.p-invalid]="showsError()"
       [value]="inlineLabel ? label : null"
       [id]="label"
       [binary]="true"
       (onChange)="change($event)"
     />
   </div>
-  <small *ngIf="control?.errors && control?.dirty" class="spiderly-error-message">
+  <small *ngIf="showsError()" class="spiderly-error-message">
     {{ getValidationErrrorMessages() }}
   </small>
 </div>

@@ -254,7 +254,7 @@ namespace Spiderly.SourceGenerators.Angular
 
             Dictionary<string, string> postAndPutParameter = new Dictionary<string, string> { { "file", "FormData" } };
 
-            return NgApiMethodGenerator.Write(methodName, postAndPutParameter, "string", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsText);
+            return NgApiMethodGenerator.Write(methodName, postAndPutParameter, "UploadedFile", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsBase);
         }
 
         private static List<string> GetBaseUploadEditorImageAngularControllerMethods(SpiderlyClass entity, HashSet<string> alreadyAddedMethods)
@@ -272,7 +272,7 @@ namespace Spiderly.SourceGenerators.Angular
 
                 Dictionary<string, string> postParameter = new Dictionary<string, string> { { "file", "FormData" } };
 
-                result.Add(NgApiMethodGenerator.Write(methodName, postParameter, "EditorImageUploadResult", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsBase));
+                result.Add(NgApiMethodGenerator.Write(methodName, postParameter, "UploadedFile", HttpTypeCodes.Post, entity.ControllerName!, Settings.HttpOptionsBase));
             }
 
             return result;

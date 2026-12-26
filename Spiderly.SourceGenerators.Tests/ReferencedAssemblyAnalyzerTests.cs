@@ -11,7 +11,7 @@ namespace Spiderly.SourceGenerators.Tests;
 /// project referencing its Business project. The inline generator tests only exercise the in-project syntax path, so this
 /// symbol-to-string conversion was untested and shipped two bugs:
 ///   1. a generic base <c>BusinessObject&lt;long&gt;</c> was mangled to <c>BusinessObject&lt;long</c> (closing
-///      bracket stripped), so <see cref="Extensions.GetIdType"/> read the PK type as "BusinessObject" and threw a
+///      bracket stripped), so <see cref="EntityIdTypeExtensions.GetIdType"/> read the PK type as "BusinessObject" and threw a
 ///      false SPIDERLY018 for every referenced entity;
 ///   2. a <c>List&lt;Foo&gt;</c> one-to-many property collapsed to <c>Foo</c> (collection-ness lost), latent only
 ///      because the build died on bug #1 first.

@@ -69,7 +69,7 @@ public class ComplexManyToManyListUiTests
 
         List<SpiderlyClass> allEntities = new() { item, warehouse, itemWarehouse };
 
-        string html = NgDetailsPropertyBlockGenerator.GetComplexManyToManyListBlock(
+        string html = NgDetailsNestedFormBlockGenerator.GetComplexManyToManyListBlock(
             item, itemWarehousesOnItem, allEntities, isFromOrderedOneToMany: false);
 
         Assert.Contains("getControl('stock')", html);

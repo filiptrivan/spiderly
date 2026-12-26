@@ -37,7 +37,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (fkFromNavAttribute != null && entity.Properties.Any(p => p.Name == fkFromNavAttribute) == false)
             {
                 throw SpiderlyDiagnostics.Create(
-                    SpiderlyDiagnostics.ForeignKeyPropertyNotFound,
+                    RelationshipDiagnostics.ForeignKeyPropertyNotFound,
                     navigation.Location ?? entity.Location,
                     fkFromNavAttribute, entity.Name, navigation.Name);
             }
@@ -48,7 +48,7 @@ namespace Spiderly.SourceGenerators.Shared
                 if (fkFromScalar != null && entity.Properties.Any(p => p.Name == fkFromScalar) == false)
                 {
                     throw SpiderlyDiagnostics.Create(
-                        SpiderlyDiagnostics.ForeignKeyPropertyNotFound,
+                        RelationshipDiagnostics.ForeignKeyPropertyNotFound,
                         scalar.Location ?? entity.Location,
                         fkFromScalar, entity.Name, scalar.Name);
                 }
@@ -71,7 +71,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (conventionCandidates > 1)
             {
                 throw SpiderlyDiagnostics.Create(
-                    SpiderlyDiagnostics.ForeignKeyAmbiguous,
+                    RelationshipDiagnostics.ForeignKeyAmbiguous,
                     navigation.Location ?? entity.Location,
                     entity.Name, navigation.Name, conventionName);
             }
@@ -90,7 +90,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (navIsRequired && fkIsNullable)
             {
                 throw SpiderlyDiagnostics.Create(
-                    SpiderlyDiagnostics.ForeignKeyNullabilityMismatch,
+                    RelationshipDiagnostics.ForeignKeyNullabilityMismatch,
                     fkProperty.Location ?? navigation.Location ?? entity.Location,
                     entity.Name, navigation.Name, "[Required]", fkProperty.Name, "nullable", fkProperty.Type,
                     "either drop [Required] or make the FK non-nullable");
@@ -99,7 +99,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (navIsRequired == false && fkIsNullable == false)
             {
                 throw SpiderlyDiagnostics.Create(
-                    SpiderlyDiagnostics.ForeignKeyNullabilityMismatch,
+                    RelationshipDiagnostics.ForeignKeyNullabilityMismatch,
                     fkProperty.Location ?? navigation.Location ?? entity.Location,
                     entity.Name, navigation.Name, "optional", fkProperty.Name, "non-nullable", fkProperty.Type,
                     "either add [Required] to the navigation or make the FK nullable");
@@ -122,7 +122,7 @@ namespace Spiderly.SourceGenerators.Shared
             if (fkType != targetIdType)
             {
                 throw SpiderlyDiagnostics.Create(
-                    SpiderlyDiagnostics.ForeignKeyTypeMismatch,
+                    RelationshipDiagnostics.ForeignKeyTypeMismatch,
                     fkProperty.Location ?? entity.Location,
                     entity.Name, fkProperty.Name, fkProperty.Type, targetEntity.Name, targetIdType);
             }

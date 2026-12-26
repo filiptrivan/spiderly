@@ -8,7 +8,8 @@
     "gen-docs": "node gen-skill-docs.mjs",
     "eval": "node agent-evals/cli.mjs",
     "test:evals": "node --test \"agent-evals/**/*.test.mjs\"",
-    "test:test-times": "node --test \"test-times/*.test.mjs\""
+    "test:test-times": "node --test \"test-times/*.test.mjs\"",
+    "test:cli-test": "node --test \"cli-test/*.test.mjs\""
   },
   "devDependencies": {
     "ts-morph": "^28.0.0"

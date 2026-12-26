@@ -267,6 +267,7 @@ public class HelpersTests
     [Theory]
     [InlineData("List<long>", "long")]
     [InlineData("List<User>", "User")]
+    [InlineData("IList<string>", "string")]
     [InlineData(null, null)]
     public void ExtractTypeFromGenericType_VariousInputs_ExtractsInnerType(string input, string expected)
     {

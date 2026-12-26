@@ -86,7 +86,7 @@ public class GeneratorFaultDiagnosticTests
             context.RegisterSafeImplementationSourceOutput(
                 context.AnalyzerConfigOptionsProvider.Select((_, _) => 0),
                 (_, _) => throw SpiderlyDiagnostics.Create(
-                    SpiderlyDiagnostics.ForeignKeyPropertyNotFound, null, "Missing", "Item", "Nav"));
+                    RelationshipDiagnostics.ForeignKeyPropertyNotFound, null, "Missing", "Item", "Nav"));
     }
 
     private sealed class CancellingGenerator : IIncrementalGenerator

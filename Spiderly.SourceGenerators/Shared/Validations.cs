@@ -126,7 +126,7 @@ namespace Spiderly.SourceGenerators.Shared
                     if (withManyValue == null)
                     {
                         yield return Diagnostic.Create(
-                            SpiderlyDiagnostics.ManyToOneMissingWithMany,
+                            RelationshipDiagnostics.ManyToOneMissingWithMany,
                             LocationOrFallback(navigation, entity),
                             entity.Name, navigation.Name, navigation.Type);
                         continue;
@@ -146,7 +146,7 @@ namespace Spiderly.SourceGenerators.Shared
                     if (backCollection == null)
                     {
                         yield return Diagnostic.Create(
-                            SpiderlyDiagnostics.WithManyTargetCollectionNotFound,
+                            RelationshipDiagnostics.WithManyTargetCollectionNotFound,
                             LocationOrFallback(navigation, entity),
                             withManyValue, entity.Name, navigation.Name, targetEntity.Name);
                         continue;
@@ -159,7 +159,7 @@ namespace Spiderly.SourceGenerators.Shared
                     if (elementType != entity.Name)
                     {
                         yield return Diagnostic.Create(
-                            SpiderlyDiagnostics.WithManyTargetCollectionElementTypeMismatch,
+                            RelationshipDiagnostics.WithManyTargetCollectionElementTypeMismatch,
                             LocationOrFallback(navigation, entity),
                             withManyValue, entity.Name, navigation.Name, targetEntity.Name, elementType);
                     }

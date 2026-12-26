@@ -513,8 +513,6 @@ namespace TestApp.Business.Services
 
 
 
-
-
             });
 
             return poco;
