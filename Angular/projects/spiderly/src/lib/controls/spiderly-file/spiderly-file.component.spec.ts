@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { Component, Type } from '@angular/core';
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -38,7 +38,7 @@ function pick(fixture: ComponentFixture<unknown>, ...files: File[]): void {
     .onFileSelect({ type: 'change', target: { files } });
 }
 
-// An image is emitted only after the browser has tried to load it, so the event comes later.
+// The control awaits getImageDimensions before it emits an image.
 async function waitForSelected(selected: SpiderlyFileSelectEvent[]): Promise<void> {
   for (let i = 0; i < 100 && selected.length === 0; i++)
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -132,7 +132,10 @@ class UploadHostComponent {
   selected: SpiderlyFileSelectEvent[] = [];
 }
 
-function createHost<T>(host: Type<T>, words: Record<string, string> = {}): ComponentFixture<T> {
+function createFixture<T>(
+  host: new () => T,
+  words: Record<string, string> = {},
+): ComponentFixture<T> {
   TestBed.configureTestingModule({
     imports: [host, TranslocoTestingModule.forRoot(translocoTesting(words))],
     providers: [
@@ -151,10 +154,10 @@ describe('SpiderlyFileComponent: the upload sends name and shows the stored file
   let fixture: ComponentFixture<UploadHostComponent>;
 
   beforeEach(() => {
-    fixture = createHost(UploadHostComponent);
+    fixture = createFixture(UploadHostComponent);
   });
 
-  // A whole 1x1 PNG, so the control's getImageDimensions can load it before it emits.
+  // A whole 1x1 PNG, which the browser can decode.
   const onePixelPng = bytesOf(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   );
@@ -200,8 +203,8 @@ describe('SpiderlyFileComponent: the upload sends name and shows the stored file
   });
 });
 
-// A value missing from the input's type stops the compile here. In a template it would not, since
-// `ng test` does not check template types.
+// Typed here, not written in the template: `ng test` does not check template types (measured
+// 2026-12-26), so only this constant fails on a value the input's type lacks.
 const tiffFileTypes: SpiderlyFileComponent['acceptedFileTypes'] = ['image/tiff', '.tif', '.tiff'];
 
 @Component({
@@ -217,7 +220,7 @@ class TiffHostComponent {
   selected: SpiderlyFileSelectEvent[] = [];
 }
 
-// Chrome does not decode TIFF, but the server does, so the file must still reach the upload.
+// Why it has no width or height: getImageDimensions. The server decodes it (ImageReader).
 describe('SpiderlyFileComponent: a picture the browser cannot decode', () => {
   // Spiderly.Shared.Tests/Fixtures/Images/six-by-four.tiff
   const sixByFourTiff = bytesOf(
@@ -225,7 +228,7 @@ describe('SpiderlyFileComponent: a picture the browser cannot decode', () => {
   );
 
   it('is emitted once, with its formData and no width or height', async () => {
-    const fixture = createHost(TiffHostComponent);
+    const fixture = createFixture(TiffHostComponent);
     fixture.detectChanges();
     await fixture.whenStable();
     const tiff = new File([sixByFourTiff], 'scan.tiff', { type: 'image/tiff' });
@@ -247,7 +250,7 @@ describe('SpiderlyFileComponent: its buttons and image have an accessible name',
   let fixture: ComponentFixture<UploadHostComponent>;
 
   beforeEach(() => {
-    fixture = createHost(UploadHostComponent, { ChooseFile: 'Choose file', Remove: 'Remove' });
+    fixture = createFixture(UploadHostComponent, { ChooseFile: 'Choose file', Remove: 'Remove' });
   });
 
   async function render(): Promise<HTMLElement> {
