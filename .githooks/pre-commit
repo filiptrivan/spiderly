@@ -20,6 +20,16 @@ angular_lock='^Angular/package(-lock)?\.json$'
 lint_src='^Angular/projects/spiderly/src/.+\.(html|ts|scss)$'
 lint_inputs='^Angular/(eslint\.config\.js|projects/spiderly/(eslint\.config\.js|stylelint\.config\.mjs|lint/.+|src/lib/i18n/en\.json))$'
 
+# The npm that the package.json on stdin pins ("packageManager": "npm@<version>", its "+sha..."
+# hash cut), or nothing when it pins none or is not JSON.
+npm_pin_of() {
+  pin=$(node -e 'try { process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).packageManager || "") } catch {}')
+  pin=${pin%%+*}
+  case "$pin" in
+    npm@?*) printf '%s' "$pin" ;;
+  esac
+}
+
 # --- Framework-metadata SSOT: regenerate, auto-stage when safe ---------------------------------
 if echo "$staged" | grep -qE "$ssot_src|$ssot_artifacts"; then
   echo "pre-commit: staged changes touch framework-metadata SSOT paths — regenerating to verify sync..."
@@ -118,12 +128,11 @@ fi
 # mermaid subtree of ngx-markdown; seen with npm 11.6.2, 2026-05-30), so a check under it passes a lock
 # that CI refuses.
 if echo "$staged" | grep -qE "$angular_lock"; then
-  npm_pin=$(git show :Angular/package.json | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).packageManager || "")')
-  npm_pin=${npm_pin%%+*}
-  case "$npm_pin" in
-    npm@?*) ;;
-    *) echo "pre-commit: Angular/package.json pins no npm (\"packageManager\": \"npm@<version>\"), so the lock check cannot run."; exit 1 ;;
-  esac
+  npm_pin=$(git show :Angular/package.json | npm_pin_of)
+  if [ -z "$npm_pin" ]; then
+    echo "pre-commit: Angular/package.json pins no npm (\"packageManager\": \"npm@<version>\"), so the lock check cannot run."
+    exit 1
+  fi
   echo "pre-commit: staged changes touch the Angular lock — npm ci --dry-run under $npm_pin..."
   lock_dir=$(mktemp -d)
   trap 'rm -rf "$lock_dir"' EXIT
@@ -149,13 +158,10 @@ fi
 if echo "$staged" | grep -qE "$lint_src|$lint_inputs"; then
   if [ ! -d Angular/node_modules ]; then
     # The install runs under the npm that `packageManager` pins, since an older npm refuses this lock
-    # (see the lock check above). The lint reads the working tree, so the pin does too.
-    install_pin=$(node -e 'try { process.stdout.write(JSON.parse(require("fs").readFileSync("Angular/package.json", "utf8")).packageManager || "") } catch {}')
-    install_pin=${install_pin%%+*}
-    case "$install_pin" in
-      npm@?*) install_cmd="npx --yes $install_pin ci" ;;
-      *) install_cmd="npm ci" ;;
-    esac
+    # (the "Angular lockfile" check says why). The lint reads the working tree, so the pin does too.
+    npm_pin=$(npm_pin_of 2>/dev/null < Angular/package.json) || true
+    install_cmd="npm ci"
+    [ -z "$npm_pin" ] || install_cmd="npx --yes $npm_pin ci"
     echo "pre-commit: the library's lint needs the Angular packages. Install them, then retry the commit: cd Angular && $install_cmd"
     exit 1
   fi

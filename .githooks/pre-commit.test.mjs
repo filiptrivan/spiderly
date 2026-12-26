@@ -310,7 +310,6 @@ test('a staged library file with no Angular packages installed is refused, namin
   const r = git(root, 'commit', '-m', 'no packages');
 
   assert.notEqual(r.code, 0, r.out);
-  assert.match(r.out, /cd Angular && npx --yes npm@\d+\.\d+\.\d+ ci/);
   assert.ok(r.out.includes(`cd Angular && npx --yes ${pinnedNpm} ci`), r.out);
   assert.equal(commitCount(root), '1');
 });
