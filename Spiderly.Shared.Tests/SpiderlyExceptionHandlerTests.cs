@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using FluentValidation;
 using FluentValidation.Results;
+using Microsoft.Data.Sqlite;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using Spiderly.Shared.Authorization;
 using Spiderly.Shared.Exceptions;
+using Spiderly.Shared.Interfaces;
 using Spiderly.Shared.Localization;
 using Spiderly.Shared.Services;
 
@@ -119,18 +121,79 @@ public class SpiderlyExceptionHandlerTests
     {
         new PostgresException("violates foreign key", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation),
         // SQLITE_CONSTRAINT_FOREIGNKEY: extended code 787 of primary code 19.
-        new Microsoft.Data.Sqlite.SqliteException("FOREIGN KEY constraint failed", 19, 787),
+        new SqliteException("FOREIGN KEY constraint failed", 19, 787),
     };
 
     [Theory]
     [MemberData(nameof(ForeignKeyViolations))]
     public async Task A_foreign_key_violation_keeps_its_409(Exception databaseError)
     {
-        (int status, JsonDocument body) = await HandleAsync(new DbUpdateException("update failed", databaseError));
+        await AssertForeignKeyViolationAsync(new DbUpdateException("update failed", databaseError));
+    }
+
+    [Theory]
+    [MemberData(nameof(ForeignKeyViolations))]
+    public async Task A_bare_foreign_key_violation_answers_the_same_409(Exception databaseError)
+    {
+        await AssertForeignKeyViolationAsync(databaseError);
+    }
+
+    /// <summary>
+    /// The generated deletes end in these two methods. They delete with <c>ExecuteDeleteAsync</c>, which runs
+    /// no <c>SaveChanges</c>, so EF Core throws the provider's exception with no <see cref="DbUpdateException"/> around it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_delete_of_a_row_that_another_row_points_at_answers_409(bool deleteList)
+    {
+        using SqliteConnection connection = new("DataSource=:memory:");
+        connection.Open();
+        using ShopContext context = new(new DbContextOptionsBuilder<ShopContext>().UseSqlite(connection).Options);
+        context.Database.EnsureCreated();
+        context.Add(new Employee { Id = 1, Company = new Company { Id = 1 } });
+        await context.SaveChangesAsync();
+        ServiceBase service = new(context, new PassthroughStringLocalizer());
+
+        Exception? exception = await Record.ExceptionAsync(() => deleteList
+            ? service.DeleteEntitiesAsync<Company, long>([1])
+            : service.DeleteEntityAsync<Company, long>(1));
+
+        Assert.NotNull(exception);
+        await AssertForeignKeyViolationAsync(exception);
+    }
+
+    private static async Task AssertForeignKeyViolationAsync(Exception exception)
+    {
+        (int status, JsonDocument body) = await HandleAsync(exception);
 
         Assert.Equal(StatusCodes.Status409Conflict, status);
         Assert.Equal("foreign_key_violation", body.RootElement.GetProperty("errorCode").GetString());
         Assert.Equal("ForeignKeyConstraintException", body.RootElement.GetProperty("message").GetString());
+    }
+
+    private class Company : IBusinessObject<long>
+    {
+        public long Id { get; set; }
+        public int Version { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime ModifiedAt { get; set; }
+    }
+
+    private class Employee
+    {
+        public long Id { get; set; }
+        public Company Company { get; set; } = null!;
+    }
+
+    private sealed class ShopContext(DbContextOptions<ShopContext> options) : DbContext(options), IApplicationDbContext
+    {
+        public DbSet<TEntity> DbSet<TEntity>() where TEntity : class => Set<TEntity>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Employee>().HasOne(x => x.Company).WithMany().OnDelete(DeleteBehavior.NoAction);
+        }
     }
 
     private sealed class ProductionEnvironment : IWebHostEnvironment
