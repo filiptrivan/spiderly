@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { Component } from '@angular/core';
+import { Component, Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -37,6 +37,15 @@ function pick(fixture: ComponentFixture<unknown>, ...files: File[]): void {
     .injector.get(FileUpload)
     .onFileSelect({ type: 'change', target: { files } });
 }
+
+// An image is emitted only after the browser has tried to load it, so the event comes later.
+async function waitForSelected(selected: SpiderlyFileSelectEvent[]): Promise<void> {
+  for (let i = 0; i < 100 && selected.length === 0; i++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+}
+
+const bytesOf = (base64: string): Uint8Array =>
+  Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
 const pdf = (name: string, size: number): File =>
   new File([new Uint8Array(size)], name, { type: 'application/pdf' });
@@ -123,9 +132,9 @@ class UploadHostComponent {
   selected: SpiderlyFileSelectEvent[] = [];
 }
 
-function createUploadHost(words: Record<string, string> = {}): ComponentFixture<UploadHostComponent> {
+function createHost<T>(host: Type<T>, words: Record<string, string> = {}): ComponentFixture<T> {
   TestBed.configureTestingModule({
-    imports: [UploadHostComponent, TranslocoTestingModule.forRoot(translocoTesting(words))],
+    imports: [host, TranslocoTestingModule.forRoot(translocoTesting(words))],
     providers: [
       provideNoopAnimations(),
       provideHttpClient(),
@@ -133,7 +142,7 @@ function createUploadHost(words: Record<string, string> = {}): ComponentFixture<
       { provide: SpiderlyMessageService, useValue: {} },
     ],
   });
-  return TestBed.createComponent(UploadHostComponent);
+  return TestBed.createComponent(host);
 }
 
 // The generated upload posts the event's formData and sets the answer's url as the value
@@ -142,22 +151,27 @@ describe('SpiderlyFileComponent: the upload sends name and shows the stored file
   let fixture: ComponentFixture<UploadHostComponent>;
 
   beforeEach(() => {
-    fixture = createUploadHost();
+    fixture = createHost(UploadHostComponent);
   });
 
   // A whole 1x1 PNG, so the control's getImageDimensions can load it before it emits.
-  const onePixelPng = Uint8Array.from(
-    atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='),
-    (c) => c.charCodeAt(0),
+  const onePixelPng = bytesOf(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   );
 
   async function pickPng(): Promise<void> {
     fixture.detectChanges();
     await fixture.whenStable();
     pick(fixture, new File([onePixelPng], 'IMG_0001.png', { type: 'image/png' }));
-    for (let i = 0; i < 100 && fixture.componentInstance.selected.length === 0; i++)
-      await new Promise((resolve) => setTimeout(resolve, 10));
+    await waitForSelected(fixture.componentInstance.selected);
   }
+
+  it("emits the picture's width and height", async () => {
+    await pickPng();
+
+    const { width, height } = fixture.componentInstance.selected[0];
+    expect({ width, height }).toEqual({ width: 1, height: 1 });
+  });
 
   it('sends the form display name as name, and the file without an id in its name', async () => {
     await pickPng();
@@ -203,12 +217,37 @@ class TiffHostComponent {
   selected: SpiderlyFileSelectEvent[] = [];
 }
 
+// Chrome does not decode TIFF, but the server does, so the file must still reach the upload.
+describe('SpiderlyFileComponent: a picture the browser cannot decode', () => {
+  // Spiderly.Shared.Tests/Fixtures/Images/six-by-four.tiff
+  const sixByFourTiff = bytesOf(
+    'SUkqAAgAAAAKAAABBAABAAAABgAAAAEBBAABAAAABAAAAAIBAwADAAAAhgAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAABEBBAABAAAAjAAAABUBAwABAAAAAwAAABYBBAABAAAABAAAABcBBAABAAAASAAAABwBAwABAAAAAQAAAAAAAAAIAAgACADIHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh7IHh4=',
+  );
+
+  it('is emitted once, with its formData and no width or height', async () => {
+    const fixture = createHost(TiffHostComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const tiff = new File([sixByFourTiff], 'scan.tiff', { type: 'image/tiff' });
+
+    pick(fixture, tiff);
+    const { selected } = fixture.componentInstance;
+    await waitForSelected(selected);
+
+    expect(selected.length).toBe(1);
+    expect(selected[0].file).toBe(tiff);
+    expect((selected[0].formData.get('file') as File).name).toBe('scan.tiff');
+    expect(selected[0].width).toBeUndefined();
+    expect(selected[0].height).toBeUndefined();
+  });
+});
+
 // axe's button-name and image-alt rules: each icon-only button and the stored image need a name.
 describe('SpiderlyFileComponent: its buttons and image have an accessible name', () => {
   let fixture: ComponentFixture<UploadHostComponent>;
 
   beforeEach(() => {
-    fixture = createUploadHost({ ChooseFile: 'Choose file', Remove: 'Remove' });
+    fixture = createHost(UploadHostComponent, { ChooseFile: 'Choose file', Remove: 'Remove' });
   });
 
   async function render(): Promise<HTMLElement> {
