@@ -186,6 +186,23 @@ describe('SpiderlyFileComponent: the upload sends name and shows the stored file
   });
 });
 
+// A value missing from the input's type stops the compile here. In a template it would not, since
+// `ng test` does not check template types.
+const tiffFileTypes: SpiderlyFileComponent['acceptedFileTypes'] = ['image/tiff', '.tif', '.tiff'];
+
+@Component({
+  template: `<spiderly-file
+    label="Picture"
+    [acceptedFileTypes]="acceptedFileTypes"
+    (onFileSelected)="selected.push($event)"
+  />`,
+  imports: [SpiderlyFileComponent],
+})
+class TiffHostComponent {
+  acceptedFileTypes = tiffFileTypes;
+  selected: SpiderlyFileSelectEvent[] = [];
+}
+
 // axe's button-name and image-alt rules: each icon-only button and the stored image need a name.
 describe('SpiderlyFileComponent: its buttons and image have an accessible name', () => {
   let fixture: ComponentFixture<UploadHostComponent>;
