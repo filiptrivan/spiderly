@@ -135,8 +135,7 @@ namespace Spiderly.Shared.Exceptions
                 };
                 logException = true;
             }
-            else if (ex is DbUpdateException dbUpdateEx
-                && SpiderlyExceptionClassifier.GetDbConstraintErrorCode(dbUpdateEx) is string constraintCode)
+            else if (SpiderlyExceptionClassifier.GetDbConstraintErrorCode(ex) is string constraintCode)
             {
                 httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
                 // Exhaustive on the codes GetDbConstraintErrorCode returns — a future code falls to the
