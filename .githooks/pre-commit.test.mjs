@@ -186,7 +186,7 @@ const lib = 'Angular/projects/spiderly/src/lib';
 const angularPackages = join(repoRoot, 'Angular/node_modules');
 
 function lintFixture({ packages = true, files = {} } = {}) {
-  if (packages) assert.ok(existsSync(angularPackages), "these tests link this repo's Angular packages: cd Angular && npm ci");
+  if (packages) assert.ok(existsSync(angularPackages), `these tests link this repo's Angular packages: cd Angular && npx --yes ${pinnedNpm} ci`);
   const root = fixture(
     [
       'Angular/.gitignore',
@@ -310,6 +310,19 @@ test('a staged library file with no Angular packages installed is refused, namin
   const r = git(root, 'commit', '-m', 'no packages');
 
   assert.notEqual(r.code, 0, r.out);
-  assert.match(r.out, /cd Angular && npm ci/);
+  assert.match(r.out, /cd Angular && npx --yes npm@\d+\.\d+\.\d+ ci/);
+  assert.ok(r.out.includes(`cd Angular && npx --yes ${pinnedNpm} ci`), r.out);
+  assert.equal(commitCount(root), '1');
+});
+
+test('with no npm pin in Angular/package.json, the install message names the plain npm ci', () => {
+  const root = lintFixture({ packages: false, files: { 'Angular/package.json': '{}\n' } });
+  write(root, `${lib}/components/greeting/greeting.component.html`, '<h2>Welcome back</h2>\n');
+  stage(root, 'Angular');
+
+  const r = git(root, 'commit', '-m', 'no packages, no pin');
+
+  assert.notEqual(r.code, 0, r.out);
+  assert.match(r.out, /cd Angular && npm ci$/m);
   assert.equal(commitCount(root), '1');
 });

@@ -148,7 +148,15 @@ fi
 # runs the rules' own tests and lints the whole library. The library-key rule reads en.json.
 if echo "$staged" | grep -qE "$lint_src|$lint_inputs"; then
   if [ ! -d Angular/node_modules ]; then
-    echo "pre-commit: the library's lint needs the Angular packages. Install them, then retry the commit: cd Angular && npm ci"
+    # The install runs under the npm that `packageManager` pins, since an older npm refuses this lock
+    # (see the lock check above). The lint reads the working tree, so the pin does too.
+    install_pin=$(node -e 'try { process.stdout.write(JSON.parse(require("fs").readFileSync("Angular/package.json", "utf8")).packageManager || "") } catch {}')
+    install_pin=${install_pin%%+*}
+    case "$install_pin" in
+      npm@?*) install_cmd="npx --yes $install_pin ci" ;;
+      *) install_cmd="npm ci" ;;
+    esac
+    echo "pre-commit: the library's lint needs the Angular packages. Install them, then retry the commit: cd Angular && $install_cmd"
     exit 1
   fi
   lint_failed=
