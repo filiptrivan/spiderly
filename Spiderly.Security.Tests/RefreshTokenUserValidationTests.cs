@@ -21,6 +21,7 @@ namespace Spiderly.Security.Tests
     /// is therefore invisible to it, and the session survives until the refresh token's own expiry.
     /// These tests pin that refresh re-checks the user and kills the session when it can't.
     /// </summary>
+    [Trait("Size", "medium")]
     public class RefreshTokenUserValidationTests
     {
         private const long UserId = 42;

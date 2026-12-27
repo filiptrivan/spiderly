@@ -31,6 +31,7 @@ namespace Spiderly.Security.Tests
     /// the code valid and is retried; and an app's <c>CreateLoginEmailTemplate</c> is the mail that goes out. Over the
     /// real notifier, Email channel and outbox sweep, on a SQLite file.
     /// </summary>
+    [Trait("Size", "medium")]
     public class LoginVerificationEmailOutboxTests
     {
         private const string Email = "kupac@example.com";

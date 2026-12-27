@@ -36,6 +36,7 @@ namespace Spiderly.Infrastructure.Tests
     /// diagnostic runs in this project.
     /// </para>
     /// </summary>
+    [Trait("Size", "medium")]
     public class RequirednessColumnNullabilityTests
     {
         // --- Navigations: Spiderly configures these explicitly, so each case is an invariant ---

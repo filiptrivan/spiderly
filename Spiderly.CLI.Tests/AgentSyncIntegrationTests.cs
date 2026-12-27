@@ -6,6 +6,7 @@ namespace Spiderly.CLI.Tests;
 /// End-to-end check of the source/target split + persistence against a real temp filesystem:
 /// a nested "app" (bundle source) inside an umbrella "workspace" (write target).
 /// </summary>
+[Trait("Size", "medium")]
 public class AgentSyncIntegrationTests : IDisposable
 {
     private readonly string _ws;   // umbrella / write target

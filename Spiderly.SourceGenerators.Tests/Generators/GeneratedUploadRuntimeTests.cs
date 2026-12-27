@@ -13,6 +13,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// and no extension from the file's name, needs the Insert or the Update permission, and answers a refusal as a 422
 /// at <c>/file</c>, in a dry run and a real upload alike.
 /// </summary>
+[Trait("Size", "medium")]
 public class GeneratedUploadRuntimeTests : IClassFixture<GeneratedUploadRuntimeTests.WarmedUploadProbe>
 {
     /// <summary>

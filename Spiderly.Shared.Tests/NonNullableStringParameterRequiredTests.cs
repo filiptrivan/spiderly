@@ -19,6 +19,7 @@ namespace Spiderly.Shared.Tests
     /// <c>?q=</c> on open. So every search box said "search is not available" (2026-11-17).
     /// </para>
     /// </summary>
+    [Trait("Size", "medium")]
     public class NonNullableStringParameterRequiredTests
     {
         private static TestServer BuildServer()

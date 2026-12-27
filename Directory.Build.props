@@ -20,4 +20,10 @@
   <PropertyGroup>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
+
+  <!-- Each test project judges the size of its own tests: TestSizeTests. So a new test project does too. -->
+  <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <Compile Include="$(MSBuildThisFileDirectory)tests/test-size/*.cs" LinkBase="TestSize" />
+    <PackageReference Include="Mono.Cecil" />
+  </ItemGroup>
 </Project>

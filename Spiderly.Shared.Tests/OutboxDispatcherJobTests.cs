@@ -12,6 +12,7 @@ namespace Spiderly.Shared.Tests
     /// <see cref="OutboxHarness"/> (a real SQLite database, since the lease is an atomic update); no Hangfire involved
     /// (the job's <c>ProcessAsync</c> is called directly), and the instant sender is never started here.
     /// </summary>
+    [Trait("Size", "medium")]
     public class OutboxDispatcherJobTests
     {
         [Fact]

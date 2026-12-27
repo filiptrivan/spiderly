@@ -14,6 +14,7 @@ namespace Spiderly.Shared.Tests
     /// plus a declarative unique index whose NULL handling is left to provider conventions
     /// (no <c>HasFilter(null)</c>). Model metadata is read directly — no live database is required.
     /// </summary>
+    [Trait("Size", "medium")]
     public class OneToOneRelationshipModelTests
     {
         // Dependent side: holds the FK and carries [WithOne] pointing at the principal's back-navigation.

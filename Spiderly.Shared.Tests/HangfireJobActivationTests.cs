@@ -18,6 +18,7 @@ namespace Spiderly.Shared.Tests
     /// Without the opt-in it builds a job the container does not know, which is the gap the seam closes.
     /// </summary>
     [Collection(HangfireGlobals.Collection)]
+    [Trait("Size", "medium")]
     public class HangfireJobActivationTests
     {
         public enum OptIn { BeforeAddHangfire, AfterAddHangfire }

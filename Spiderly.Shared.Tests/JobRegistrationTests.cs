@@ -10,6 +10,7 @@ namespace Spiderly.Shared.Tests
     /// <c>spiderly.AddJobs(assemblies)</c> registers every class in those assemblies that carries <see cref="ISpiderlyJob"/>,
     /// and nothing else. Read from the descriptors AddSpiderly adds with the opt-in beyond those it adds without it.
     /// </summary>
+    [Trait("Size", "medium")]
     public class JobRegistrationTests
     {
         private static readonly Assembly ThisAssembly = typeof(JobRegistrationTests).Assembly;

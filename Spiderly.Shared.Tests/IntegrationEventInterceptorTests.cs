@@ -17,6 +17,7 @@ namespace Spiderly.Shared.Tests
     /// <see cref="IntegrationEventOutboxHandler"/> must invoke the matching handler. The interceptor reads
     /// <c>[OutboxCode]</c> off the type directly — no registry on the producer side.
     /// </summary>
+    [Trait("Size", "medium")]
     public class IntegrationEventInterceptorTests
     {
         [Fact]

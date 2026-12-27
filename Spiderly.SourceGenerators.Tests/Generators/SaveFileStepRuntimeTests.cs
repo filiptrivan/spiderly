@@ -13,6 +13,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// changed address, the mark of each written address, and the delete after the commit of each replaced or deleted
 /// row's file that no row holds.
 /// </summary>
+[Trait("Size", "medium")]
 public class SaveFileStepRuntimeTests : IClassFixture<SaveFileStepRuntimeTests.WarmedProbe>
 {
     private const string ImagePointer = "/posterDTO/imageUrl";

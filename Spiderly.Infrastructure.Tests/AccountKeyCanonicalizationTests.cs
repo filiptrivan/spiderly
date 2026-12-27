@@ -12,6 +12,7 @@ namespace Spiderly.Infrastructure.Tests
     /// beside the auth tests because the writes that matter are the ones that never reach the auth
     /// boundary, which is exactly what a consumer's own <c>DbSet&lt;TUser&gt;().Add(...)</c> is.
     /// </summary>
+    [Trait("Size", "medium")]
     public class AccountKeyCanonicalizationTests
     {
         [Fact]

@@ -17,6 +17,7 @@ namespace Spiderly.Shared.Tests
     /// <see cref="IEmailRenderer.AfterSendAsync"/>. The Brevo HTTP edge is a recording
     /// <see cref="HttpMessageHandler"/>; SMTP writes to a pickup directory.
     /// </summary>
+    [Trait("Size", "medium")]
     public sealed class EmailChannelFilesAndSendResultTests : IDisposable
     {
         private static readonly byte[] PdfBytes = [0x25, 0x50, 0x44, 0x46, 0x2D, 0x31];

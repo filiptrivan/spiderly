@@ -14,6 +14,7 @@ namespace Spiderly.Shared.Tests;
 /// failed entries, since only its constraint name differs. The generated save's use of it runs in
 /// <c>UniqueViolationRuntimeTests</c>; the handler's answer in <see cref="SpiderlyExceptionHandlerTests"/>.
 /// </summary>
+[Trait("Size", "medium")]
 public class UniqueViolationTests
 {
     public class Book

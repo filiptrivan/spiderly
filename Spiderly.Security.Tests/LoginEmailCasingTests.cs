@@ -33,6 +33,7 @@ namespace Spiderly.Security.Tests
     /// <see cref="Login_AcceptsACodeThatWasRequestedUnderADifferentCasing"/> rather than pass.
     /// </para>
     /// </summary>
+    [Trait("Size", "medium")]
     public class LoginEmailCasingTests
     {
         private const long ExistingUserId = 42;

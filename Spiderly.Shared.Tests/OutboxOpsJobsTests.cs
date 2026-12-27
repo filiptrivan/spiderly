@@ -13,6 +13,7 @@ namespace Spiderly.Shared.Tests
     /// keep pending + dead-lettered) and <see cref="OutboxHealthJob{TOutbox}"/> (backlog-age + dead-letter alerting).
     /// Backed by a relational SQLite in-memory DB so <c>ExecuteDeleteAsync</c> and date comparisons run for real.
     /// </summary>
+    [Trait("Size", "medium")]
     public class OutboxOpsJobsTests : IDisposable
     {
         private readonly SqliteConnection _connection;

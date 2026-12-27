@@ -131,6 +131,11 @@ the NuGet packages their version from the tag, and npm `spiderly`'s `package.jso
 
 ## Tests
 
+- **A test carries its size**, and a small one does no I/O (umbrella ADR 0317 decision 7). In .NET, a test that reaches a
+  database context, an HTTP client or a process has `[Trait("Size", "medium")]` on its class, and no other test has a
+  `Size` trait. The pin is `tests/test-size/TestSizeTests.cs`, which each `*.Tests` project compiles. Each Angular spec is
+  small, `*.spec.ts`, and Karma's Chrome reaches no network (`Angular/projects/spiderly/karma.conf.js`). A test that needs
+  a running app is a Playwright spec of the CLI test.
 - **A regression test for a specific bug fails on its own commit and passes on the fix commit right
   after it** — never the reverse, never both in one commit. A regression test green on its own
   commit is a placebo: it codifies the bug's existence without proving the suite catches it. The

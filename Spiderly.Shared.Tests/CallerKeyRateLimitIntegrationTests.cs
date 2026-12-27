@@ -15,6 +15,7 @@ namespace Spiderly.Shared.Tests
     /// anonymous caller by <see cref="Helpers.Helper.GetCallerKey"/>, through the real middleware: a second
     /// address in the caller's IPv6 /64 is refused once the first used the limit.
     /// </summary>
+    [Trait("Size", "medium")]
     public class CallerKeyRateLimitIntegrationTests
     {
         private const string ClientAddressHeader = "X-Test-Client-Address";

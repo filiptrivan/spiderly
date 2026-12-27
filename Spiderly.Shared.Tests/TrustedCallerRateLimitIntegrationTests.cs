@@ -16,6 +16,7 @@ namespace Spiderly.Shared.Tests
     // Complements GlobalRateLimitPartitionerTests (which pins the pure decision) by exercising the real
     // AddRateLimiter/UseRateLimiter middleware through a TestServer — the 5 lines of closure glue the
     // unit test can't reach.
+    [Trait("Size", "medium")]
     public class TrustedCallerRateLimitIntegrationTests
     {
         private static TestServer BuildServer(bool trusted, bool stampClientIp = true)

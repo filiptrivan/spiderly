@@ -14,6 +14,7 @@ namespace Spiderly.Shared.Tests
     /// forwarded-headers middleware: a request from a trusted proxy takes the client address from
     /// X-Forwarded-For, and one from any other address keeps its own.
     /// </summary>
+    [Trait("Size", "medium")]
     public class ForwardedHeadersTests
     {
         private const string ProxyAddressHeader = "X-Test-Proxy-Address";

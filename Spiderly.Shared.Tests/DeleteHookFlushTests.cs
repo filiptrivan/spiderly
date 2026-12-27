@@ -17,6 +17,7 @@ namespace Spiderly.Shared.Tests
     /// transaction the guard depends on. This pins the <i>pattern</i>; that the generator actually emits
     /// the flush is pinned separately by the source-generator snapshot tests.
     /// </summary>
+    [Trait("Size", "medium")]
     public class DeleteHookFlushTests
     {
         [Fact]

@@ -23,6 +23,7 @@ namespace Spiderly.Shared.Tests;
 /// exception is reportable (<see cref="SpiderlyExceptionClassifier.IsExpected"/> == false), so a reference
 /// a user reads to support always points at a findable event and an expected 4xx never looks like an incident.
 /// </summary>
+[Trait("Size", "medium")]
 public class SpiderlyExceptionHandlerTests
 {
     private static SpiderlyExceptionHandler CreateHandler()

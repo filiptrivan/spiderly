@@ -15,6 +15,7 @@ namespace Spiderly.Shared.Tests
     /// rollback hands nothing; an explicit transaction hands only at its commit; and the lease keeps the instant sender
     /// and the sweep from both running one message's handler. Over <see cref="OutboxHarness"/>, a real SQLite database.
     /// </summary>
+    [Trait("Size", "medium")]
     public class OutboxInstantSendTests
     {
         [Fact]

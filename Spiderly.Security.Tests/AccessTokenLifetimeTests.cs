@@ -30,6 +30,7 @@ namespace Spiderly.Security.Tests
     /// <see cref="JsonWebTokenHandler"/> the bearer handler uses. The token's RFC 7519 <c>sub</c> reaches a request
     /// as <see cref="ClaimTypes.NameIdentifier"/>, by the bearer handler's default inbound claim map.
     /// </summary>
+    [Trait("Size", "medium")]
     public class AccessTokenLifetimeTests
     {
         private const string ValidKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";

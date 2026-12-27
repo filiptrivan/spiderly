@@ -14,6 +14,7 @@ namespace Spiderly.Security.Tests
     /// registered <see cref="TimeProvider"/>, so a test can expire a key by advancing its clock. The authenticator is
     /// resolved through <c>AddSpiderlyApiKeyAuthentication</c>, as an app gets it, over SQLite.
     /// </summary>
+    [Trait("Size", "medium")]
     public class DefaultApiKeyAuthenticatorTests
     {
         private const string KeyHash = "hash-of-the-presented-key";

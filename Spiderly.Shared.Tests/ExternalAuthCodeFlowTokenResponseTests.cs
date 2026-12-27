@@ -16,6 +16,7 @@ namespace Spiderly.Shared.Tests
     /// non-BusinessException that maps to 500 and logs at Error — rather than as a 4xx whose raw English
     /// message the interceptor displays verbatim to the customer.
     /// </summary>
+    [Trait("Size", "medium")]
     public class ExternalAuthCodeFlowTokenResponseTests
     {
         private const string Authority = "https://idp.test";

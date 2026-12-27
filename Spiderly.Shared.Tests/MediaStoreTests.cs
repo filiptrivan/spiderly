@@ -16,6 +16,7 @@ namespace Spiderly.Shared.Tests
     /// The media store as an app calls it: Put and the sweep over the disk storage and a SQLite database, each file
     /// read back from the disk and each record from the table.
     /// </summary>
+    [Trait("Size", "medium")]
     public class MediaStoreTests
     {
         private static readonly byte[] Png = Fixture("six-by-four.png");

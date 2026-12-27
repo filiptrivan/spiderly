@@ -19,6 +19,7 @@ namespace Spiderly.Shared.Tests
     /// (attached only for the default sender identity, omitted entirely when unconfigured) are invisible
     /// in a 201 response, so a payload regression would ship silently without these.
     /// </summary>
+    [Trait("Size", "medium")]
     public class BrevoEmailingServiceTests
     {
         [Fact]

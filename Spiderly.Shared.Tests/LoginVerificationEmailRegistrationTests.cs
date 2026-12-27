@@ -11,6 +11,7 @@ namespace Spiderly.Shared.Tests
     /// What <c>AddSpiderly</c> wires for the login code mail on the outbox: its route to Email, the notifier that
     /// authentication brings, the boot check for the outbox, and the Brevo client's own timeout.
     /// </summary>
+    [Trait("Size", "medium")]
     public class LoginVerificationEmailRegistrationTests
     {
         [Fact]

@@ -15,6 +15,7 @@ namespace Spiderly.Infrastructure.Tests
     /// derives from the REAL context so the SaveChanges override is exercised, over SQLite so the
     /// concurrency-token WHERE clause and the CreatedAt IsModified pin are verified at the SQL level.
     /// </summary>
+    [Trait("Size", "medium")]
     public class AuditStampingTests
     {
         [Fact]

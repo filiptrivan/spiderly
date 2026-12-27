@@ -18,6 +18,7 @@ namespace Spiderly.Shared.Tests
     /// at boot judges them. The jobs are read off what Spiderly actually hands Hangfire; the container is asked whether it
     /// knows each, not made to build it (that needs a database).
     /// </summary>
+    [Trait("Size", "medium")]
     public class SpiderlyScheduledJobsTests
     {
         [Fact]
