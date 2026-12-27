@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 namespace Spiderly.Shared.Tests
 {
     /// <summary>
-    /// A size mark in an Angular spec's name (<c>*.medium.spec.ts</c>) is refused. Every Angular spec is small,
-    /// <c>*.spec.ts</c>: Karma's Chrome refuses the network whatever the name (<c>karma.conf.js</c>).
+    /// A size mark in an Angular spec's name (<c>*.medium.spec.ts</c>) is refused: every Angular spec is small,
+    /// whatever its name says (<c>karma.conf.js</c>).
     /// </summary>
     public partial class AngularSpecSizeTests
     {

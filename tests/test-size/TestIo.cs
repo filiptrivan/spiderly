@@ -5,8 +5,8 @@ using Mono.Cecil.Rocks;
 namespace Spiderly.Tests.Size
 {
     /// <summary>
-    /// The tests of a compiled test assembly, each with its <c>Size</c> trait and the I/O that its code reaches: a database
-    /// context, an HTTP client or a process. <see cref="TestSizeTests"/> judges them.
+    /// The tests of a compiled test assembly, each with its <c>Size</c> trait and the I/O that its code reaches
+    /// (<see cref="IoTypes"/>). <see cref="TestSizeTests"/> judges them.
     /// <para>A test's code is the test, its class's constructor and disposal, its fixtures and each helper they call. A type
     /// that the code creates counts with each of its virtual methods, since a caller outside the test code may call them. The
     /// rule reads the type, not what answers: an <c>HttpClient</c> over a stub handler and a context over an in-memory

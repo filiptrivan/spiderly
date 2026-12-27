@@ -6,7 +6,8 @@ namespace Spiderly.Shared.Tests
 {
     /// <summary>
     /// What <see cref="TestSizeTests"/> refuses, over planted tests in this file. xUnit runs no test of a private class, so
-    /// no planted test runs.
+    /// no planted test runs. The scan's step into the shipped code has its proof in Spiderly.CLI.Tests: without it, the
+    /// trait of <c>AgentSyncIntegrationTests</c>, which starts a process through the CLI's code only, is refused.
     /// </summary>
     public class TestSizeRuleTests(TestSizeRuleTests.CompiledTests compiled) : IClassFixture<TestSizeRuleTests.CompiledTests>
     {
