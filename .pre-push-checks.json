@@ -21,6 +21,12 @@
       "ciWorkflows": true
     },
     {
+      "name": "no task lists",
+      "fast": true,
+      "command": "node \"$CI_WORKFLOWS/no-task-lists/no-task-lists.mjs\"",
+      "ciWorkflows": true
+    },
+    {
       "name": "Test CLI Generated Application",
       "fast": false,
       "command": "node tools/cli-test/cli-test.mjs run",

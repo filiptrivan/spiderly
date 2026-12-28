@@ -1,0 +1,24 @@
+diff --git a/.github/workflows/no-task-lists.yml b/.github/workflows/no-task-lists.yml
+new file mode 100644
+index 00000000..239536df
+--- /dev/null
++++ b/.github/workflows/no-task-lists.yml
+@@ -0,0 +1,18 @@
++name: No task lists
++
++# Refuses a todo*.md file and a TODO, FIXME or XXX comment on an outside author's pull request, by
++# ci-workflows' reusable no-task-lists.yml. The Merge queue's Pre-push check "no task lists" judges
++# every other change before it lands. So a push to main runs no check here, and a pull request of the
++# owner, a member or a collaborator runs none either.
++
++on:
++  pull_request:
++    branches: [main]
++
++permissions:
++  contents: read
++
++jobs:
++  no-task-lists:
++    if: ${{ !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) }}
++    uses: filiptrivan/ci-workflows/.github/workflows/no-task-lists.yml@main
