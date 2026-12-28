@@ -22,6 +22,7 @@
       [formControl]="control"
       [id]="control.label"
       (blur)="control.markAsDirty()"
+      (onChange)="control.clearFieldError()"
       appendTo="body"
     ></p-colorpicker>
   </div>
