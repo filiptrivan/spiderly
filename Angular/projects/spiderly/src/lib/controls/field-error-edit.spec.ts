@@ -84,6 +84,11 @@ describe("A server's field error in a control that commits on blur", () => {
     fixture.nativeElement.querySelector('.spiderly-error-message')?.textContent.trim();
   const invalidLook = (): Element | null => fixture.nativeElement.querySelector('.p-invalid');
 
+  const expectNoError = () => {
+    expect(errorText()).toBeUndefined();
+    expect(invalidLook()).toBeNull();
+  };
+
   for (const { type, refused, edit, committed } of CASES) {
     it(`${type.name} removes it at the first edit, and commits the value on blur`, async () => {
       const control = new SpiderlyFormControl<any>(refused, { updateOn: 'blur' });
@@ -94,8 +99,7 @@ describe("A server's field error in a control that commits on blur", () => {
       edit(field);
       fixture.detectChanges();
 
-      expect(errorText()).toBeUndefined();
-      expect(invalidLook()).toBeNull();
+      expectNoError();
       expect(control.value).toEqual(refused);
       expect(emitted).toEqual([]);
 
@@ -124,8 +128,7 @@ describe("A server's field error in a control that commits on blur", () => {
     plus.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     fixture.detectChanges();
 
-    expect(errorText()).toBeUndefined();
-    expect(invalidLook()).toBeNull();
+    expectNoError();
   });
 
   // A cut and an undo change the text by the browser alone, so only the native `input` event tells of them.
@@ -135,8 +138,21 @@ describe("A server's field error in a control that commits on blur", () => {
     setText(field, '12');
     fixture.detectChanges();
 
-    expect(errorText()).toBeUndefined();
-    expect(invalidLook()).toBeNull();
+    expectNoError();
+  });
+
+  // PrimeNG draws the swatch's panel in the body, and a pick there gives no native `input` event.
+  it('SpiderlyColorPickerComponent removes it at a pick in the swatch', async () => {
+    await showRefused(SpiderlyColorPickerComponent, new SpiderlyFormControl('#112233', { updateOn: 'blur' }));
+
+    (fixture.nativeElement.querySelector('.p-colorpicker-preview') as HTMLElement).click();
+    fixture.detectChanges();
+    const colors = document.querySelector('.p-colorpicker-color-selector') as HTMLElement;
+    colors.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    fixture.detectChanges();
+
+    expectNoError();
   });
 
   it("shows the control's own validator error for the value it holds, once the edit removes the server's", async () => {
