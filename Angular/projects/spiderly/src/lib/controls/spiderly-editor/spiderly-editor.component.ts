@@ -39,7 +39,6 @@ export class SpiderlyEditorComponent extends BaseControl implements OnInit {
 
   onEditorInit(event: EditorInitEvent) {
     const quill = event.editor;
-    // A `for` cannot name Quill's editable <div>.
     if (this.getTranslatedLabel()) quill.root.setAttribute('aria-labelledby', this.labelId);
 
     if (this.uploadImageMethod) {

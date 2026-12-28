@@ -7,38 +7,17 @@ import { provideMarkdown } from 'ngx-markdown';
 
 import { SpiderlyFormControl } from '../components/spiderly-form-control/spiderly-form-control';
 import { ValidatorAbstractService } from '../services/validator-abstract.service';
-import { translocoTesting } from '../testing/spec-support.spec';
-import { BaseControl } from './base-control';
-import { SpiderlyAutocompleteComponent } from './spiderly-autocomplete/spiderly-autocomplete.component';
-import { SpiderlyCalendarComponent } from './spiderly-calendar/spiderly-calendar.component';
+import { controlComponents, translocoTesting } from '../testing/spec-support.spec';
 import { SpiderlyCheckboxComponent } from './spiderly-checkbox/spiderly-checkbox.component';
-import { SpiderlyColorPickerComponent } from './spiderly-colorpicker/spiderly-colorpicker.component';
-import { SpiderlyDropdownComponent } from './spiderly-dropdown/spiderly-dropdown.component';
 import { SpiderlyEditorComponent } from './spiderly-editor/spiderly-editor.component';
-import { SpiderlyMarkdownComponent } from './spiderly-markdown/spiderly-markdown.component';
-import { SpiderlyMultiAutocompleteComponent } from './spiderly-multiautocomplete/spiderly-multiautocomplete.component';
-import { SpiderlyMultiSelectComponent } from './spiderly-multiselect/spiderly-multiselect.component';
+import { SpiderlyFileComponent } from './spiderly-file/spiderly-file.component';
 import { SpiderlyNumberComponent } from './spiderly-number/spiderly-number.component';
-import { SpiderlyPasswordComponent } from './spiderly-password/spiderly-password.component';
-import { SpiderlyTextareaComponent } from './spiderly-textarea/spiderly-textarea.component';
 import { SpiderlyTextboxComponent } from './spiderly-textbox/spiderly-textbox.component';
 
 const FIELD = 'input, textarea, [role="combobox"]';
 
-const CONTROLS: Record<string, Type<BaseControl>> = {
-  'spiderly-autocomplete': SpiderlyAutocompleteComponent,
-  'spiderly-calendar': SpiderlyCalendarComponent,
-  'spiderly-checkbox': SpiderlyCheckboxComponent,
-  'spiderly-colorpicker': SpiderlyColorPickerComponent,
-  'spiderly-dropdown': SpiderlyDropdownComponent,
-  'spiderly-markdown': SpiderlyMarkdownComponent,
-  'spiderly-multiautocomplete': SpiderlyMultiAutocompleteComponent,
-  'spiderly-multiselect': SpiderlyMultiSelectComponent,
-  'spiderly-number': SpiderlyNumberComponent,
-  'spiderly-password': SpiderlyPasswordComponent,
-  'spiderly-textarea': SpiderlyTextareaComponent,
-  'spiderly-textbox': SpiderlyTextboxComponent,
-};
+// spiderly-file has no field: its spec pins the names of its buttons.
+const controls = controlComponents().filter(({ type }) => type !== SpiderlyFileComponent);
 
 function controlOf(labelForDisplay: string): SpiderlyFormControl<any> {
   const control = new SpiderlyFormControl<any>(null, { updateOn: 'change' });
@@ -59,7 +38,7 @@ class TwoFormsComponent {
   second = controlOf('Second');
 }
 
-function render(component: Type<BaseControl>, inputs: Record<string, unknown> = {}): HTMLElement {
+function render(component: Type<unknown>, inputs: Record<string, unknown> = {}): HTMLElement {
   const fixture = TestBed.createComponent(component);
   fixture.componentRef.setInput('control', controlOf('Field'));
   for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
@@ -105,17 +84,15 @@ describe('Form controls: the label names the field', () => {
     });
   });
 
-  for (const [name, component] of Object.entries(CONTROLS)) {
-    it(`${name}: its field has the label's text as its name`, () => {
-      expect(labelTextOf(render(component).querySelector(FIELD)!)).toBe('Field');
+  for (const { type } of controls) {
+    it(`${type.name}: its field has the label's text as its name`, async () => {
+      const root = render(type);
+      const field =
+        type === SpiderlyEditorComponent ? await editableAreaOf(root) : root.querySelector(FIELD)!;
+
+      expect(labelTextOf(field)).toBe('Field');
     });
   }
-
-  it("spiderly-editor: its editable area has the label's text as its name", async () => {
-    const area = await editableAreaOf(render(SpiderlyEditorComponent));
-
-    expect(labelTextOf(area)).toBe('Field');
-  });
 
   it('spiderly-number with no label drawn gives its input the text', () => {
     const input = render(SpiderlyNumberComponent, { showLabel: false }).querySelector(FIELD)!;

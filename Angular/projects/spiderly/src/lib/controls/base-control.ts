@@ -2,6 +2,7 @@ import { Component, DestroyRef, ElementRef, Input, inject } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl } from '@angular/forms';
 import { TranslocoService } from '@jsverse/transloco';
+import { UniqueComponentId } from 'primeng/utils';
 import { SpiderlyFormControl } from '../components/spiderly-form-control/spiderly-form-control';
 
 @Component({
@@ -11,15 +12,13 @@ import { SpiderlyFormControl } from '../components/spiderly-form-control/spiderl
   standalone: false,
 })
 export class BaseControl {
-  private static instances = 0;
-  private readonly instance = ++BaseControl.instances;
   /**
    * @internal The id of the element a person types in or ticks, for the label's `for`. It is unique to
    * the instance, since two forms on one page can hold the same field name.
    */
-  readonly inputId = `spiderly-input-${this.instance}`;
+  readonly inputId = UniqueComponentId('spiderly-input-');
   /** @internal The label's id, for a field that is no native input, which a `for` cannot name. */
-  readonly labelId = `spiderly-label-${this.instance}`;
+  readonly labelId = UniqueComponentId('spiderly-label-');
 
   // If you name it formControl: https://stackoverflow.com/a/54755671/21209982
   @Input() set control(control: SpiderlyFormControl<any>) {

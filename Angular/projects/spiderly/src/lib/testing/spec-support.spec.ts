@@ -1,3 +1,4 @@
+import { reflectComponentType, Type } from '@angular/core';
 import { ComponentFixture } from '@angular/core/testing';
 import { TranslocoTestingOptions } from '@jsverse/transloco';
 import { Observable, of } from 'rxjs';
@@ -73,4 +74,32 @@ export function expectPendingVeil(mask: HTMLElement | null): void {
   expect(styles.color)
     .withContext('set with the background: SpinnerIcon paints fill="currentColor"')
     .toBe('rgb(51, 65, 85)');
+}
+
+// The Karma builder bundles the specs with webpack. Its parser turns require.context off, but not this.
+declare global {
+  interface ImportMeta {
+    webpackContext(
+      request: string,
+      options: { recursive: boolean; regExp: RegExp },
+    ): { keys(): string[]; (id: string): Record<string, unknown> };
+  }
+}
+
+export interface ControlComponent {
+  type: Type<unknown>;
+  file: string;
+}
+
+/** Each component class exported by a `*.component.ts` file under controls/, with that file. */
+export function controlComponents(): ControlComponent[] {
+  const context = import.meta.webpackContext('../controls', { recursive: true, regExp: /\.component\.ts$/ });
+  const controls = new Map<Type<unknown>, string>();
+  for (const file of context.keys()) {
+    for (const value of Object.values(context(file))) {
+      if (typeof value === 'function' && reflectComponentType(value as Type<unknown>) !== null)
+        controls.set(value as Type<unknown>, file);
+    }
+  }
+  return [...controls].map(([type, file]) => ({ type, file }));
 }
