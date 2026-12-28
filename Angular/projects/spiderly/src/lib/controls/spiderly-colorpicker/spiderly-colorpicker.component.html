@@ -2,7 +2,7 @@
 
 <div style="display: flex; flex-direction: column; gap: 0.5rem">
   <div *ngIf="getTranslatedLabel() != '' && getTranslatedLabel() != null">
-    <label>{{ getTranslatedLabel() }}</label>
+    <label [attr.for]="showInputTextField ? inputId : null">{{ getTranslatedLabel() }}</label>
     <required *ngIf="control?.required && showRequired"></required>
   </div>
   <div style="display: flex; gap: 10px">
@@ -12,7 +12,7 @@
       [placeholder]="placeholder"
       [formControl]="control"
       [class.p-invalid]="showsError()"
-      [id]="control.label"
+      [id]="inputId"
       (blur)="control.markAsDirty()"
       [fluid]="true"
     />

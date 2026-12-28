@@ -1,6 +1,6 @@
 <div style="display: flex; flex-direction: column; gap: 0.5rem">
   <div *ngIf="getTranslatedLabel() != '' && getTranslatedLabel() != null">
-    <label>{{ getTranslatedLabel() }}</label>
+    <label [id]="labelId">{{ getTranslatedLabel() }}</label>
     <required *ngIf="control?.required && showRequired"></required>
     <!-- tabindex="-1": Makes the element focusable, but removes it from the tab order. -->
     <i
@@ -17,6 +17,7 @@
   <p-select
     *ngIf="control"
     [id]="label"
+    [ariaLabelledBy]="getTranslatedLabel() ? labelId : null"
     [formControl]="control"
     [class.p-invalid]="showsError()"
     [placeholder]="placeholder"

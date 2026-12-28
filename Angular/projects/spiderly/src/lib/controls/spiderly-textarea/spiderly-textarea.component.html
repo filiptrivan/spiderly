@@ -2,7 +2,7 @@
 
 <div style="display: flex; flex-direction: column; gap: 0.5rem">
   <div>
-    <label>{{ getTranslatedLabel() }}</label>
+    <label [attr.for]="inputId">{{ getTranslatedLabel() }}</label>
     <required *ngIf="control?.required && showRequired"></required>
   </div>
   <textarea
@@ -10,7 +10,7 @@
     pTextarea
     [formControl]="control"
     [class.p-invalid]="showsError()"
-    [id]="control.label"
+    [id]="inputId"
     (blur)="control.markAsDirty()"
     [autoResize]="true"
     [class]="control.disabled ? 'disabled' : ''"

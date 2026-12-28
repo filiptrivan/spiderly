@@ -6,7 +6,7 @@
       getTranslatedLabel() != null
     "
   >
-    <label>{{ getTranslatedLabel() }}</label>
+    <label [attr.for]="inputId">{{ getTranslatedLabel() }}</label>
     <required *ngIf="control?.required && showRequired"></required>
   </div>
   <div style="margin-top: 0.5rem; position: relative">
@@ -17,6 +17,8 @@
       [class.p-invalid]="showsError()"
       [value]="inlineLabel ? label : null"
       [id]="label"
+      [inputId]="inputId"
+      [ariaLabel]="inlineLabel ? getTranslatedLabel() : null"
       [binary]="true"
       (onChange)="change($event)"
     />

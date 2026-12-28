@@ -2,7 +2,7 @@
   <div style="display: flex; flex-direction: column; gap: 0.5rem">
     <div *ngIf="getTranslatedLabel() != '' && getTranslatedLabel() != null">
       <!-- By passing an empty string we remove the label entirely -->
-      <label>{{ getTranslatedLabel() }}</label>
+      <label [attr.for]="inputId">{{ getTranslatedLabel() }}</label>
       <required *ngIf="control?.required && showRequired"></required>
     </div>
 
@@ -10,6 +10,7 @@
     <p-autocomplete
       *ngIf="control"
       [id]="label"
+      [inputId]="inputId"
       [formControl]="helperFormControl"
       [class.p-invalid]="showsError()"
       [placeholder]="placeholder"

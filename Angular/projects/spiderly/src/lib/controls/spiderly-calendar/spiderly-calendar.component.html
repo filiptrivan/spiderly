@@ -4,7 +4,7 @@
     style="display: flex; align-items: center"
   >
     <div>
-      <label>{{ getTranslatedLabel() }}</label>
+      <label [attr.for]="inputId">{{ getTranslatedLabel() }}</label>
       <required *ngIf="control?.required && showRequired"></required>
     </div>
     <!-- tabindex="-1": Makes the element focusable, but removes it from the tab order. -->
@@ -21,6 +21,7 @@
     *ngIf="control"
     [formControl]="usesStringProxy() ? internalControl : control"
     [class.p-invalid]="showsError()"
+    [inputId]="inputId"
     (onBlur)="control.markAsDirty()"
     [dateFormat]="timeOnly ? '' : 'dd.mm.yy.'"
     iconDisplay="input"

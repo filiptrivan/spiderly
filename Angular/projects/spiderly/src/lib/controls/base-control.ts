@@ -11,6 +11,16 @@ import { SpiderlyFormControl } from '../components/spiderly-form-control/spiderl
   standalone: false,
 })
 export class BaseControl {
+  private static instances = 0;
+  private readonly instance = ++BaseControl.instances;
+  /**
+   * @internal The id of the element a person types in or ticks, for the label's `for`. It is unique to
+   * the instance, since two forms on one page can hold the same field name.
+   */
+  readonly inputId = `spiderly-input-${this.instance}`;
+  /** @internal The label's id, for a field that is no native input, which a `for` cannot name. */
+  readonly labelId = `spiderly-label-${this.instance}`;
+
   // If you name it formControl: https://stackoverflow.com/a/54755671/21209982
   @Input() set control(control: SpiderlyFormControl<any>) {
     this._control?.detachHost(this);

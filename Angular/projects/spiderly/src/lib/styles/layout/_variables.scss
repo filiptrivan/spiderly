@@ -3,7 +3,7 @@ $scale: 14px; /* main font size */
 $borderRadius: 6px; /* border radius of layout element e.g. card, sidebar */
 $transitionDuration: 0.2s; /* transition duration of layout elements e.g. sidebar, overlay menus */
 $errorColorLight: rgb(255, 225, 225);
-$errorColor: rgb(255, 59, 59);
+$errorColor: rgb(220, 38, 38); // 4.83:1 on white; WCAG AA asks 4.5:1
 $disabled: #f8f9fa;
 
 $primaryColor: #111b2c !default;

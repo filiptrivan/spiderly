@@ -32,7 +32,7 @@ describe('SpiderlyTextboxComponent: its label names its input', () => {
 
     const root = fixture.nativeElement as HTMLElement;
     const input = root.querySelector('input')!;
-    expect(input.id).toBe('title');
+    expect(input.id).not.toBe('');
     expect(root.querySelector('label')!.htmlFor).toBe(input.id);
   });
 });

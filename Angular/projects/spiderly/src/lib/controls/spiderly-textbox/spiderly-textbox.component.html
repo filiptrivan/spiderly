@@ -2,7 +2,7 @@
 
 <div style="display: flex; flex-direction: column; gap: 0.5rem">
   <div *ngIf="getTranslatedLabel() != '' && getTranslatedLabel() != null">
-    <label [attr.for]="control?.label">{{ getTranslatedLabel() }}</label>
+    <label [attr.for]="inputId">{{ getTranslatedLabel() }}</label>
     <required *ngIf="control?.required && showRequired"></required>
   </div>
   <div class="spiderly-inputgroup">
@@ -11,7 +11,7 @@
       pInputText
       [formControl]="control"
       [class.p-invalid]="showsError()"
-      [id]="control.label"
+      [id]="inputId"
       (blur)="control.markAsDirty()"
       [placeholder]="placeholder"
       [fluid]="true"
