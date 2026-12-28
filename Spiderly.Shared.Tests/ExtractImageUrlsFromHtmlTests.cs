@@ -15,7 +15,9 @@ namespace Spiderly.Shared.Tests
         [InlineData($"<img src='{Address}'>", Address)]
         [InlineData($"<img src=\"{Address}\" data-src=\"https://media.example.test/another.png\">", Address)]
         [InlineData($"<img src=\"{Address}?a=1&amp;b=2\">", $"{Address}?a=1&b=2")]
-        public void AnImage_GivesItsSrcAsTheBrowserReadsIt(string html, string expected)
+        // AngleSharp's IHtmlImageElement.Source encodes this address again, so it would miss its Upload record.
+        [InlineData("<img src=\"https://media.example.test/a bušilica.png\">", "https://media.example.test/a bušilica.png")]
+        public void AnImage_GivesTheValueOfItsSrcAttribute(string html, string expected)
         {
             Assert.Equal([expected], Helper.ExtractImageUrlsFromHtml(html));
         }

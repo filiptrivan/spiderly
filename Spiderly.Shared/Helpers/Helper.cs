@@ -864,10 +864,6 @@ namespace Spiderly.Shared.Helpers
         /// no <c>src</c> or an empty one gives no address. Null or empty HTML gives an empty list, since an optional
         /// editor property can be null.
         /// </summary>
-        /// <remarks>
-        /// It reads the attribute, not AngleSharp's <c>IHtmlImageElement.Source</c>, which resolves and encodes the
-        /// address again, so the address could miss its Upload record.
-        /// </remarks>
         public static List<string> ExtractImageUrlsFromHtml(string? htmlContent)
         {
             if (string.IsNullOrEmpty(htmlContent))
