@@ -1,0 +1,18 @@
+name: No task lists
+
+# Refuses a todo*.md file and a TODO, FIXME or XXX comment on an outside author's pull request.
+# The logic is ci-workflows' reusable no-task-lists.yml. The Merge queue's Pre-push check
+# "no task lists" judges every other change before it lands.
+# ci.yml's QUEUE_CHECKED tests the same authors.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  no-task-lists:
+    if: ${{ !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) }}
+    uses: filiptrivan/ci-workflows/.github/workflows/no-task-lists.yml@main
