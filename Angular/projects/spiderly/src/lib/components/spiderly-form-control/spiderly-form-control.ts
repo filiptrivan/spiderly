@@ -82,14 +82,13 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
     this.setErrors(this.validator(this));
   }
 
-  /**
-   * @internal Removes the server's message, and runs the control's own validators again. The value
-   * does not change, so no valueChanges: a listener that writes the value back would undo the edit in progress.
-   */
+  /** @internal Removes the server's message, and runs the control's own validators again. */
   clearFieldError(): void {
     if (this.fieldError == null) return;
     this.fieldError = null;
-    this.updateValueAndValidity({ emitEvent: false });
+    // setErrors, as in showFieldError: a listener that writes the value back at each valueChanges
+    // would undo the edit in progress. A disabled control has no errors until enable() runs its validators.
+    if (this.enabled) this.setErrors(this.validator?.(this) ?? null);
   }
 
   private fieldError: { message: string; refusedValue: unknown } | null = null;

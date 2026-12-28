@@ -5,11 +5,18 @@ import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideMarkdown } from 'ngx-markdown';
 
 import { SpiderlyFormControl } from '../components/spiderly-form-control/spiderly-form-control';
-import { translocoTesting } from '../testing/spec-support.spec';
+import { controlComponents, translocoTesting } from '../testing/spec-support.spec';
 import { BaseControl } from './base-control';
+import { SpiderlyAutocompleteComponent } from './spiderly-autocomplete/spiderly-autocomplete.component';
+import { SpiderlyCalendarComponent } from './spiderly-calendar/spiderly-calendar.component';
 import { SpiderlyCheckboxComponent } from './spiderly-checkbox/spiderly-checkbox.component';
 import { SpiderlyColorPickerComponent } from './spiderly-colorpicker/spiderly-colorpicker.component';
+import { SpiderlyDropdownComponent } from './spiderly-dropdown/spiderly-dropdown.component';
+import { SpiderlyEditorComponent } from './spiderly-editor/spiderly-editor.component';
+import { SpiderlyFileComponent } from './spiderly-file/spiderly-file.component';
 import { SpiderlyMarkdownComponent } from './spiderly-markdown/spiderly-markdown.component';
+import { SpiderlyMultiAutocompleteComponent } from './spiderly-multiautocomplete/spiderly-multiautocomplete.component';
+import { SpiderlyMultiSelectComponent } from './spiderly-multiselect/spiderly-multiselect.component';
 import { SpiderlyNumberComponent } from './spiderly-number/spiderly-number.component';
 import { SpiderlyPasswordComponent } from './spiderly-password/spiderly-password.component';
 import { SpiderlyTextareaComponent } from './spiderly-textarea/spiderly-textarea.component';
@@ -46,6 +53,30 @@ const CASES: EditCase[] = [
   { type: SpiderlyMarkdownComponent, refused: 'Lion', edit: (f) => setText(f, 'Lion1'), committed: 'Lion1' },
   { type: SpiderlyColorPickerComponent, refused: '#112233', edit: (f) => setText(f, '#112234'), committed: '#112234' },
 ];
+
+// These commit the value at the edit itself, so the changed value removes the error.
+const COMMIT_AT_THE_EDIT: Type<unknown>[] = [
+  // BaseFormService.initFormGroup gives their values the 'change' mode.
+  SpiderlyAutocompleteComponent,
+  SpiderlyCalendarComponent,
+  SpiderlyDropdownComponent,
+  SpiderlyMultiAutocompleteComponent,
+  SpiderlyMultiSelectComponent,
+  // PrimeNG's editor marks the field touched right after each edit, which commits in 'blur' mode too.
+  SpiderlyEditorComponent,
+  // An upload and a remove set its value with setValue, which waits for no blur.
+  SpiderlyFileComponent,
+];
+
+describe('The controls that this spec edits', () => {
+  it('are all but those that commit at the edit itself', () => {
+    const names = (types: Type<unknown>[]) => types.map((type) => type.name).sort();
+
+    expect(names([...CASES.map(({ type }) => type), ...COMMIT_AT_THE_EDIT])).toEqual(
+      names(controlComponents().map(({ type }) => type)),
+    );
+  });
+});
 
 // The value of a control in 'blur' mode changes only on blur, so each spec edits through the DOM, never with setValue.
 describe("A server's field error in a control that commits on blur", () => {
@@ -95,6 +126,8 @@ describe("A server's field error in a control that commits on blur", () => {
       const field = await showRefused(type, control);
       const emitted: unknown[] = [];
       control.valueChanges.subscribe((value) => emitted.push(value));
+      const statuses: string[] = [];
+      control.statusChanges.subscribe((status) => statuses.push(status));
 
       edit(field);
       fixture.detectChanges();
@@ -102,6 +135,7 @@ describe("A server's field error in a control that commits on blur", () => {
       expectNoError();
       expect(control.value).toEqual(refused);
       expect(emitted).toEqual([]);
+      expect(statuses).toEqual(['VALID']);
 
       field.blur();
       fixture.detectChanges();
