@@ -477,6 +477,7 @@
         "type": "Project",
         "dependencies": {
           "AWSSDK.S3": "[4.0.11.3, )",
+          "AngleSharp": "[1.5.2, )",
           "CaseConverter": "[2.0.1, )",
           "FluentValidation": "[11.9.1, )",
           "Hangfire.Core": "[1.8.23, )",
@@ -495,6 +496,12 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
           "Swashbuckle.AspNetCore": "[6.4.0, )"
         }
+      },
+      "AngleSharp": {
+        "type": "CentralTransitive",
+        "requested": "[1.5.2, )",
+        "resolved": "1.5.2",
+        "contentHash": "LVZ7rrr6GHbhERhTgVDarVygl1e6KwE96pronA90LBOMacDhxR4lB+xYLjn/vlnUu+xbOB2RM9fuCPEx5bdyWA=="
       },
       "AWSSDK.S3": {
         "type": "CentralTransitive",

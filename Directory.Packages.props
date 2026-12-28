@@ -88,6 +88,7 @@
 
   <!-- Serialization / util -->
   <ItemGroup>
+    <PackageVersion Include="AngleSharp" Version="1.5.2" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="CaseConverter" Version="2.0.1" />
   </ItemGroup>

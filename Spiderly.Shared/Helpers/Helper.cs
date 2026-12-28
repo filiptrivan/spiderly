@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using AngleSharp.Html.Parser;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Primitives;
@@ -15,7 +16,6 @@ using System.Net.Sockets;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Xml;
 
 namespace Spiderly.Shared.Helpers
@@ -860,24 +860,25 @@ namespace Spiderly.Shared.Helpers
         }
 
         /// <summary>
-        /// The <c>src</c> of each <c>img</c> tag in <paramref name="htmlContent"/>. Null or empty HTML gives an empty
-        /// list, since an optional editor property can be null.
+        /// The <c>src</c> of each <c>img</c> element in <paramref name="htmlContent"/>, in document order. An image with
+        /// no <c>src</c> or an empty one gives no address. Null or empty HTML gives an empty list, since an optional
+        /// editor property can be null.
         /// </summary>
+        /// <remarks>
+        /// It reads the attribute, not AngleSharp's <c>IHtmlImageElement.Source</c>, which resolves and encodes the
+        /// address again, so the address could miss its Upload record.
+        /// </remarks>
         public static List<string> ExtractImageUrlsFromHtml(string? htmlContent)
         {
             if (string.IsNullOrEmpty(htmlContent))
                 return new List<string>();
 
-            List<string> urls = new();
-            Regex regex = new Regex(@"<img[^>]+src=""([^""]+)""", RegexOptions.IgnoreCase);
-
-            foreach (Match match in regex.Matches(htmlContent))
-            {
-                if (match.Groups.Count > 1)
-                    urls.Add(match.Groups[1].Value);
-            }
-
-            return urls;
+            return new HtmlParser().ParseDocument(htmlContent)
+                .QuerySelectorAll("img")
+                .Select(image => image.GetAttribute("src"))
+                .OfType<string>()
+                .Where(address => address.Length > 0)
+                .ToList();
         }
 
         #endregion
