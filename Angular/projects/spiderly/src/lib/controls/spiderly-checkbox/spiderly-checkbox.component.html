@@ -20,6 +20,7 @@
       [inputId]="inputId"
       [ariaLabel]="inlineLabel ? getTranslatedLabel() : null"
       [binary]="true"
+      (input)="control.clearFieldError()"
       (onChange)="change($event)"
     />
   </div>

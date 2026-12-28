@@ -3,6 +3,7 @@
     <label [attr.for]="inputId">{{ getTranslatedLabel() }}</label>
     <required *ngIf="control?.required && showRequired"></required>
   </div>
+  <!-- A key that PrimeNG handles, and a button, give only (onInput). A cut and an undo give only the native (input). -->
   <p-inputNumber
     *ngIf="control"
     [formControl]="control"
@@ -11,6 +12,8 @@
     [inputId]="inputId"
     [ariaLabel]="showLabel ? null : getTranslatedLabel()"
     (onBlur)="control.markAsDirty()"
+    (onInput)="control.clearFieldError()"
+    (input)="control.clearFieldError()"
     [prefix]="prefix"
     [style]="{ width: '100%' }"
     [inputStyle]="{ width: '100%' }"

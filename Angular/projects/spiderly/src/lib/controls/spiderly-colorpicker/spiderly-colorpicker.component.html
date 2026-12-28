@@ -14,6 +14,7 @@
       [class.p-invalid]="showsError()"
       [id]="inputId"
       (blur)="control.markAsDirty()"
+      (input)="control.clearFieldError()"
       [fluid]="true"
     />
     <p-colorpicker

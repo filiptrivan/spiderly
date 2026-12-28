@@ -229,8 +229,8 @@ export class BaseFormService {
    * Shows each field error of a refused save (a 422 `validation_failed`) under the control at its
    * JSON Pointer, with a red border. Then it scrolls to and focuses the first one on the page.
    * Call it in the save's error callback, with the form group that built the request body.
-   * An error stays while its control holds the refused value (`SpiderlyFormControl.showFieldError`),
-   * or until {@link clearFieldErrors}.
+   * An error stays until the first edit of its field (`SpiderlyFormControl.showFieldError`), or
+   * until {@link clearFieldErrors}.
    * An error goes to the toast when no Spiderly control component shows its control on the page.
    * When the form holds that control, the toast starts with the control's label.
    *

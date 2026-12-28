@@ -73,7 +73,8 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
   /**
    * @internal The server's message for the value it refused (`BaseFormService.showFieldErrors`).
    * It stays while the control holds that value, so a blur that writes the same value again keeps it.
-   * It goes at the first change of the value, or at {@link clearFieldError}.
+   * It goes at the first change of the value, or at {@link clearFieldError}, which a component whose
+   * control commits on blur calls at each edit.
    */
   showFieldError(message: string): void {
     this.fieldError = { message, refusedValue: this.value };
@@ -81,11 +82,14 @@ export class SpiderlyFormControl<T = any> extends FormControl<T> {
     this.setErrors(this.validator(this));
   }
 
-  /** @internal Removes the server's message, and runs the control's own validators again. */
+  /**
+   * @internal Removes the server's message, and runs the control's own validators again. The value
+   * does not change, so no valueChanges: a listener that writes the value back would undo the edit in progress.
+   */
   clearFieldError(): void {
     if (this.fieldError == null) return;
     this.fieldError = null;
-    this.updateValueAndValidity();
+    this.updateValueAndValidity({ emitEvent: false });
   }
 
   private fieldError: { message: string; refusedValue: unknown } | null = null;
