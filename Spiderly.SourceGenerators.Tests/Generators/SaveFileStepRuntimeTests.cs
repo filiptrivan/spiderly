@@ -185,6 +185,18 @@ public class SaveFileStepRuntimeTests : IClassFixture<SaveFileStepRuntimeTests.W
     }
 
     [Fact]
+    public async Task EditorColumn_MarksAnImageUsed_WhenAnAttributeBeforeItsSrcHoldsARawGreaterThan()
+    {
+        await using GeneratedFileStepRuntimeHarness probe = new();
+        string address = $"{MediaHost}/Poster/BodyImage/a-picture-0123456789abcdef.png";
+        await probe.AddPendingRecordAsync(address);
+
+        await probe.InsertAsync(null, body: $"<img alt=\"Ø > 10 mm\" src=\"{address}\">");
+
+        Assert.Equal(UploadStatusCodes.Used, await probe.RecordStatusAsync(address));
+    }
+
+    [Fact]
     public async Task AnAppWithNoUploadRecord_SavesAndMarksNothing()
     {
         await using GeneratedFileStepRuntimeHarness probe = new(withUploadRecords: false);
