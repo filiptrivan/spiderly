@@ -36,7 +36,7 @@ namespace Spiderly.SourceGenerators.Net
             ILookup<bool, SpiderlyProperty> dataFieldsByServerOwned = junctionEntity.Properties
                 .Where(p => !p.IsManyToOneType() && !p.Type.IsOneToManyType())
                 .Where(p => p.Name != currentSideFKName && p.Name != otherSideFKName)
-                .ToLookup(p => p.IsServerOwned());
+                .ToLookup(p => p.IsServerOwned(junctionEntity));
             List<SpiderlyProperty> writableFields = dataFieldsByServerOwned[false].ToList();
             List<SpiderlyProperty> serverOwnedFields = dataFieldsByServerOwned[true].ToList();
 
