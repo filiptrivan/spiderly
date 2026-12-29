@@ -116,7 +116,6 @@ public sealed class GeneratedTypeScriptFileTests : IDisposable
 
     private string GenerateSaveBrand()
     {
-        // NgControllersGenerator reads an entity only from a referenced assembly.
         IReadOnlyList<MetadataReference> references = GeneratorTestHarness.ReferencesWith("""
             using Spiderly.Shared.Attributes;
             using Spiderly.Shared.Attributes.Entity;
