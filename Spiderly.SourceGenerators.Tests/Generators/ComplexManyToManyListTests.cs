@@ -130,7 +130,7 @@ public class ComplexManyToManyListTests
     [InlineData("")]
     [InlineData("[ReadOnly] public int PlayCount { get; set; }")]
     [InlineData("[SystemColumn] public int? SyncTick { get; set; }")]
-    public void JunctionWithoutAnOpenDataColumn_ReportsSPIDERLY023(string dataColumn)
+    public void JunctionWithoutAWritableDataColumn_ReportsSPIDERLY023(string dataColumn)
     {
         // The update method couldn't tell a linked row from a placeholder (both carry only FKs, and the body
         // does not decide a server-owned column), so the generator must refuse the shape instead of emitting

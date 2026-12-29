@@ -14,7 +14,7 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 public class ComplexManyToManyListUiTests
 {
     [Fact]
-    public void JunctionRow_RendersOpenDataColumnsOnly_NoFkScalarOrServerOwnedInputs()
+    public void JunctionRow_RendersWritableDataColumnsOnly_NoFkScalarOrServerOwnedInputs()
     {
         SpiderlyProperty itemWarehousesOnItem = new()
         {
