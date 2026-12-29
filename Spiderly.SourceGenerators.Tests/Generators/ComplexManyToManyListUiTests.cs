@@ -8,12 +8,13 @@ namespace Spiderly.SourceGenerators.Tests.Generators;
 /// other-side entity in the header (the {OtherSide}DisplayName control) and the current side is the
 /// form's own parent, so the two FK scalars are row identity, not editable data. Regression: the
 /// generated product form rendered productVariantId / warehouseId as raw editable number inputs in
-/// every warehouse-stock row.
+/// every warehouse-stock row. A server-owned column (<c>[ReadOnly]</c> or <c>[SystemColumn]</c>) gets no
+/// input either: the save keeps its stored value.
 /// </summary>
 public class ComplexManyToManyListUiTests
 {
     [Fact]
-    public void JunctionRow_RendersDataColumnsOnly_NoFkScalarInputs()
+    public void JunctionRow_RendersOpenDataColumnsOnly_NoFkScalarOrServerOwnedInputs()
     {
         SpiderlyProperty itemWarehousesOnItem = new()
         {
@@ -64,6 +65,8 @@ public class ComplexManyToManyListUiTests
                     Attributes = { new SpiderlyAttribute { Name = "M2MWithMany", Value = "ItemWarehouses" } },
                 },
                 new SpiderlyProperty { Name = "Stock", Type = "int" },
+                new SpiderlyProperty { Name = "Counter", Type = "int", Attributes = { new SpiderlyAttribute { Name = "ReadOnly" } } },
+                new SpiderlyProperty { Name = "SyncTick", Type = "int?", Attributes = { new SpiderlyAttribute { Name = "SystemColumn" } } },
             },
         };
 
@@ -76,5 +79,7 @@ public class ComplexManyToManyListUiTests
         Assert.Contains("getControl('warehouseDisplayName')", html); // the card header names the row
         Assert.DoesNotContain("getControl('itemId')", html);
         Assert.DoesNotContain("getControl('warehouseId')", html);
+        Assert.DoesNotContain("getControl('counter')", html);
+        Assert.DoesNotContain("getControl('syncTick')", html);
     }
 }
