@@ -113,10 +113,18 @@ namespace Spiderly.SourceGenerators.Shared
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true);
 
-        public static readonly DiagnosticDescriptor ComplexManyToManyListWithoutAdditionalFields = new(
+        public static readonly DiagnosticDescriptor ComplexManyToManyListWithoutWritableFields = new(
             id: "SPIDERLY023",
-            title: "[ComplexManyToManyList] junction has no additional data columns",
-            messageFormat: "Junction '{0}' referenced by [ComplexManyToManyList] on '{1}' has no data columns beside its two FKs. The generated form distinguishes linked rows from placeholders by their data columns, so a data-less junction would link every row on save. Use a plain collection (simple many-to-many) instead, or add a data column to '{0}'.",
+            title: "[ComplexManyToManyList] junction has no data column without [ReadOnly] or [SystemColumn]",
+            messageFormat: "Junction '{0}' referenced by [ComplexManyToManyList] on '{1}' has no data column without [ReadOnly] or [SystemColumn] beside its two FKs. Only such columns tell a linked row from a placeholder, so this junction would link every row on save. Use a plain collection (simple many-to-many) instead, or add a data column without those marks to '{0}'.",
+            category: SpiderlyDiagnostics.Category,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
+        public static readonly DiagnosticDescriptor OrderedChildParentServerOwned = new(
+            id: "SPIDERLY035",
+            title: "The parent link of a [UIOrderedOneToMany] child is server-owned",
+            messageFormat: "The link '{0}.{1}' is server-owned ([ReadOnly] or [SystemColumn], on the link or its explicit foreign key), but '{2}.{3}' is [UIOrderedOneToMany]. A save of '{2}' writes this link through the body of '{0}', and a server-owned link is never written from a body, so each new '{0}' would lose its parent. Remove the mark.",
             category: SpiderlyDiagnostics.Category,
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true);

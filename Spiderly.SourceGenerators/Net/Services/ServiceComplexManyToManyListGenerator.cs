@@ -33,38 +33,40 @@ namespace Spiderly.SourceGenerators.Net
             // The two FK scalars are structural, not data: the current-side FK comes from the method's
             // id parameter and the other-side FK is guarded explicitly below. Mapping them from the DTO
             // crashed on the placeholder rows the generated form posts (their FKs are null by design).
-            List<SpiderlyProperty> additionalFields = junctionEntity.Properties
+            ILookup<bool, SpiderlyProperty> dataFieldsByServerOwned = junctionEntity.Properties
                 .Where(p => !p.IsManyToOneType() && !p.Type.IsOneToManyType())
                 .Where(p => p.Name != currentSideFKName && p.Name != otherSideFKName)
-                .ToList();
+                .ToLookup(p => p.IsServerOwned(junctionEntity));
+            List<SpiderlyProperty> writableFields = dataFieldsByServerOwned[false].ToList();
+            List<SpiderlyProperty> serverOwnedFields = dataFieldsByServerOwned[true].ToList();
 
-            // Without data columns the update below can't tell a linked row from a placeholder
-            // (both carry only FKs) and would link every row on save — a simple M2M collection
-            // is the right shape for that, so fail the build instead of generating it.
-            if (additionalFields.Count == 0)
+            // Without writable columns the update below can't tell a linked row from a placeholder
+            // (the body does not decide a server-owned column) and would link every row on save — a simple
+            // M2M collection is the right shape for that, so fail the build instead of generating it.
+            if (writableFields.Count == 0)
             {
                 throw SpiderlyDiagnostics.Create(
-                    RelationshipDiagnostics.ComplexManyToManyListWithoutAdditionalFields,
+                    RelationshipDiagnostics.ComplexManyToManyListWithoutWritableFields,
                     oneToManyProperty.Location ?? entity.Location,
                     junctionEntity.Name,
                     entity.Name);
             }
 
-            string allFieldsNullCondition = string.Join(" && ", additionalFields.Select(f => $"dto.{f.Name} == null"));
+            string allFieldsNullCondition = string.Join(" && ", writableFields.Select(f => $"dto.{f.Name} == null"));
 
             List<string> requiredFieldGuards = new() { GetRequiredFieldGuard(otherSideFKName) };
             List<string> fieldAssignments = new();
-            foreach (SpiderlyProperty field in additionalFields)
+            foreach (SpiderlyProperty field in writableFields)
             {
                 // Ask the DTO-column mapping, don't infer from the entity type: since DTO nullability
                 // keys off [Required], a '[Required] int' field is 'int' on both sides and '.Value'
                 // there is a CS1061.
                 bool needsValueAccess = !field.Type.IsNullable && field.IsDTOColumnNullable();
-                // With a single additional field the placeholder skip already guarantees it's non-null;
+                // With a single writable field the placeholder skip already guarantees it's non-null;
                 // with several, a partially-filled row must 422 on missing required fields, not 500 on .Value.
                 // That guard runs in the row check, a method of its own, before the write, so the write's
                 // '.Value' gets a '!': the compiler cannot follow the guard there (CS8629 under NRT-on).
-                bool guarded = needsValueAccess && additionalFields.Count > 1;
+                bool guarded = needsValueAccess && writableFields.Count > 1;
                 if (guarded)
                     requiredFieldGuards.Add(GetRequiredFieldGuard(field.Name));
 
@@ -73,7 +75,34 @@ namespace Spiderly.SourceGenerators.Net
             }
 
             string rowGuards = string.Join("\n\n", requiredFieldGuards);
-            string additionalFieldMappings = string.Join("\n", fieldAssignments);
+            string writableFieldMappings = string.Join("\n", fieldAssignments);
+
+            string storedRowsRead = "";
+            string serverOwnedFieldMappings = "";
+            string writableQualifier = "";
+            if (serverOwnedFields.Count > 0)
+            {
+                storedRowsRead = $$"""
+                // The delete below drops the [ReadOnly] and [SystemColumn] columns too, and the body must not write them.
+                var storedRows = await _deps.Context.DbSet<{{junctionEntity.Name}}>()
+                    .AsNoTracking()
+                    .Where(x => {{currentSideM2MProperty.GetForeignKeyAccessExpression(junctionEntity, allEntityClasses)}} == id)
+                    .Select(x => new { {{otherSideFKName}} = {{otherSideM2MProperty.GetForeignKeyAccessExpression(junctionEntity, allEntityClasses)}}, {{string.Join(", ", serverOwnedFields.Select(f => $"x.{f.Name}"))}} })
+                    .ToListAsync();
+
+
+""";
+                serverOwnedFieldMappings = $$"""
+
+
+                    var storedRow = storedRows.FirstOrDefault(x => x.{{otherSideFKName}} == dto.{{otherSideFKName}});
+                    if (storedRow != null)
+                    {
+{{string.Join("\n", serverOwnedFields.Select(f => $"                        poco.{f.Name} = storedRow.{f.Name};"))}}
+                    }
+""";
+                writableQualifier = " with no [ReadOnly] or [SystemColumn]";
+            }
 
             return $$"""
         /// <summary>
@@ -111,7 +140,7 @@ namespace Spiderly.SourceGenerators.Net
 
         /// <summary>
         /// Updates all {{junctionEntity.Name}} records for a {{entity.Name}} by deleting existing records and inserting new ones.
-        /// Rows whose additional columns are all null are skipped — the ComplexManyToManyList form posts a placeholder
+        /// Rows whose additional columns{{writableQualifier}} are all null are skipped — the ComplexManyToManyList form posts a placeholder
         /// row for every {{otherSideEntity.Name}} without a record, and leaving a row blank (or blanking an existing one) means "no record".
         /// </summary>
         /// <param name="id">The ID of the {{entity.Name}} entity</param>
@@ -124,7 +153,7 @@ namespace Spiderly.SourceGenerators.Net
 
             await _deps.Context.WithTransactionAsync(async () =>
             {
-                await _deps.Context.DbSet<{{junctionEntity.Name}}>()
+{{storedRowsRead}}                await _deps.Context.DbSet<{{junctionEntity.Name}}>()
                     .Where(x => {{currentSideM2MProperty.GetForeignKeyAccessExpression(junctionEntity, allEntityClasses)}} == id)
                     .ExecuteDeleteAsync();
 
@@ -134,7 +163,7 @@ namespace Spiderly.SourceGenerators.Net
                         continue; // Placeholder row (Get/GetDefault emit one per {{otherSideEntity.Name}} without a record) — no data means no record.
 
                     var poco = new {{junctionEntity.Name}}();
-{{additionalFieldMappings}}
+{{writableFieldMappings}}{{serverOwnedFieldMappings}}
 
                     var entry = await _deps.Context.DbSet<{{junctionEntity.Name}}>().AddAsync(poco);
 
@@ -146,7 +175,7 @@ namespace Spiderly.SourceGenerators.Net
 
         /// <summary>
         /// Adds the refusals of the {{oneToManyProperty.Name}} rows a save would write, each under its row's
-        /// index below <paramref name="pointer"/>. A placeholder row (every additional column null) is skipped,
+        /// index below <paramref name="pointer"/>. A placeholder row (every additional column{{writableQualifier}} null) is skipped,
         /// as the write skips it. The save's Validate step and Update{{oneToManyProperty.Name}}For{{entity.Name}} both call it.
         /// </summary>
         public void Add{{oneToManyProperty.Name}}FieldErrorsFor{{entity.Name}}(List<{{junctionEntity.Name}}DTO> dtos, string pointer, FieldErrors fieldErrors)

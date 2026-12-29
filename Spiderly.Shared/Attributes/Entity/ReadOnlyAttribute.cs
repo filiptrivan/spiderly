@@ -10,6 +10,11 @@ namespace Spiderly.Shared.Attributes.Entity
     /// DTO&#8594;entity Mapster config <c>.Ignore()</c>s it, so a crafted payload can't tamper with it.
     /// It also gets no editable control in the generated details form. <br/> <br/>
     ///
+    /// On a many-to-one or one-to-one link, mark the navigation or its explicit foreign key: either mark closes
+    /// both. <c>Save{Entity}</c> keeps the stored link. On an insert the link is empty, unless
+    /// <c>OnBefore{Entity}Insert</c> sets it on the entity. The parent link of a
+    /// <c>[UIOrderedOneToMany]</c> child cannot be marked (SPIDERLY035). <br/> <br/>
+    ///
     /// Use for values only backend code assigns — usage counters, denormalized aggregates, computed
     /// timestamps. Combine with <c>[Required]</c> to document the non-null DB column without
     /// generating an unsatisfiable inbound rule (the form never sends it). This differs from

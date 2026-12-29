@@ -20,6 +20,7 @@ namespace Spiderly.SourceGenerators.Shared
             {
                 ValidateForeignKeyAttributeTargets(navigation, entity);
                 ValidateConventionAmbiguity(navigation, entity);
+                ValidateOrderedChildParentIsWritable(navigation, entity, allEntities);
 
                 string? fkName = navigation.ResolveExplicitForeignKeyName(entity);
                 if (fkName == null)
@@ -74,6 +75,23 @@ namespace Spiderly.SourceGenerators.Shared
                     RelationshipDiagnostics.ForeignKeyAmbiguous,
                     navigation.Location ?? entity.Location,
                     entity.Name, navigation.Name, conventionName);
+            }
+        }
+
+        private static void ValidateOrderedChildParentIsWritable(SpiderlyProperty navigation, SpiderlyClass entity, List<SpiderlyClass> allEntities)
+        {
+            if (navigation.IsServerOwned(entity) == false)
+                return;
+
+            SpiderlyClass? parent = allEntities.FirstOrDefault(c => c.Name == navigation.Type.Name);
+            SpiderlyProperty? children = parent?.Properties.FirstOrDefault(p => p.Name == navigation.WithMany());
+
+            if (parent != null && children != null && children.HasUIOrderedOneToManyAttribute())
+            {
+                throw SpiderlyDiagnostics.Create(
+                    RelationshipDiagnostics.OrderedChildParentServerOwned,
+                    navigation.Location ?? entity.Location,
+                    entity.Name, navigation.Name, parent.Name, children.Name);
             }
         }
 

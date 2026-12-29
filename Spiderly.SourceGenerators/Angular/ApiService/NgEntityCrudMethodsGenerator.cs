@@ -288,9 +288,15 @@ namespace Spiderly.SourceGenerators.Angular
             if (alreadyAddedMethods.Contains(methodName))
                 return null;
 
-            Dictionary<string, string> postAndPutParameter = new Dictionary<string, string> { { "saveBodyDTO", $"{entity.Name}SaveBody" } };
+            // The server answers a valid dry run with 204, which HttpClient gives as null.
+            string answer = $"{entity.Name}MainUIForm | null";
 
-            return NgApiMethodGenerator.Write(methodName, postAndPutParameter, $"{entity.Name}SaveBody", HttpTypeCodes.Put, entity.ControllerName!, Settings.HttpOptionsBase);
+            return $$"""
+    {{methodName.FirstCharToLower()}} = (saveBodyDTO: {{entity.Name}}SaveBody, dryRun = false): Observable<{{answer}}> => {
+        const params = dryRun ? '?dryRun=true' : '';
+        return this.http.put<{{answer}}>(`${this.config.apiUrl}/{{entity.ControllerName}}/{{methodName}}${params}`, saveBodyDTO{{Settings.HttpOptionsBase}});
+    }
+""";
         }
 
         private static string GetBaseGetListForAutocompleteAngularControllerMethods(SpiderlyClass entity, HashSet<string> alreadyAddedMethods)
