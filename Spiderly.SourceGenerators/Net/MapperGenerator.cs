@@ -187,8 +187,9 @@ namespace {{basePartOfNamespace}}.DataMappers
                 // A server-owned property (IsServerOwned): the read DTO keeps the property (still nested in the
                 // SaveBody payload), so Mapster would map it onto the entity by name convention and a
                 // crafted payload could overwrite a backend-managed value. .Ignore() closes that path.
-                // Scoped to scalars — navs/collections don't flow through a same-named dest here.
-                if (property.IsServerOwned() &&
+                // Scoped to scalars, a link's explicit foreign key among them. Navs/collections don't flow through a
+                // same-named dest here; ServiceSaveGenerator.GetManyToOneInstancesForSave writes the navs.
+                if (property.IsServerOwned(entity) &&
                     property.Type.IsEnumerable() == false &&
                     property.IsForeignKeyReferenceNav() == false)
                 {

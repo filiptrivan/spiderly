@@ -31,5 +31,8 @@ namespace __APP_NAME__.Business.Entities
 
         [UIDoNotGenerate]
         public virtual List<TaskAttachment> TaskAttachments { get; } = new();
+
+        [UIDoNotGenerate]
+        public virtual List<Product> SuggestedProducts { get; } = new();
     }
 }

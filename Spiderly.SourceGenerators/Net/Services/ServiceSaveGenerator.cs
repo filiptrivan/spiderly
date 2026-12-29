@@ -162,8 +162,9 @@ namespace Spiderly.SourceGenerators.Net
 
             // Hydrate each FK-bearing reference nav (M2O + 1-1 dependent) from dto.{Nav}Id. Critical for a
             // shadow-FK 1-1 dependent (no {Nav}Id scalar) — otherwise the FK is dropped on insert/update.
+            // A server-owned nav is left as it is: stored on an update, and as OnBefore{Entity}Insert set it on an insert.
             List<SpiderlyProperty> properties = entityClass.Properties
-                .Where(prop => prop.IsForeignKeyReferenceNav())
+                .Where(prop => prop.IsForeignKeyReferenceNav() && prop.IsServerOwned(entityClass) == false)
                 .ToList();
 
             foreach (SpiderlyProperty prop in properties)

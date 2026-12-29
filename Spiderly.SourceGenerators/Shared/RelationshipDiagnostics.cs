@@ -120,5 +120,13 @@ namespace Spiderly.SourceGenerators.Shared
             category: SpiderlyDiagnostics.Category,
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true);
+
+        public static readonly DiagnosticDescriptor OrderedChildParentServerOwned = new(
+            id: "SPIDERLY035",
+            title: "The parent link of a [UIOrderedOneToMany] child is server-owned",
+            messageFormat: "The link '{0}.{1}' is server-owned ([ReadOnly] or [SystemColumn], on the link or its explicit foreign key), but '{2}.{3}' is [UIOrderedOneToMany]. A save of '{2}' writes this link through the body of '{0}', and a server-owned link is never written from a body, so each new '{0}' would lose its parent. Remove the mark.",
+            category: SpiderlyDiagnostics.Category,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
     }
 }
