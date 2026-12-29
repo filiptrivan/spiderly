@@ -57,7 +57,7 @@ namespace Spiderly.SourceGenerators.Shared
             // so an editable control would silently discard the admin's input. Drop the control. The
             // value still reaches the admin via the read DTO (list view / API). Rendering it as a
             // disabled read-only control instead is a deferred UX follow-up (spiderly#337).
-            if (property.IsServerOwned())
+            if (property.IsServerOwned(entity))
                 return false;
 
             // [ExcludeFromDTO] removes the backing SaveBody/MainUIForm DTO field (see

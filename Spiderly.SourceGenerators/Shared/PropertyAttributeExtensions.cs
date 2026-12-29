@@ -105,8 +105,27 @@ namespace Spiderly.SourceGenerators.Shared
         /// True for a property only backend code writes: <c>[ReadOnly]</c>, and <c>[SystemColumn]</c>,
         /// whose save keeps <c>Version</c>. A form that held a marked value from before a system write
         /// would write the old value back with no conflict, so the generated write path closes for both.
+        /// <para>
+        /// A navigation and its declared key are one column, so a mark on either half holds for both.
+        /// </para>
         /// </summary>
-        public static bool IsServerOwned(this SpiderlyProperty property)
+        /// <param name="property">The property of an entity, or of a DTO.</param>
+        /// <param name="entity">The entity that holds the column, or null for a DTO of no entity, which has no links.</param>
+        public static bool IsServerOwned(this SpiderlyProperty property, SpiderlyClass? entity)
+        {
+            if (HasServerOwnedMark(property))
+                return true;
+
+            if (entity == null)
+                return false;
+
+            string? declaredKeyName = property.ResolveExplicitForeignKeyName(entity);
+
+            return entity.Properties.Any(other => HasServerOwnedMark(other) &&
+                (other.Name == declaredKeyName || other.ResolveExplicitForeignKeyName(entity) == property.Name));
+        }
+
+        private static bool HasServerOwnedMark(SpiderlyProperty property)
         {
             return property.Attributes.Any(x => x.Name is "ReadOnly" or "SystemColumn");
         }
