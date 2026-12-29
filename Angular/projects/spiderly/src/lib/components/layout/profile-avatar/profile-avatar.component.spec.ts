@@ -262,7 +262,12 @@ describe('ProfileAvatarComponent — the keyboard', () => {
   it('an app that hides the profile icon gets no avatar button', () => {
     const fixture = render(layoutServiceWith({ showProfileIcon: false }));
 
-    expect(el(fixture).querySelector('button')).toBeNull();
+    openDropdown(fixture);
+
+    expect(entries(fixture).length).toBe(2);
+    expect(Array.from(el(fixture).querySelectorAll('button'))).toEqual(
+      entries(fixture) as HTMLButtonElement[],
+    );
   });
 
   it("neither button shows the browser's own button style", () => {
@@ -276,6 +281,7 @@ describe('ProfileAvatarComponent — the keyboard', () => {
       expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
     }
     expect(avatar.padding).toBe('0px');
+    expect(entry.padding).toBe('10px');
     expect(entry.textAlign).toBe('left');
   });
 });
