@@ -16,19 +16,26 @@ import { ConfigServiceBase } from '../../../services/config.service.base';
 import { translocoTesting } from '../../../testing/spec-support.spec';
 import { ProfileAvatarComponent } from './profile-avatar.component';
 
-class NoProfilePageLayoutService extends LayoutServiceBase {
-  override initTopBarData = () =>
-    this.authService.user$.pipe(
-      map(
-        (currentUser) =>
-          new InitTopBarData({
-            userProfilePath: '',
-            showProfileIcon: true,
-            currentUser,
-          }),
-      ),
-    );
-}
+/** A layout service whose `initTopBarData` differs from an app's usual one by `data`. */
+const layoutServiceWith = (
+  data: Partial<InitTopBarData>,
+): typeof LayoutServiceBase =>
+  class extends LayoutServiceBase {
+    override initTopBarData = () =>
+      this.authService.user$.pipe(
+        map(
+          (currentUser) =>
+            new InitTopBarData({
+              userProfilePath: '/profile',
+              showProfileIcon: true,
+              currentUser,
+              ...data,
+            }),
+        ),
+      );
+  };
+
+const NoProfilePageLayoutService = layoutServiceWith({ userProfilePath: '' });
 
 const user = { id: 7, email: 'ana@example.com' } as UserBase;
 
@@ -250,5 +257,25 @@ describe('ProfileAvatarComponent — the keyboard', () => {
     settings.click();
 
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('an app that hides the profile icon gets no avatar button', () => {
+    const fixture = render(layoutServiceWith({ showProfileIcon: false }));
+
+    expect(el(fixture).querySelector('button')).toBeNull();
+  });
+
+  it("neither button shows the browser's own button style", () => {
+    const fixture = render(LayoutServiceBase);
+    openDropdown(fixture);
+    const avatar = getComputedStyle(avatarTrigger(fixture));
+    const entry = getComputedStyle(entries(fixture)[0]);
+
+    for (const style of [avatar, entry]) {
+      expect(style.borderWidth).toBe('0px');
+      expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    }
+    expect(avatar.padding).toBe('0px');
+    expect(entry.textAlign).toBe('left');
   });
 });

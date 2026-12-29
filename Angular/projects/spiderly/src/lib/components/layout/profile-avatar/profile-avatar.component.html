@@ -1,11 +1,15 @@
 <ng-container *transloco="let t">
   <div *ngIf="this.currentUser != null" #topbarmenu>
-    <div
+    <button
+      *ngIf="showProfileIcon"
       #topbarprofiledropdownmenubutton
+      type="button"
+      class="avatar-button"
+      [attr.aria-label]="t('spiderly.YourProfile')"
+      [attr.aria-expanded]="layoutService.state.profileDropdownSidebarVisible"
       (click)="layoutService.showProfileDropdownSidebar()"
     >
       <p-avatar
-        *ngIf="showProfileIcon"
         [label]="avatarLabel"
         [style]="{
           'background-color': 'var(--p-primary-color)',
@@ -16,7 +20,7 @@
           'font-size': '21px',
         }"
       />
-    </div>
+    </button>
     <div #topbarprofiledropdownmenu (document:click)="onDocumentClick($event)">
       <div
         *ngIf="layoutService.state.profileDropdownSidebarVisible"
@@ -60,13 +64,15 @@
             [style]="item.showSeparator ? 'margin-top: 5px;' : ''"
           >
             <div *ngIf="item.showSeparator" class="gray-separator"></div>
-            <div
+            <button
+              type="button"
               (click)="item.onClick()"
               class="hover-card"
               style="
                 display: flex;
                 align-items: center;
                 gap: 8px;
+                width: 100%;
                 margin-top: 5px;
               "
             >
@@ -74,8 +80,8 @@
                 class="pi pi-fw {{ item.icon }}"
                 style="font-size: 16px; position: relative"
               ></i>
-              <div style="font-size: 15px">{{ item.label }}</div>
-            </div>
+              <span style="font-size: 15px">{{ item.label }}</span>
+            </button>
           </div>
         </div>
       </div>

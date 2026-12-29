@@ -1,3 +1,18 @@
+// The element selector keeps this reset weaker than `.hover-card:hover` (styles/shared.scss), whose
+// background must win. No padding here: with its scope attribute, this rule beats `.hover-card`.
+button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.avatar-button {
+  display: block;
+  padding: 0;
+}
+
 .side-menu-profile-dialog {
   right: 26px;
   top: 60px;
