@@ -44,7 +44,7 @@ namespace __APP_NAME__.Business.Entities
         [SystemColumn]
         public DateTime? LastViewedAt { get; set; }
 
-        // The link form of the same rule: a declared key under a marked navigation.
+        // The link form of the same rule: an explicit foreign key under a marked navigation.
         public byte? SuggestedCategoryId { get; set; }
         [ReadOnly]
         [WithMany(nameof(TaskCategory.SuggestedProducts))]

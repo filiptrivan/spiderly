@@ -213,8 +213,8 @@ public class ReadOnlyAttributeTests
         Assert.False(systemColumn.IsIncludedInDetailsUi(entity));
     }
 
-    // A link and its declared key are one column, so a mark on either half closes both. [Required] on the
-    // unmarked half documents the column, and a rule for it would refuse every save.
+    // A mark on either half of a link closes both (PropertyAttributeExtensions.IsServerOwned). [Required] on
+    // the unmarked half documents the column, and a rule for it would refuse every save.
     private const string MembershipWithServerOwnedLinks = """
         using System.Collections.Generic;
         using System.ComponentModel.DataAnnotations;
@@ -270,7 +270,7 @@ public class ReadOnlyAttributeTests
     }
 
     [Fact]
-    public void A_link_whose_declared_key_is_marked_gets_no_control_in_the_details_form()
+    public void A_link_whose_explicit_foreign_key_is_marked_gets_no_control_in_the_details_form()
     {
         SpiderlyProperty key = new()
         {
@@ -288,5 +288,52 @@ public class ReadOnlyAttributeTests
         Assert.False(link.IsIncludedInDetailsUi(new SpiderlyClass { Name = "Membership", Properties = new List<SpiderlyProperty> { key, link } }));
         // The control: the same link with no marked key keeps its dropdown.
         Assert.True(link.IsIncludedInDetailsUi(new SpiderlyClass { Name = "Membership", Properties = new List<SpiderlyProperty> { link } }));
+    }
+
+    // The parent's save writes an ordered child's parent link through the child's body, which a mark closes.
+    [Theory]
+    [InlineData("[ReadOnly]", "", "[UIOrderedOneToMany]", true)]
+    [InlineData("", "[ReadOnly]", "[UIOrderedOneToMany]", true)]
+    [InlineData("", "", "[UIOrderedOneToMany]", false)]
+    [InlineData("[ReadOnly]", "", "", false)]
+    public void Only_a_marked_parent_link_of_an_ordered_child_is_refused(string linkMark, string keyMark, string listMark, bool refused)
+    {
+        string source = $$"""
+            using System.Collections.Generic;
+
+            namespace TestApp.Business.Entities
+            {
+                [SpiderlyEntity]
+                public class Shelf : BusinessObject<int>
+                {
+                    [DisplayName]
+                    public string Name { get; set; }
+
+                    {{listMark}}
+                    public virtual List<ShelfItem> Items { get; } = new();
+                }
+
+                [SpiderlyEntity]
+                public class ShelfItem : BusinessObject<int>
+                {
+                    [DisplayName]
+                    public string Name { get; set; }
+
+                    public int OrderNumber { get; set; }
+
+                    {{keyMark}}
+                    public int ShelfId { get; set; }
+                    {{linkMark}}
+                    [Required]
+                    [WithMany(nameof(Shelf.Items))]
+                    public virtual Shelf Shelf { get; set; }
+                }
+            }
+            """;
+
+        Diagnostic[] diagnostics = GeneratorTestHarness.Run<EntityValidationGenerator>(source).GetRunResult().Diagnostics.ToArray();
+
+        Assert.Equal(refused ? ["SPIDERLY035"] : [], diagnostics.Select(x => x.Id));
+        Assert.All(diagnostics, x => Assert.Contains("'ShelfItem.Shelf'", x.GetMessage()));
     }
 }

@@ -106,7 +106,7 @@ namespace Spiderly.SourceGenerators.Shared
         /// whose save keeps <c>Version</c>. A form that held a marked value from before a system write
         /// would write the old value back with no conflict, so the generated write path closes for both.
         /// <para>
-        /// A navigation and its declared key are one column, so a mark on either half holds for both.
+        /// A navigation and its explicit foreign key are one column, so a mark on either half holds for both.
         /// </para>
         /// </summary>
         /// <param name="property">The property of an entity, or of a DTO.</param>
@@ -119,10 +119,10 @@ namespace Spiderly.SourceGenerators.Shared
             if (entity == null)
                 return false;
 
-            string? declaredKeyName = property.ResolveExplicitForeignKeyName(entity);
+            string? explicitForeignKeyName = property.ResolveExplicitForeignKeyName(entity);
 
             return entity.Properties.Any(other => HasServerOwnedMark(other) &&
-                (other.Name == declaredKeyName || other.ResolveExplicitForeignKeyName(entity) == property.Name));
+                (other.Name == explicitForeignKeyName || other.ResolveExplicitForeignKeyName(entity) == property.Name));
         }
 
         private static bool HasServerOwnedMark(SpiderlyProperty property)
