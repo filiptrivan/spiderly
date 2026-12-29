@@ -80,18 +80,23 @@ function render(
   return fixture;
 }
 
+function openDropdown(fixture: ComponentFixture<ProfileAvatarComponent>) {
+  TestBed.inject(LayoutServiceBase).showProfileDropdownSidebar();
+  fixture.detectChanges();
+}
+
+const el = (fixture: ComponentFixture<ProfileAvatarComponent>) =>
+  fixture.nativeElement as HTMLElement;
+
+const entries = (fixture: ComponentFixture<ProfileAvatarComponent>) =>
+  Array.from(el(fixture).querySelectorAll<HTMLElement>('.hover-card'));
+
+/** The element that draws the small avatar of the top bar. */
+const avatarTrigger = (fixture: ComponentFixture<ProfileAvatarComponent>) =>
+  el(fixture).querySelector('p-avatar:not([size])')!
+    .parentElement as HTMLElement;
+
 describe('ProfileAvatarComponent — the user details page entry', () => {
-  function openDropdown(fixture: ComponentFixture<ProfileAvatarComponent>) {
-    TestBed.inject(LayoutServiceBase).showProfileDropdownSidebar();
-    fixture.detectChanges();
-  }
-
-  const el = (fixture: ComponentFixture<ProfileAvatarComponent>) =>
-    fixture.nativeElement as HTMLElement;
-
-  const entries = (fixture: ComponentFixture<ProfileAvatarComponent>) =>
-    Array.from(el(fixture).querySelectorAll<HTMLElement>('.hover-card'));
-
   const entryLabels = (fixture: ComponentFixture<ProfileAvatarComponent>) =>
     entries(fixture).map((entry) => entry.textContent!.trim());
 
@@ -188,4 +193,62 @@ describe('ProfileAvatarComponent — the avatar label', () => {
       rxjsConfig.onUnhandledError = previous;
     }
   }));
+});
+
+// Karma sends no real Tab key, so an enabled native button that takes focus stands for it.
+describe('ProfileAvatarComponent — the keyboard', () => {
+  function expectKeyboardButton(element: HTMLElement) {
+    expect(element.matches('button[type="button"]:enabled')).toBeTrue();
+    element.focus();
+    expect(document.activeElement).toBe(element);
+  }
+
+  it('the avatar is a named button that takes focus', () => {
+    const avatar = avatarTrigger(render(LayoutServiceBase));
+
+    expectKeyboardButton(avatar);
+    expect(avatar.getAttribute('aria-label')).toBe('Your profile');
+  });
+
+  it('a click on the avatar opens the dropdown, a second click closes it, and aria-expanded tells which', () => {
+    const fixture = render(LayoutServiceBase);
+    const avatar = avatarTrigger(fixture);
+    expect(entries(fixture).length).toBe(0);
+    expect(avatar.getAttribute('aria-expanded')).toBe('false');
+
+    avatar.click();
+    fixture.detectChanges();
+    expect(entries(fixture).length).toBe(2);
+    expect(avatar.getAttribute('aria-expanded')).toBe('true');
+
+    avatar.click();
+    fixture.detectChanges();
+    expect(entries(fixture).length).toBe(0);
+    expect(avatar.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('"Logout" is a button that takes focus, and its click signs the user out', () => {
+    const fixture = render(NoProfilePageLayoutService);
+    openDropdown(fixture);
+    const [logout] = entries(fixture);
+
+    expectKeyboardButton(logout);
+    logout.click();
+
+    expect(TestBed.inject(AuthServiceBase).logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("an entry of an app's own menuItems is a button, and its click calls the item's onClick", () => {
+    const onClick = jasmine.createSpy('onClick');
+    const fixture = render(LayoutServiceBase, {
+      inputs: { menuItems: [{ label: 'Settings', icon: 'pi-cog', onClick }] },
+    });
+    openDropdown(fixture);
+    const [settings] = entries(fixture);
+
+    expectKeyboardButton(settings);
+    settings.click();
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
 });
