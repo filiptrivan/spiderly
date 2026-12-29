@@ -96,10 +96,11 @@ test.describe('Project CRUD Operations', () => {
       await expect(overlay).toBeVisible({ timeout: 5000 });
       await expect(overlay.locator('.p-select-option')).toHaveCount(5);
       await expect(overlay.getByText(expectedOption, { exact: true })).toBeVisible();
-      // The open animation ends first: an Escape just before its end makes PrimeNG open the
-      // overlay again (`onOverlayContentAnimationDone` in primeng 19.1.3), and it then stays
-      // open. The animation is on the overlay's parent.
-      await overlay.locator('..').evaluate((content) => Promise.all(content.getAnimations().map((animation) => animation.finished)));
+      // The open animation ends first: an Escape just before Angular handles its end makes
+      // PrimeNG open the overlay again (`onOverlayContentAnimationDone` in primeng 19.1.3), and
+      // it then stays open. Angular removes the animation, which is on the overlay's parent, as
+      // it handles the end. `Animation.finished` is too early: it can resolve before that.
+      await expect.poll(() => overlay.locator('..').evaluate((content) => content.getAnimations().length)).toBe(0);
       await page.keyboard.press('Escape');
       await expect(overlay).toBeHidden({ timeout: 2000 });
     };
