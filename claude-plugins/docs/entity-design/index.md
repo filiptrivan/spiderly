@@ -222,7 +222,7 @@ public class Role : BusinessObject<long>
 
 Keep `[M2M]` and `[SpiderlyEntity]` on the junction and add additional properties beside the two `[M2MWithMany]` navigations. Use `[ComplexManyToManyList]` on the parent collection for editable junction UI, or `[ComplexManyToManyReadonlyTable]` for read-only display.
 
-The generated `[ComplexManyToManyList]` form shows one row per other-side entity; rows whose additional columns are all blank mean "no junction record" — they are skipped on save, and blanking an existing row's columns deletes that record.
+The generated `[ComplexManyToManyList]` form shows one row per other-side entity; a row whose open columns are all blank means "no junction record". An open column is an additional column with no `[ReadOnly]` and no `[SystemColumn]`, and only open columns decide if a row is blank. The save skips a blank row, and blanking an existing row deletes its record. A `[ReadOnly]` or `[SystemColumn]` column has no input in the form, and the save never writes it from the body: a stored row keeps its value, and a new row gets the entity's default. A junction needs at least one open column (SPIDERLY023).
 
 ### Ordered One-to-Many
 
