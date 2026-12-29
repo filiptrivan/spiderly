@@ -54,16 +54,7 @@ public sealed class ReferencedSpiderlyEnumTests : IDisposable
         }
         """;
 
-    private static IReadOnlyList<MetadataReference> ReferencesWithEnums()
-    {
-        CSharpCompilation referenced = CSharpCompilation.Create(
-            assemblyName: "Fixture.Shipping",
-            syntaxTrees: [CSharpSyntaxTree.ParseText(ReferencedEnums)],
-            references: TestMetadataReferences.All,
-            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-
-        return TestMetadataReferences.All.Append(referenced.ToMetadataReference()).ToList();
-    }
+    private static IReadOnlyList<MetadataReference> ReferencesWithEnums() => GeneratorTestHarness.ReferencesWith(ReferencedEnums);
 
     [Fact]
     public void GetSpiderlyEnumsFromCompilation_ReadsTheSpiderlyEnumsOfAReferencedAssembly()
