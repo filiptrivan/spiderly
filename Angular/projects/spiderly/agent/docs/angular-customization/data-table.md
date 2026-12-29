@@ -118,7 +118,7 @@ Project an `<ng-template spiderlyDataTableBelowFilters>` to put your own content
 </spiderly-data-table>
 ```
 
-- A block element at the template's root takes the full width. The table adds no wrapper and no spacing: set your own margin, and a template that renders nothing leaves no gap.
+- A block element at the template's root takes the full width. The table adds no wrapper and no spacing, so set your own margin. A template that renders nothing leaves no gap.
 - The template binds to the **consuming component** and gets no context, as the toolbar actions do.
 - A table with no `[filters]` renders the content in the same place, under the toolbar.
 
