@@ -403,13 +403,7 @@ export class SpiderlyDataTableComponent
 
     this.sort.setPickOptions(this.layout.chooserCols);
 
-    const tableState = this.storage.readTableState();
-    this.initialMultiSortMeta =
-      this.sortResolution.initialMultiSortMeta(tableState);
-    this.sortResolution.alignPersistedTableStateSort(
-      tableState,
-      this.initialMultiSortMeta ?? [],
-    );
+    this.initialMultiSortMeta = this.sortResolution.restoreInitialSort();
   }
 
   /** Switches to a view: `ViewSwitch.selectView`. */

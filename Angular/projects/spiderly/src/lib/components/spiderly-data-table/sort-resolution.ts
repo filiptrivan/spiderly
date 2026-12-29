@@ -57,22 +57,24 @@ export class SortResolution {
    * initial lazy emit has already left — and is then told to agree (see
    * `alignPersistedTableStateSort`).
    */
-  initialMultiSortMeta(tableState: any): SortMeta[] | null {
-    return this.host.views?.length
+  restoreInitialSort(): SortMeta[] | null {
+    const tableState = this.storage.readTableState();
+    const initial = this.host.views?.length
       ? this.resolvedViewSort()
       : (this.sanitizedSortMeta(tableState?.multiSortMeta) ??
           this.tableDefaultMultiSortMeta());
+    this.alignPersistedTableStateSort(tableState, initial ?? []);
+    return initial;
   }
 
   /**
-   * Rewrites the sort inside PrimeNG's persisted state to the one `ngOnInit` resolved. The two
+   * Rewrites the sort inside PrimeNG's persisted state to the one `restoreInitialSort` resolved. The two
    * can disagree only on a viewed table — PrimeNG's state is table-global while the resolved
    * sort is the view's — and PrimeNG's restoreState() applies its copy on the first [value]
    * change, AFTER the initial request already left with ours: without this line the grid's
-   * arrows and every later request silently fall back to the other view's sort. Handed the
-   * already-parsed state: `ngOnInit` reads the blob once for the whole init pass.
+   * arrows and every later request silently fall back to the other view's sort.
    */
-  alignPersistedTableStateSort(state: any, resolved: SortMeta[]): void {
+  private alignPersistedTableStateSort(state: any, resolved: SortMeta[]): void {
     if (!this.host.views?.length || !this.storage.persists || !state) return;
 
     if (sortMetaEquals(state.multiSortMeta ?? [], resolved)) return;
