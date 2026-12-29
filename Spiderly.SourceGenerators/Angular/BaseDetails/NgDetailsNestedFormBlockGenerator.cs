@@ -100,7 +100,7 @@ namespace Spiderly.SourceGenerators.Angular
             // the card (its DisplayName header) and the current side is the form's own parent. They
             // stay in the form model for the save round-trip — they just don't render as inputs.
             List<SpiderlyProperty> additionalFields = junctionEntity.Properties
-                .Where(p => !p.IsManyToOneType() && !p.Type.IsOneToManyType() && !p.HasUIDoNotGenerateAttribute())
+                .Where(p => p.IsIncludedInDetailsUi(junctionEntity) && !p.IsManyToOneType() && !p.Type.IsOneToManyType())
                 .Where(p => p.Name != currentSideFKName && p.Name != otherSideFKName)
                 .ToList();
 

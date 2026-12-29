@@ -42,7 +42,7 @@ A save runs in three steps: **Normalize**, **Validate**, **Write**. Authorizatio
 9. OnAfterSave{Entity}AndReturnMainUIFormDTO(SaveBodyDTO, MainUIFormDTO)
 ```
 
-**A dry run** (`PUT .../Save{Entity}?dryRun=true`, or `DryRunSave{Entity}Async` on the service) runs steps 0–3 and stops: no transaction, no write hook, nothing stored. A body that passes answers **204** with no body (the form a save returns is built from the saved rows); a refusal answers the same 422 the save would.
+**A dry run** (`PUT .../Save{Entity}?dryRun=true`, or `DryRunSave{Entity}Async` on the service) runs steps 0–3 and stops: no transaction, no write hook, nothing stored. A body that passes answers **204** with no body (the form a save returns is built from the saved rows); a refusal answers the same 422 the save would. The generated Angular client sends it with the second argument: `apiService.save{Entity}(saveBody, true)`, which gives `null` for a body that passes.
 
 Where each kind of code goes:
 

@@ -29,6 +29,7 @@ import { Observable } from 'rxjs';
 import { SpiderlyControlsModule } from '../../controls/spiderly-controls.module';
 import { SpiderlyCellTemplateDirective } from '../../directives/spiderly-cell-template.directive';
 import { SpiderlyDataTableActionsDirective } from '../../directives/spiderly-data-table-actions.directive';
+import { SpiderlyDataTableBelowFiltersDirective } from '../../directives/spiderly-data-table-below-filters.directive';
 import { SpiderlyOverflowTitleDirective } from '../../directives/spiderly-overflow-title.directive';
 import { Filter } from '../../entities/filter';
 import { FilterRule } from '../../entities/filter-rule';
@@ -176,6 +177,10 @@ export class SpiderlyDataTableComponent
    */
   @ContentChild(SpiderlyDataTableActionsDirective, { read: TemplateRef })
   actionsTemplate: TemplateRef<any>;
+
+  /** Content between the filter bar and the rows: `SpiderlyDataTableBelowFiltersDirective`. */
+  @ContentChild(SpiderlyDataTableBelowFiltersDirective, { read: TemplateRef })
+  belowFiltersTemplate?: TemplateRef<unknown>;
 
   /**
    * Per-column cell templates projected via `<ng-template spiderlyCellTemplate="field">`.
@@ -403,13 +408,7 @@ export class SpiderlyDataTableComponent
 
     this.sort.setPickOptions(this.layout.chooserCols);
 
-    const tableState = this.storage.readTableState();
-    this.initialMultiSortMeta =
-      this.sortResolution.initialMultiSortMeta(tableState);
-    this.sortResolution.alignPersistedTableStateSort(
-      tableState,
-      this.initialMultiSortMeta ?? [],
-    );
+    this.initialMultiSortMeta = this.sortResolution.restoreInitialSort();
   }
 
   /** Switches to a view: `ViewSwitch.selectView`. */

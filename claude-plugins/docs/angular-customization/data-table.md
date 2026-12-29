@@ -106,6 +106,22 @@ Project an `<ng-template spiderlyDataTableActions>` to add your own buttons (or 
 - The template binds to the **consuming component** (`(click)` calls your method), and root-level buttons inherit the toolbar's spacing + responsive stacking.
 - No table state is passed as context — read it from the table's outputs (`onLazyLoad` for the current `Filter`, `onTotalRecordsChange`, `onRowSelect`) when an action needs it.
 
+### Content Between the Filters and the Rows
+
+Project an `<ng-template spiderlyDataTableBelowFilters>` to put your own content between the filter bar and the table's rows, above the column headers. Import `SpiderlyDataTableBelowFiltersDirective` in the consuming component. A table without the template renders nothing there.
+
+```html
+<spiderly-data-table [cols]="cols" [filters]="filters" [getPaginatedListObservableMethod]="getListMethod">
+  <ng-template spiderlyDataTableBelowFilters>
+    <p *ngIf="notice" style="margin: 8px 0 0">{{ notice }}</p>
+  </ng-template>
+</spiderly-data-table>
+```
+
+- A block element at the template's root takes the full width. The table adds no wrapper and no spacing, so set your own margin. A template that renders nothing leaves no gap.
+- The template binds to the **consuming component** and gets no context, as the toolbar actions do.
+- A table with no `[filters]` renders the content in the same place, under the toolbar.
+
 ### Row selection (checkbox column + shift-click ranges)
 
 `selectionMode: 'multiple'` renders a checkbox column (auto-enabled when `deleteListFromTableObservableMethod` is set). On a `navigateOnRowClick` table, no interactive cell doubles as navigation: the checkbox column, action icons, editable cells and `onCellClick` cells all keep their click to themselves. Row navigation resolves the id through `idField`.

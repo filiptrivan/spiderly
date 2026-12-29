@@ -225,6 +225,10 @@
           (sortPick)="sort.sortFromBar($event)"
           (sortReset)="sort.resetSortFromBar()"
         ></spiderly-filter-bar>
+        <ng-container
+          *ngIf="belowFiltersTemplate"
+          [ngTemplateOutlet]="belowFiltersTemplate"
+        ></ng-container>
       </ng-template>
       <ng-template pTemplate="header">
         <tr>

@@ -118,17 +118,26 @@ internal static class GeneratorTestHarness
     /// </summary>
     public static Compilation CreateCompilationWithReference(string mainSource, string referencedSource, NullableContextOptions nullable = NullableContextOptions.Disable)
     {
+        return CSharpCompilation.Create(
+            assemblyName: "Spiderly.SourceGenerators.Tests.MainFixture",
+            syntaxTrees: [CSharpSyntaxTree.ParseText(mainSource)],
+            references: ReferencesWith(referencedSource, nullable),
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContextOptions(nullable));
+    }
+
+    /// <summary>
+    /// <see cref="TestMetadataReferences.All"/> and <paramref name="referencedSource"/> compiled to its own
+    /// assembly. A test of a generator that reads its entities only from a referenced assembly
+    /// (<c>NgControllersGenerator</c>) gives it to <c>Run</c> as <c>references</c>.
+    /// </summary>
+    public static IReadOnlyList<MetadataReference> ReferencesWith(string referencedSource, NullableContextOptions nullable = NullableContextOptions.Disable)
+    {
         CSharpCompilation referencedCompilation = CSharpCompilation.Create(
             assemblyName: "Spiderly.SourceGenerators.Tests.ReferencedFixture",
             syntaxTrees: [CSharpSyntaxTree.ParseText(referencedSource)],
             references: References,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContextOptions(nullable));
 
-        return CSharpCompilation.Create(
-            assemblyName: "Spiderly.SourceGenerators.Tests.MainFixture",
-            syntaxTrees: [CSharpSyntaxTree.ParseText(mainSource)],
-            references: References.Append(referencedCompilation.ToMetadataReference()),
-            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContextOptions(nullable));
+        return [.. References, referencedCompilation.ToMetadataReference()];
     }
-
 }

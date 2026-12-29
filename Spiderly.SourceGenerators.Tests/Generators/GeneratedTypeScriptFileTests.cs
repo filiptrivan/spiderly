@@ -93,6 +93,50 @@ public sealed class GeneratedTypeScriptFileTests : IDisposable
         Assert.Contains("let params = `?brandId=${brandId}&from=${from?.toISOString()}&to=${to?.toISOString()}`;", text);
     }
 
+    [Fact]
+    public void ApiService_EntitySave_TakesAnOptionalDryRun()
+    {
+        string save = GenerateSaveBrand();
+
+        Assert.Multiple(
+            () => Assert.Contains("saveBrand = (saveBodyDTO: BrandSaveBody, dryRun = false): ", save),
+            () => Assert.Contains("const params = dryRun ? '?dryRun=true' : '';", save),
+            () => Assert.Contains("(`${this.config.apiUrl}/Brand/SaveBrand${params}`, saveBodyDTO, this.config.httpOptions);", save));
+    }
+
+    [Fact]
+    public void ApiService_EntitySave_AnswersTheMainUIFormOrNull()
+    {
+        string save = GenerateSaveBrand();
+
+        Assert.Multiple(
+            () => Assert.Contains("): Observable<BrandMainUIForm | null> =>", save),
+            () => Assert.Contains("this.http.put<BrandMainUIForm | null>(", save));
+    }
+
+    private string GenerateSaveBrand()
+    {
+        IReadOnlyList<MetadataReference> references = GeneratorTestHarness.ReferencesWith("""
+            using Spiderly.Shared.Attributes;
+            using Spiderly.Shared.Attributes.Entity;
+            using Spiderly.Shared.BaseEntities;
+
+            namespace TestApp.Business.Entities
+            {
+                [SpiderlyEntity]
+                public class Brand : BusinessObject<long>
+                {
+                    [DisplayName]
+                    public string Name { get; set; }
+                }
+            }
+            """);
+
+        string text = GenerateWithDiagnostics(typeof(NgControllersGenerator), "services/api/api.service.generated.ts", AppSource, references).Text;
+
+        return Regex.Match(text, @"^    saveBrand = .*?^    \}", RegexOptions.Multiline | RegexOptions.Singleline).Value;
+    }
+
     [Theory]
     [InlineData("52_428_800")]
     [InlineData("52428800")]
@@ -364,9 +408,9 @@ public sealed class GeneratedTypeScriptFileTests : IDisposable
     private string Generate(Type generatorType, string file, string source = AppSource)
         => GenerateWithDiagnostics(generatorType, file, source).Text;
 
-    private (string Text, IReadOnlyList<Diagnostic> Diagnostics) GenerateWithDiagnostics(Type generatorType, string file, string source)
+    private (string Text, IReadOnlyList<Diagnostic> Diagnostics) GenerateWithDiagnostics(Type generatorType, string file, string source, IReadOnlyList<MetadataReference>? references = null)
     {
-        GeneratorDriverRunResult result = GeneratorTestHarness.Run(generatorType, source, projectDir: ProjectDir).GetRunResult();
+        GeneratorDriverRunResult result = GeneratorTestHarness.Run(generatorType, source, projectDir: ProjectDir, references: references).GetRunResult();
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 
         string path = Path.Combine(BusinessFolder, file);

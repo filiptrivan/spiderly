@@ -1,5 +1,5 @@
-// The table's own slots and inputs: the projected toolbar actions and filter controls, the
-// filter surface, Clear filters, and the store a client-side table refuses.
+// The table's own slots and inputs: the projected toolbar actions, filter controls and content
+// below the filters, the filter surface, Clear filters, and the store a client-side table refuses.
 
 import { Component } from '@angular/core';
 import { By } from '@angular/platform-browser';
@@ -10,6 +10,9 @@ import { MatchModeCodes } from '../../enums/match-mode-enum-codes';
 import {
   SpiderlyDataTableActionsDirective,
 } from '../../directives/spiderly-data-table-actions.directive';
+import {
+  SpiderlyDataTableBelowFiltersDirective,
+} from '../../directives/spiderly-data-table-below-filters.directive';
 import {
   SpiderlyFilterTemplateDirective,
 } from '../../directives/spiderly-filter-template.directive';
@@ -71,6 +74,22 @@ class HostWithFilterStoreComponent {
     companyName: textFilter({ label: 'Firma' }),
   });
 }
+
+@Component({
+  imports: [SpiderlyDataTableComponent, SpiderlyDataTableBelowFiltersDirective],
+  template: `
+    <spiderly-data-table
+      [cols]="cols"
+      [filters]="filters"
+      [getPaginatedListObservableMethod]="getList"
+    >
+      <ng-template spiderlyDataTableBelowFilters>
+        <div data-testid="below-filters">Notice</div>
+      </ng-template>
+    </spiderly-data-table>
+  `,
+})
+class HostWithBelowFiltersComponent extends HostWithFilterStoreComponent {}
 
 @Component({
   imports: [SpiderlyDataTableComponent, SpiderlyFilterTemplateDirective],
@@ -149,6 +168,34 @@ describe('SpiderlyDataTableComponent — toolbar actions projection slot', () =>
     expect(el.querySelector('[data-testid="custom-action"]')).toBeNull();
     // The built-in toolbar still renders.
     expect(el.querySelector('.pi-download')).toBeTruthy();
+  });
+});
+
+describe('SpiderlyDataTableComponent — content below the filters', () => {
+  const filterBar = (el: HTMLElement) => el.querySelector('spiderly-filter-bar')!;
+
+  it('renders the projected template between the filter bar and the rows, full width', () => {
+    const el: HTMLElement = createFixture(HostWithBelowFiltersComponent).nativeElement;
+
+    const content = el.querySelector('[data-testid="below-filters"]')!;
+    expect(content).withContext('projected content should render').not.toBeNull();
+    expect(filterBar(el).nextElementSibling).toBe(content);
+    expect(
+      content.compareDocumentPosition(el.querySelector('table')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+      .withContext('the table element, header row included, should follow the content')
+      .toBeTruthy();
+    expect(content.getBoundingClientRect().width).toBe(
+      filterBar(el).getBoundingClientRect().width,
+    );
+  });
+
+  it('renders no element after the filter bar when no template is projected', () => {
+    const el: HTMLElement = createFixture(HostWithFilterStoreComponent).nativeElement;
+
+    expect(filterBar(el)).not.toBeNull();
+    expect(filterBar(el).nextElementSibling).toBeNull();
   });
 });
 

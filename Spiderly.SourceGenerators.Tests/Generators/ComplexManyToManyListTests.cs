@@ -126,13 +126,16 @@ public class ComplexManyToManyListTests
         Assert.DoesNotContain("SelectedItemWarehousesIds", dtos);
     }
 
-    [Fact]
-    public void JunctionWithoutAdditionalFields_ReportsSPIDERLY023()
+    [Theory]
+    [InlineData("")]
+    [InlineData("[ReadOnly] public int PlayCount { get; set; }")]
+    [InlineData("[SystemColumn] public int? SyncTick { get; set; }")]
+    public void JunctionWithoutAWritableDataColumn_ReportsSPIDERLY023(string dataColumn)
     {
-        // Data-less junction: the update method couldn't tell a linked row from a placeholder
-        // (both carry only FKs), so the generator must refuse the shape instead of emitting
+        // The update method couldn't tell a linked row from a placeholder (both carry only FKs, and the body
+        // does not decide a server-owned column), so the generator must refuse the shape instead of emitting
         // link-everything semantics — simple many-to-many is the correct attribute there.
-        const string source = """
+        string source = $$"""
             using System.Collections.Generic;
 
             namespace TestApp.Business.Entities
@@ -167,6 +170,8 @@ public class ComplexManyToManyListTests
                     public long SongId { get; set; }
                     [M2MWithMany(nameof(Song.PlaylistSongs))]
                     public virtual Song Song { get; set; }
+
+                    {{dataColumn}}
                 }
             }
             """;
@@ -175,6 +180,7 @@ public class ComplexManyToManyListTests
 
         var diagnostic = driver.GetRunResult().Diagnostics.Single(d => d.Id == "SPIDERLY023");
         Assert.Contains("PlaylistSong", diagnostic.GetMessage());
+        Assert.Contains("no data column without [ReadOnly] or [SystemColumn]", diagnostic.GetMessage());
         Assert.Contains("simple many-to-many", diagnostic.GetMessage());
     }
 
