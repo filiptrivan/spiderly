@@ -96,6 +96,9 @@ test.describe('Project CRUD Operations', () => {
       await expect(overlay).toBeVisible({ timeout: 5000 });
       await expect(overlay.locator('.p-select-option')).toHaveCount(5);
       await expect(overlay.getByText(expectedOption, { exact: true })).toBeVisible();
+      // The open animation ends first: an Escape just before its end makes PrimeNG open the
+      // overlay again, and it then stays open. The animation is on the overlay's parent.
+      await overlay.locator('..').evaluate((content) => Promise.all(content.getAnimations().map((animation) => animation.finished)));
       await page.keyboard.press('Escape');
       await expect(overlay).toBeHidden({ timeout: 2000 });
     };
