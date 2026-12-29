@@ -42,7 +42,7 @@ namespace Spiderly.SourceGenerators.Shared
             // A server-owned property (IsServerOwned): the client never sends it, so any inbound rule (e.g. the
             // rule a [Required] would emit) is structurally unsatisfiable and 422s every save.
             // Skip it entirely — the read DTO keeps the property, but it carries no validation.
-            if (property.IsServerOwned())
+            if (property.IsServerOwned(entity))
                 return null;
 
             if (property.Type.IsEnumerable() && !property.Attributes.Any(x => x.Name == "Required"))
