@@ -95,17 +95,19 @@ test.describe('Product CRUD Operations', () => {
     expect(response.ok()).toBeTruthy();
   });
 
-  test('a save payload never writes a [SystemColumn] property', async ({ request }) => {
+  test('a save payload never writes a server-owned property or link', async ({ request }) => {
     const response = await request.put(
       `${API_BASE_URL}/api/Product/SaveProduct`,
       {
         headers: { Authorization: `Bearer ${accessToken}` },
-        data: { productDTO: { ...TEST_PRODUCT_BODY.productDTO, lastViewedAt: '2001-02-03T04:05:06Z' } },
+        data: { productDTO: { ...TEST_PRODUCT_BODY.productDTO, lastViewedAt: '2001-02-03T04:05:06Z', suggestedCategoryId: 1 } },
       }
     );
     expect(response.ok()).toBeTruthy();
     // A null property may be left out of the JSON, so undefined also means "not written".
-    expect((await response.json()).productDTO.lastViewedAt ?? null).toBeNull();
+    const { productDTO } = await response.json();
+    expect(productDTO.lastViewedAt ?? null).toBeNull();
+    expect(productDTO.suggestedCategoryId ?? null).toBeNull();
   });
 
   test('should upload video/mp4 to VideoUrl via API', async ({ request }) => {

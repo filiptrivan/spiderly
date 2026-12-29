@@ -212,4 +212,81 @@ public class ReadOnlyAttributeTests
 
         Assert.False(systemColumn.IsIncludedInDetailsUi(entity));
     }
+
+    // A link and its declared key are one column, so a mark on either half closes both. [Required] on the
+    // unmarked half documents the column, and a rule for it would refuse every save.
+    private const string MembershipWithServerOwnedLinks = """
+        using System.Collections.Generic;
+        using System.ComponentModel.DataAnnotations;
+
+        namespace TestApp.Business.Entities
+        {
+            [SpiderlyEntity]
+            public class Club : BusinessObject<int>
+            {
+                [DisplayName]
+                [Required]
+                public string Name { get; set; }
+
+                public virtual List<Membership> Memberships { get; } = new();
+                public virtual List<Membership> SponsoredMemberships { get; } = new();
+                public virtual List<Membership> OpenMemberships { get; } = new();
+            }
+
+            [SpiderlyEntity]
+            public class Membership : BusinessObject<int>
+            {
+                [Required]
+                public int ClubId { get; set; }
+                [ReadOnly]
+                [WithMany(nameof(Club.Memberships))]
+                public virtual Club Club { get; set; }
+
+                [ReadOnly]
+                public int SponsorId { get; set; }
+                [Required]
+                [WithMany(nameof(Club.SponsoredMemberships))]
+                public virtual Club Sponsor { get; set; }
+
+                public int OpenId { get; set; }
+                [Required]
+                [WithMany(nameof(Club.OpenMemberships))]
+                public virtual Club Open { get; set; }
+            }
+        }
+        """;
+
+    [Fact]
+    public void A_mark_on_either_half_of_a_link_emits_no_inbound_validation_rule()
+    {
+        GeneratorDriver driver = GeneratorTestHarness.Run<FluentValidationGenerator>(MembershipWithServerOwnedLinks);
+
+        string rules = driver.GetRunResult().GeneratedTrees
+            .Single(t => t.FilePath.EndsWith("ValidationRules.generated.cs")).ToString();
+
+        Assert.DoesNotContain("RuleFor(x => x.ClubId)", rules);
+        Assert.DoesNotContain("RuleFor(x => x.SponsorId)", rules);
+        Assert.Contains("RuleFor(x => x.OpenId).NotEmpty()", rules);
+    }
+
+    [Fact]
+    public void A_link_whose_declared_key_is_marked_gets_no_control_in_the_details_form()
+    {
+        SpiderlyProperty key = new()
+        {
+            Name = "SponsorId",
+            Type = "int",
+            Attributes = new List<SpiderlyAttribute> { new() { Name = "ReadOnly" } },
+        };
+        SpiderlyProperty link = new()
+        {
+            Name = "Sponsor",
+            Type = "Club",
+            Attributes = new List<SpiderlyAttribute> { new() { Name = "WithMany", Value = "SponsoredMemberships" } },
+        };
+
+        Assert.False(link.IsIncludedInDetailsUi(new SpiderlyClass { Name = "Membership", Properties = new List<SpiderlyProperty> { key, link } }));
+        // The control: the same link with no marked key keeps its dropdown.
+        Assert.True(link.IsIncludedInDetailsUi(new SpiderlyClass { Name = "Membership", Properties = new List<SpiderlyProperty> { link } }));
+    }
 }
