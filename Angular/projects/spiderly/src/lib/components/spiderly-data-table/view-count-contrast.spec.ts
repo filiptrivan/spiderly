@@ -24,7 +24,7 @@ class HostWithTwoCountedViewsComponent {
   getList = emptyList;
 }
 
-// The values of PrimeNG's Aura preset, which the specs do not load.
+// The values of the Aura preset of @primeng/themes 19.1.3, which the specs do not load.
 const AURA_TOKENS = {
   light: {
     '--p-text-muted-color': '#64748b',

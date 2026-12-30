@@ -159,8 +159,8 @@
     font-variant-numeric: tabular-nums;
   }
 
-  // The muted colour of an inactive tab passes WCAG AA on the page, but not on the count's darker
-  // background. Pinned by view-count-contrast.spec.ts.
+  // The muted colour of an inactive tab fails WCAG AA on the count's background. Pinned by
+  // view-count-contrast.spec.ts.
   .table-view:not(.table-view-active) .table-view-count {
     color: var(--p-text-hover-muted-color);
   }
