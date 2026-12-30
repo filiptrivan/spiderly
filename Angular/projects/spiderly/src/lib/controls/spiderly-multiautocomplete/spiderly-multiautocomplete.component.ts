@@ -42,7 +42,8 @@ export class SpiderlyMultiAutocompleteComponent
     const list = this.element.querySelector('.p-autocomplete-input-multiple');
     if (!list) return;
     list.setAttribute('role', 'group');
-    list.setAttribute('aria-labelledby', this.labelId);
+    if (this.getTranslatedLabel()) list.setAttribute('aria-labelledby', this.labelId);
+    else list.removeAttribute('aria-labelledby');
     list.removeAttribute('aria-orientation');
     list.querySelector('.p-autocomplete-input-chip')?.setAttribute('role', 'none');
     for (const item of Array.from(list.querySelectorAll('.p-autocomplete-chip-item'))) {

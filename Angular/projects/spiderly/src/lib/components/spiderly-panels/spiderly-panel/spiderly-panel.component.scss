@@ -12,9 +12,9 @@
       display: flex;
       align-items: center;
 
-      // PrimeNG's own toggle: a button in a button, neither with a name (PrimeNG 19). The template
-      // draws `.spiderly-panel-toggler` in its place.
-      > p-button {
+      // PrimeNG's own toggle: a button in a button, neither with a name (PrimeNG 19). It is hidden
+      // only beside ours, so a `p-panel` that an app puts in the body keeps its toggle.
+      > .spiderly-panel-toggler ~ p-button {
         display: none;
       }
     }

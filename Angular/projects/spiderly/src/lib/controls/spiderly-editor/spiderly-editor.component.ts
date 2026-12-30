@@ -45,15 +45,15 @@ export class SpiderlyEditorComponent extends BaseControl implements OnInit {
       quill.root.setAttribute('aria-multiline', 'true');
       quill.root.setAttribute('aria-labelledby', this.labelId);
     }
-    this.nameToolbarMenus(quill.getModule('toolbar').container);
+    const toolbar = quill.getModule('toolbar');
+    this.nameToolbarMenus(toolbar.container);
 
     if (this.uploadImageMethod) {
-      const toolbar = quill.getModule('toolbar');
       toolbar.addHandler('image', () => this.imageHandler(quill));
     }
   }
 
-  /** Quill draws each menu of the toolbar as a button with no name. */
+  /** Quill draws each menu of the toolbar as a button with no name (Quill 2.0). */
   private nameToolbarMenus(toolbar: HTMLElement) {
     const names: Record<string, string> = {
       'ql-header': this.translocoService.translate('spiderly.EditorTextStyle'),
