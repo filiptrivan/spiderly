@@ -15,10 +15,11 @@ import { SpiderlyMultiAutocompleteComponent } from './spiderly-multiautocomplete
 import { SpiderlyNumberComponent } from './spiderly-number/spiderly-number.component';
 import { SpiderlyTextboxComponent } from './spiderly-textbox/spiderly-textbox.component';
 
-// The library's own words for the editor's menus, by Quill's class of each menu.
-const EDITOR_MENUS: Record<string, { key: string; word: string }> = {
-  'ql-header': { key: 'EditorTextStyle', word: 'Text style' },
-  'ql-font': { key: 'EditorFont', word: 'Font' },
+// The library's own words for the editor's menus, by Quill's class of each menu. `shown` is the value
+// that a menu draws as text in an empty editor.
+const EDITOR_MENUS: Record<string, { key: string; word: string; shown?: string }> = {
+  'ql-header': { key: 'EditorTextStyle', word: 'Text style', shown: 'Normal' },
+  'ql-font': { key: 'EditorFont', word: 'Font', shown: 'Sans Serif' },
   'ql-color': { key: 'EditorTextColor', word: 'Text color' },
   'ql-background': { key: 'EditorBackgroundColor', word: 'Background color' },
   'ql-align': { key: 'EditorAlignment', word: 'Alignment' },
@@ -72,6 +73,23 @@ function editableAreaOf(editor: HTMLElement): Promise<Element> {
   });
 }
 
+function menuButtonOf(editor: HTMLElement, quillClass: string): HTMLElement {
+  return editor.querySelector<HTMLElement>(`.ql-picker.${quillClass} > [role="button"]`)!;
+}
+
+function chooseInMenu(editor: HTMLElement, quillClass: string, item: string) {
+  menuButtonOf(editor, quillClass).dispatchEvent(new MouseEvent('mousedown'));
+  editor
+    .querySelector<HTMLElement>(`.ql-picker.${quillClass} .ql-picker-item[data-label="${item}"]`)!
+    .click();
+}
+
+/** The menu's name, once the callbacks of the last change have run. */
+async function menuNameOf(editor: HTMLElement, quillClass: string): Promise<string | null> {
+  await new Promise((resolve) => setTimeout(resolve));
+  return menuButtonOf(editor, quillClass).getAttribute('aria-label');
+}
+
 describe('Form controls: the label names the field', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -118,10 +136,46 @@ describe('Form controls: the label names the field', () => {
     expect(area.getAttribute('aria-multiline')).toBe('true');
     const menus = Array.from(root.querySelectorAll('.ql-picker'));
     expect(menus.length).toBe(5);
-    for (const [quillClass, { word }] of Object.entries(EDITOR_MENUS)) {
-      const button = root.querySelector(`.ql-picker.${quillClass} > [role="button"]`);
-      expect(button?.getAttribute('aria-label')).withContext(quillClass).toBe(word);
+    for (const [quillClass, { word, shown }] of Object.entries(EDITOR_MENUS)) {
+      const name = shown ? `${word}: ${shown}` : word;
+      expect(await menuNameOf(root, quillClass)).withContext(quillClass).toBe(name);
     }
+  });
+
+  it("spiderly-editor: the text style menu's name follows a choice in the menu", async () => {
+    const root = render(SpiderlyEditorComponent);
+    await editableAreaOf(root);
+
+    chooseInMenu(root, 'ql-header', 'Heading');
+
+    expect(await menuNameOf(root, 'ql-header')).toBe('Text style: Heading');
+  });
+
+  it("spiderly-editor: the text style menu's name follows the cursor to a line of another style", async () => {
+    const control = controlOf('Field');
+    control.setValue('<h2>Sub</h2><p>Body</p>');
+    const fixture = TestBed.createComponent(SpiderlyEditorComponent);
+    fixture.componentRef.setInput('control', control);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    await editableAreaOf(root);
+    const quill = fixture.componentInstance.editor.getQuill();
+
+    quill.setSelection(1);
+    expect(await menuNameOf(root, 'ql-header')).toBe('Text style: Subheading');
+
+    quill.setSelection('Sub\n'.length + 1);
+    expect(await menuNameOf(root, 'ql-header')).toBe('Text style: Normal');
+  });
+
+  it('spiderly-editor: a menu that shows an icon keeps its bare name after a choice', async () => {
+    const root = render(SpiderlyEditorComponent);
+    await editableAreaOf(root);
+
+    chooseInMenu(root, 'ql-align', 'center');
+
+    expect(menuButtonOf(root, 'ql-align').getAttribute('data-label')).toBe('center');
+    expect(await menuNameOf(root, 'ql-align')).toBe('Alignment');
   });
 
   it('spiderly-editor with no label text gives its text area no role, since a textbox needs a name', async () => {
