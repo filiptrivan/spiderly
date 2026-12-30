@@ -11,6 +11,12 @@
     .p-panel-icons {
       display: flex;
       align-items: center;
+
+      // PrimeNG's own toggle: a button in a button, neither with a name (PrimeNG 19). The template
+      // draws `.spiderly-panel-toggler` in its place.
+      > p-button {
+        display: none;
+      }
     }
 
     .panel-header-cursor-pointer {

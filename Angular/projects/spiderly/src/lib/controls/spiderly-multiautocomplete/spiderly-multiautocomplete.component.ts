@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { AfterViewChecked, Component, OnInit } from '@angular/core';
 import {
   AutoCompleteCompleteEvent,
   AutoCompleteModule,
@@ -23,7 +23,7 @@ import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 })
 export class SpiderlyMultiAutocompleteComponent
   extends BaseAutocompleteControl
-  implements OnInit
+  implements OnInit, AfterViewChecked
 {
   constructor(protected override translocoService: TranslocoService) {
     super(translocoService);
@@ -31,6 +31,24 @@ export class SpiderlyMultiAutocompleteComponent
 
   override ngOnInit() {
     super.ngOnInit();
+  }
+
+  /**
+   * PrimeNG draws the chosen values as a listbox with no name, and puts the input inside one of its
+   * options, with no input to change either (PrimeNG 19). It draws an item for each value chosen
+   * later, so this runs after each check.
+   */
+  ngAfterViewChecked() {
+    const list = this.element.querySelector('.p-autocomplete-input-multiple');
+    if (!list) return;
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-labelledby', this.labelId);
+    list.removeAttribute('aria-orientation');
+    list.querySelector('.p-autocomplete-input-chip')?.setAttribute('role', 'none');
+    for (const item of Array.from(list.querySelectorAll('.p-autocomplete-chip-item'))) {
+      item.setAttribute('role', 'group');
+      for (const name of ['aria-selected', 'aria-setsize', 'aria-posinset']) item.removeAttribute(name);
+    }
   }
 
   search(event: AutoCompleteCompleteEvent) {

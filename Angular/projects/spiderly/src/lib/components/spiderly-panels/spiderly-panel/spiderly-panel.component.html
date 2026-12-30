@@ -1,4 +1,5 @@
 <p-panel
+  #panel
   [showHeader]="showPanelHeader"
   [ngClass]="{
     'multiple-panel-first-without-header':
@@ -17,11 +18,9 @@
   [toggleable]="toggleable"
   [toggler]="toggler"
   [collapsed]="toggleable && collapsed"
-  expandIcon="pi pi-chevron-up"
-  collapseIcon="pi pi-chevron-down"
 >
   <ng-template pTemplate="header">
-    <div>
+    <div [id]="titleId">
       <ng-content select="panel-header"></ng-content>
       <ng-content select="[panelHeader]"></ng-content>
     </div>
@@ -48,6 +47,21 @@
         (click)="removeItemClick()"
       ></i>
     </div>
+    <button
+      *ngIf="toggleable"
+      type="button"
+      class="spiderly-panel-toggler p-button p-component p-button-icon-only p-button-secondary p-button-rounded p-button-text"
+      [attr.aria-labelledby]="titleId"
+      [attr.aria-expanded]="!panel.collapsed"
+      [attr.aria-controls]="panel.id + '_content'"
+      (click)="panel.onIconClick($event)"
+    >
+      <span
+        class="pi"
+        [ngClass]="panel.collapsed ? 'pi-chevron-down' : 'pi-chevron-up'"
+        aria-hidden="true"
+      ></span>
+    </button>
   </ng-template>
 
   <div class="panel-body-wrapper">

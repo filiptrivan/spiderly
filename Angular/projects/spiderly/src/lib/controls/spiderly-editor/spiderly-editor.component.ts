@@ -39,12 +39,31 @@ export class SpiderlyEditorComponent extends BaseControl implements OnInit {
 
   onEditorInit(event: EditorInitEvent) {
     const quill = event.editor;
-    if (this.getTranslatedLabel()) quill.root.setAttribute('aria-labelledby', this.labelId);
+    // A textbox needs a name, and ARIA permits no name on Quill's <div> without a role.
+    if (this.getTranslatedLabel()) {
+      quill.root.setAttribute('role', 'textbox');
+      quill.root.setAttribute('aria-multiline', 'true');
+      quill.root.setAttribute('aria-labelledby', this.labelId);
+    }
+    this.nameToolbarMenus(quill.getModule('toolbar').container);
 
     if (this.uploadImageMethod) {
       const toolbar = quill.getModule('toolbar');
       toolbar.addHandler('image', () => this.imageHandler(quill));
     }
+  }
+
+  /** Quill draws each menu of the toolbar as a button with no name. */
+  private nameToolbarMenus(toolbar: HTMLElement) {
+    const names: Record<string, string> = {
+      'ql-header': this.translocoService.translate('spiderly.EditorTextStyle'),
+      'ql-font': this.translocoService.translate('spiderly.EditorFont'),
+      'ql-color': this.translocoService.translate('spiderly.EditorTextColor'),
+      'ql-background': this.translocoService.translate('spiderly.EditorBackgroundColor'),
+      'ql-align': this.translocoService.translate('spiderly.EditorAlignment'),
+    };
+    for (const [menu, name] of Object.entries(names))
+      toolbar.querySelector(`.${menu} > .ql-picker-label`)?.setAttribute('aria-label', name);
   }
 
   private imageHandler(quill: any) {

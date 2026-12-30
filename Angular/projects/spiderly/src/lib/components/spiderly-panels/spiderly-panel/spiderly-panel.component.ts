@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { MenuItem } from 'primeng/api';
 import { Menu } from 'primeng/menu';
+import { UniqueComponentId } from 'primeng/utils';
 
 @Component({
   selector: 'spiderly-panel',
@@ -33,6 +34,9 @@ export class SpiderlyPanelComponent implements OnInit {
 
   @Output() onMenuIconClick: EventEmitter<number> = new EventEmitter();
   @Output() onRemoveIconClick: EventEmitter<null> = new EventEmitter();
+
+  /** @internal The id of the header's content, which names the toggle. */
+  readonly titleId = UniqueComponentId('spiderly-panel-title-');
 
   @ViewChild('menu') menu: Menu;
 
