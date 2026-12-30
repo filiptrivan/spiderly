@@ -149,7 +149,7 @@
     background: var(--p-content-hover-background);
   }
 
-  // Inherits the tab's colour, so the active tab's count reads as part of the active tab.
+  // In the active tab it inherits the tab's colour, so it reads as part of that tab.
   .table-view-count {
     margin-left: 6px;
     padding: 0 6px;
@@ -157,6 +157,12 @@
     background: var(--p-content-border-color);
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
+  }
+
+  // The muted colour of an inactive tab passes WCAG AA on the page, but not on the count's darker
+  // background. Pinned by view-count-contrast.spec.ts.
+  .table-view:not(.table-view-active) .table-view-count {
+    color: var(--p-text-hover-muted-color);
   }
 
   // The left edge that survives a horizontal scroll. Geometry only here: the opaque background
