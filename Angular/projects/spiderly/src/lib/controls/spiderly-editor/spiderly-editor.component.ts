@@ -55,15 +55,37 @@ export class SpiderlyEditorComponent extends BaseControl implements OnInit {
 
   /** Quill draws each menu of the toolbar as a button with no name (Quill 2.0). */
   private nameToolbarMenus(toolbar: HTMLElement) {
-    const names: Record<string, string> = {
-      'ql-header': this.translocoService.translate('spiderly.EditorTextStyle'),
-      'ql-font': this.translocoService.translate('spiderly.EditorFont'),
+    const buttonOf = (menu: string) => toolbar.querySelector(`.${menu} > .ql-picker-label`);
+
+    const iconMenus: Record<string, string> = {
       'ql-color': this.translocoService.translate('spiderly.EditorTextColor'),
       'ql-background': this.translocoService.translate('spiderly.EditorBackgroundColor'),
       'ql-align': this.translocoService.translate('spiderly.EditorAlignment'),
     };
-    for (const [menu, name] of Object.entries(names))
-      toolbar.querySelector(`.${menu} > .ql-picker-label`)?.setAttribute('aria-label', name);
+    for (const [menu, name] of Object.entries(iconMenus))
+      buttonOf(menu)?.setAttribute('aria-label', name);
+
+    const textMenus: Record<string, string> = {
+      'ql-header': this.translocoService.translate('spiderly.EditorTextStyle'),
+      'ql-font': this.translocoService.translate('spiderly.EditorFont'),
+    };
+    for (const [menu, name] of Object.entries(textMenus)) {
+      const button = buttonOf(menu);
+      if (button) this.nameWithVisibleValue(button, name);
+    }
+  }
+
+  /**
+   * An `aria-label` replaces the text that a menu shows, so the name holds that text too (WCAG 2.5.3).
+   * Quill's CSS draws it from `data-label`, which Quill changes with no event of its own.
+   */
+  private nameWithVisibleValue(button: Element, name: string) {
+    const update = () => {
+      const value = button.getAttribute('data-label');
+      button.setAttribute('aria-label', value ? `${name}: ${value}` : name);
+    };
+    update();
+    new MutationObserver(update).observe(button, { attributeFilter: ['data-label'] });
   }
 
   private imageHandler(quill: any) {
