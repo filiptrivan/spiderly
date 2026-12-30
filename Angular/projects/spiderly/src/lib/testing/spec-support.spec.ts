@@ -76,6 +76,15 @@ export function expectPendingVeil(mask: HTMLElement | null): void {
     .toBe('rgb(51, 65, 85)');
 }
 
+/** The text of the elements that name `element`: its `aria-labelledby`, else its labels. */
+export function labelTextOf(element: Element): string {
+  const labelledBy = element.getAttribute('aria-labelledby');
+  const labels = labelledBy
+    ? [document.getElementById(labelledBy)]
+    : Array.from((element as HTMLInputElement).labels ?? []);
+  return labels.map((label) => label?.textContent?.trim()).join(' ');
+}
+
 // The Karma builder bundles the specs with webpack. Its parser turns require.context off, but not this.
 declare global {
   interface ImportMeta {
