@@ -77,7 +77,8 @@ export class SpiderlyEditorComponent extends BaseControl implements OnInit {
 
   /**
    * An `aria-label` replaces the text that a menu shows, so the name holds that text too (WCAG 2.5.3).
-   * Quill's CSS draws it from `data-label`, which Quill changes with no event of its own.
+   * Quill's CSS draws it from `data-label`, which Quill changes with no event of its own
+   * (Quill 2.0.2).
    */
   private nameWithVisibleValue(button: Element, name: string) {
     const update = () => {
@@ -85,7 +86,9 @@ export class SpiderlyEditorComponent extends BaseControl implements OnInit {
       button.setAttribute('aria-label', value ? `${name}: ${value}` : name);
     };
     update();
-    new MutationObserver(update).observe(button, { attributeFilter: ['data-label'] });
+    const observer = new MutationObserver(update);
+    observer.observe(button, { attributeFilter: ['data-label'] });
+    this.destroyRef.onDestroy(() => observer.disconnect());
   }
 
   private imageHandler(quill: any) {
