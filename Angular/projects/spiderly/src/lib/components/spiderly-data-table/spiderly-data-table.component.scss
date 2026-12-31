@@ -141,6 +141,12 @@
     &:hover {
       background: var(--p-content-hover-background);
     }
+
+    // The muted colour fails WCAG AA on the hover background. The active tab keeps its own colour.
+    // Pinned by view-count-contrast.spec.ts.
+    &:not(.table-view-active):hover {
+      color: var(--p-text-hover-muted-color);
+    }
   }
 
   .table-view-active {
