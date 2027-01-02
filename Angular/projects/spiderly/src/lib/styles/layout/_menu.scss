@@ -1,6 +1,20 @@
 @use "./_variables" as *;
 @use "./_mixins" as *;
 
+// An entry is a link or a button, and both look the same. A button is matched only as the `li`'s own
+// child, since the partner picker in an `li` has buttons of its own.
+@mixin entry-indent($indent) {
+  a,
+  > button {
+    margin-left: $indent;
+  }
+
+  // A button does not fill its row by itself, and `width: 100%` plus the margin overflows it.
+  > button {
+    width: calc(100% - #{$indent});
+  }
+}
+
 .layout-sidebar {
   position: fixed;
   width: 300px;
@@ -36,12 +50,14 @@
       margin: 0.75rem 0;
     }
 
-    > a {
+    > a,
+    > button {
       display: none;
     }
   }
 
-  a {
+  a,
+  li > button {
     user-select: none;
 
     &.active-menuitem {
@@ -52,7 +68,8 @@
   }
 
   li.active-menuitem {
-    > a {
+    > a,
+    > button {
       .layout-submenu-toggler {
         transform: rotate(-180deg);
       }
@@ -64,7 +81,14 @@
     padding: 0;
     list-style-type: none;
 
-    a {
+    li > button {
+      @include bare-button();
+      width: 100%;
+      text-align: start;
+    }
+
+    a,
+    li > button {
       display: flex;
       align-items: center;
       position: relative;
@@ -106,34 +130,22 @@
       border-radius: var(--p-content-border-radius);
 
       li {
-        a {
-          margin-left: 1rem;
-        }
+        @include entry-indent(1rem);
 
         li {
-          a {
-            margin-left: 2rem;
-          }
+          @include entry-indent(2rem);
 
           li {
-            a {
-              margin-left: 2.5rem;
-            }
+            @include entry-indent(2.5rem);
 
             li {
-              a {
-                margin-left: 3rem;
-              }
+              @include entry-indent(3rem);
 
               li {
-                a {
-                  margin-left: 3.5rem;
-                }
+                @include entry-indent(3.5rem);
 
                 li {
-                  a {
-                    margin-left: 4rem;
-                  }
+                  @include entry-indent(4rem);
                 }
               }
             }
