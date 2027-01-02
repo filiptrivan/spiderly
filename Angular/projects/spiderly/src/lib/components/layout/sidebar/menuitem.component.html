@@ -7,63 +7,62 @@
     <span class="layout-menuitem-text">{{ item.label }}</span>
   </ng-template>
 
-  <!-- A native button, since a browser sends no click for Enter or Space on an <a> with no href. -->
-  <button
-    *ngIf="
-      (item.items || (!item.routerLink && !item.url)) && item.visible === true
-    "
-    type="button"
-    (click)="itemClick($event)"
-    [ngClass]="item.styleClass"
-    [attr.aria-expanded]="item.items ? submenuAnimation === 'expanded' : null"
-    pRipple
-  >
-    <ng-container *ngTemplateOutlet="entryContent"></ng-container>
-    <i
-      class="pi pi-fw pi-angle-down layout-submenu-toggler"
-      *ngIf="item.items"
-    ></i>
-  </button>
-  <a
-    *ngIf="
-      item.url && !item.routerLink && !item.items && item.visible === true
-    "
-    [attr.href]="item.url"
-    (click)="itemClick($event)"
-    [ngClass]="item.styleClass"
-    [attr.target]="item.target"
-    tabindex="0"
-    pRipple
-  >
-    <ng-container *ngTemplateOutlet="entryContent"></ng-container>
-  </a>
-  <a
-    *ngIf="item.routerLink && !item.items && item.visible === true"
-    (click)="itemClick($event)"
-    [ngClass]="item.styleClass"
-    [routerLink]="item.routerLink"
-    routerLinkActive="active-route"
-    [routerLinkActiveOptions]="
-      item.routerLinkActiveOptions || {
-        paths: 'exact',
-        queryParams: 'ignored',
-        matrixParams: 'ignored',
-        fragment: 'ignored',
-      }
-    "
-    [fragment]="item.fragment"
-    [queryParamsHandling]="item.queryParamsHandling"
-    [preserveFragment]="item.preserveFragment"
-    [skipLocationChange]="item.skipLocationChange"
-    [replaceUrl]="item.replaceUrl"
-    [state]="item.state"
-    [queryParams]="item.queryParams"
-    [attr.target]="item.target"
-    tabindex="0"
-    pRipple
-  >
-    <ng-container *ngTemplateOutlet="entryContent"></ng-container>
-  </a>
+  @if (item.visible === true) {
+    @if (item.routerLink && !item.items) {
+      <a
+        (click)="itemClick($event)"
+        [ngClass]="item.styleClass"
+        [routerLink]="item.routerLink"
+        routerLinkActive="active-route"
+        [routerLinkActiveOptions]="
+          item.routerLinkActiveOptions || {
+            paths: 'exact',
+            queryParams: 'ignored',
+            matrixParams: 'ignored',
+            fragment: 'ignored',
+          }
+        "
+        [fragment]="item.fragment"
+        [queryParamsHandling]="item.queryParamsHandling"
+        [preserveFragment]="item.preserveFragment"
+        [skipLocationChange]="item.skipLocationChange"
+        [replaceUrl]="item.replaceUrl"
+        [state]="item.state"
+        [queryParams]="item.queryParams"
+        [attr.target]="item.target"
+        tabindex="0"
+        pRipple
+      >
+        <ng-container *ngTemplateOutlet="entryContent"></ng-container>
+      </a>
+    } @else if (item.url && !item.items) {
+      <a
+        [attr.href]="item.url"
+        (click)="itemClick($event)"
+        [ngClass]="item.styleClass"
+        [attr.target]="item.target"
+        tabindex="0"
+        pRipple
+      >
+        <ng-container *ngTemplateOutlet="entryContent"></ng-container>
+      </a>
+    } @else {
+      <!-- A native button, since a browser sends no click for Enter or Space on an <a> with no href. -->
+      <button
+        type="button"
+        (click)="itemClick($event)"
+        [ngClass]="item.styleClass"
+        [attr.aria-expanded]="item.items ? submenuAnimation === 'expanded' : null"
+        pRipple
+      >
+        <ng-container *ngTemplateOutlet="entryContent"></ng-container>
+        <i
+          class="pi pi-fw pi-angle-down layout-submenu-toggler"
+          *ngIf="item.items"
+        ></i>
+      </button>
+    }
+  }
 
   <ul
     *ngIf="item.items && item.visible === true"

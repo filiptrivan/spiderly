@@ -8,19 +8,26 @@ import { ApiSecurityService } from '../../../services/api.service.security';
 import { LayoutServiceBase } from '../../../services/app-layout.service.base';
 import { AuthServiceBase } from '../../../services/auth.service.base';
 import { ConfigServiceBase } from '../../../services/config.service.base';
-import { translocoTesting } from '../../../testing/spec-support.spec';
+import { renderRows, translocoTesting } from '../../../testing/spec-support.spec';
 import { SidebarMenuComponent, SpiderlyMenuItem } from './sidebar-menu.component';
 
 function render(items: SpiderlyMenuItem[]): ComponentFixture<SidebarMenuComponent> {
+  const authService = {
+    currentUserPermissionCodes$: of([]),
+  } as unknown as AuthServiceBase;
+  const config = {} as ConfigServiceBase;
   TestBed.configureTestingModule({
     imports: [SidebarMenuComponent, TranslocoTestingModule.forRoot(translocoTesting())],
     providers: [
       provideNoopAnimations(),
       provideRouter([]),
-      { provide: AuthServiceBase, useValue: { currentUserPermissionCodes$: of([]) } },
-      { provide: LayoutServiceBase, useValue: {} },
+      { provide: AuthServiceBase, useValue: authService },
+      {
+        provide: LayoutServiceBase,
+        useFactory: () => new LayoutServiceBase(null as any, config, authService),
+      },
       { provide: ApiSecurityService, useValue: {} },
-      { provide: ConfigServiceBase, useValue: {} },
+      { provide: ConfigServiceBase, useValue: config },
     ],
   });
   const fixture = TestBed.createComponent(SidebarMenuComponent);
@@ -38,8 +45,7 @@ function entry(fixture: ComponentFixture<unknown>, label: string): HTMLElement {
 }
 
 describe('SidebarMenuComponent', () => {
-  // The browser sends a click for Enter and Space on a native button, and never on an `<a>` with no
-  // `href` (WCAG 2.1.1). A script cannot send a real key, so these specs pin the button.
+  // A script cannot send a real key, so these specs pin the native button that gets Enter and Space.
   describe('a group', () => {
     const group = (): SpiderlyMenuItem => ({
       label: 'Group',
@@ -54,28 +60,33 @@ describe('SidebarMenuComponent', () => {
       expect(element.getAttribute('aria-expanded')).toBe('false');
     });
 
-    it('opens on a click and closes on the next one', () => {
+    it('opens on a click and closes on the next one', async () => {
       const fixture = render([group()]);
+      const element = entry(fixture, 'Group');
+      const children = element.parentElement!.querySelector('ul')!;
 
-      entry(fixture, 'Group').click();
-      fixture.detectChanges();
-      expect(entry(fixture, 'Group').getAttribute('aria-expanded')).toBe('true');
+      element.click();
+      await renderRows(fixture);
+      expect(element.getAttribute('aria-expanded')).toBe('true');
+      expect(children.offsetHeight).toBeGreaterThan(0);
 
-      entry(fixture, 'Group').click();
-      fixture.detectChanges();
-      expect(entry(fixture, 'Group').getAttribute('aria-expanded')).toBe('false');
+      element.click();
+      await renderRows(fixture);
+      expect(element.getAttribute('aria-expanded')).toBe('false');
+      expect(children.offsetHeight).toBe(0);
     });
   });
 
   it('draws an entry with only a command as a button that runs the command', () => {
     const command = jasmine.createSpy('command');
-    const element = entry(render([{ label: 'Command', command }]), 'Command');
+    const item: SpiderlyMenuItem = { label: 'Command', command };
+    const element = entry(render([item]), 'Command');
 
     expect(element.tagName).toBe('BUTTON');
     expect(element.hasAttribute('aria-expanded')).toBe(false);
 
     element.click();
-    expect(command).toHaveBeenCalledTimes(1);
+    expect(command).toHaveBeenCalledOnceWith(jasmine.objectContaining({ item }));
   });
 
   it('draws an entry with a url or a routerLink as a link', () => {

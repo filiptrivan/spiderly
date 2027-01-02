@@ -36,6 +36,14 @@
     0px 1px 4px rgba(0, 0, 0, 0.08);
 }
 
+// `:where()` keeps this reset weaker than any class, so an entry's own `styleClass` wins over it on a
+// button as it does on a link.
+:where(.layout-menu ul) li > button {
+  @include bare-button();
+  width: 100%;
+  text-align: start;
+}
+
 .layout-menu {
   margin: 0;
   padding: 0;
@@ -56,17 +64,6 @@
     }
   }
 
-  a,
-  li > button {
-    user-select: none;
-
-    &.active-menuitem {
-      > .layout-submenu-toggler {
-        transform: rotate(-180deg);
-      }
-    }
-  }
-
   li.active-menuitem {
     > a,
     > button {
@@ -80,12 +77,6 @@
     margin: 0;
     padding: 0;
     list-style-type: none;
-
-    li > button {
-      @include bare-button();
-      width: 100%;
-      text-align: start;
-    }
 
     a,
     li > button {
